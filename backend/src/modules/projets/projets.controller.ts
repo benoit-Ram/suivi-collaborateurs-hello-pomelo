@@ -16,7 +16,9 @@ export class ProjetsController {
 
   @Post()
   create(@Body() dto: any, @Req() req: any) {
-    return this.svc.create(dto, req.user?.sub || req.user?.id, !!req.user?.is_admin);
+    const u = req.user || {};
+    const isAdmin = !!(u.isAdmin || u.isSuperAdmin || u.is_admin);
+    return this.svc.create(dto, u.sub || u.id, isAdmin);
   }
 
   @Patch(':id')
