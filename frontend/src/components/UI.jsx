@@ -343,8 +343,10 @@ export function getAbsenceDays(collabId, rangeStart, rangeEnd, absences) {
  * `solde_conges` = balance as of `solde_reference_date` (or `date_entree` if no manual edit).
  * Accrual and taken days are counted from that anchor onward. */
 export function calculateSolde(collab, absences, settings) {
-  const soldeInit = collab.solde_conges || 0;
-  const acq = collab.acquisition_conges || 2.08;
+  // Postgres NUMERIC arrive en string via pg driver (voir backend/database.service.ts).
+  // Number() force la conversion pour que soldeInit + acquis ne concatène pas.
+  const soldeInit = Number(collab.solde_conges) || 0;
+  const acq = Number(collab.acquisition_conges) || 2.08;
   const anchor = collab.solde_reference_date || collab.date_entree;
   let moisAcq = 0;
   if (anchor) {

@@ -257,7 +257,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
                 <Avatar prenom={m.prenom} nom={m.nom} photoUrl={m.photo_url} size={36} />
                 <div style={{flex:1}}><div style={{fontWeight:700,color:'var(--blue)',fontSize:'0.9rem'}}>{m.prenom} {m.nom}</div></div>
                 {mPending > 0 && <Badge type="orange">⏳ {mPending} en attente</Badge>}
-                <span style={{fontSize:'0.82rem',fontWeight:700,color:'var(--navy)'}}>{(m.solde_conges||0).toFixed(2)}j</span>
+                <span style={{fontSize:'0.82rem',fontWeight:700,color:'var(--navy)'}}>{(Number(m.solde_conges)||0).toFixed(2)}j</span>
               </div>
             </div>;
           })}
@@ -469,7 +469,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
       {/* Congés */}
       {memberTab==='conges' && <div>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))',gap:10,marginBottom:16}}>
-          <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'1.5rem',fontWeight:700,color:'var(--green)'}}>{(m.solde_conges||0).toFixed(2)}j</div><div style={{fontSize:'0.7rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>Solde</div></div>
+          <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'1.5rem',fontWeight:700,color:'var(--green)'}}>{(Number(m.solde_conges)||0).toFixed(2)}j</div><div style={{fontSize:'0.7rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>Solde</div></div>
           <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'1.5rem',fontWeight:700,color:'var(--pink)'}}>{memberAbs.filter(a=>a.statut==='approuve').length}</div><div style={{fontSize:'0.7rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>Approuvés</div></div>
           <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'1.5rem',fontWeight:700,color:'var(--orange)'}}>{memberAbs.filter(a=>a.statut==='en_attente').length}</div><div style={{fontSize:'0.7rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>En attente</div></div>
         </div>
