@@ -302,12 +302,29 @@ export class NaptaService {
     const allowed = ['rating_qualite', 'rating_autonomie', 'rating_communication', 'rating_delais', 'comment', 'evaluator_id'];
     const data: Record<string, any> = {};
     for (const k of allowed) if (k in patch) data[k] = patch[k];
-    // Si les 4 ratings sont remplis, passe status='done' automatiquement
+    const ratingKeys = ['rating_qualite', 'rating_autonomie', 'rating_communication', 'rating_delais'];
+    // Chaque note doit être 1..4
+    for (const k of ratingKeys) {
+      if (k in data && data[k] != null) {
+        const n = Number(data[k]);
+        if (!Number.isFinite(n) || n < 1 || n > 4) {
+          throw new BadRequestException(`${k} doit être un entier entre 1 et 4`);
+        }
+      }
+    }
     const existing = await this.dbSvc.db.selectFrom('project_evaluations').selectAll().where('id', '=', id).executeTakeFirst();
     if (!existing) throw new NotFoundException('Évaluation introuvable');
     const merged = { ...existing, ...data };
-    const allRated = ['rating_qualite', 'rating_autonomie', 'rating_communication', 'rating_delais']
-      .every(k => Number.isFinite(Number((merged as any)[k])) && Number((merged as any)[k]) >= 1 && Number((merged as any)[k]) <= 5);
+    const allRated = ratingKeys.every(k => Number.isFinite(Number((merged as any)[k])) && Number((merged as any)[k]) >= 1 && Number((merged as any)[k]) <= 4);
+    // Si une note extrême (1 ou 4), commentaire ≥ 10 caractères obligatoire pour valider
+    const hasExtreme = ratingKeys.some(k => {
+      const v = Number((merged as any)[k]);
+      return v === 1 || v === 4;
+    });
+    const commentOk = (merged.comment || '').toString().trim().length >= 10;
+    if (allRated && hasExtreme && !commentOk) {
+      throw new BadRequestException('Un commentaire d\'au moins 10 caractères est obligatoire lorsqu\'une note extrême (1 ou 4) est attribuée.');
+    }
     if (allRated && existing.status === 'pending') {
       data.status = 'done';
       data.completed_at = new Date();

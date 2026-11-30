@@ -82,10 +82,10 @@ CREATE TABLE IF NOT EXISTS project_evaluations (
   year int NOT NULL,
   evaluator_id uuid REFERENCES collaborateurs(id) ON DELETE SET NULL,
   days_staffed numeric NOT NULL,       -- snapshot au moment où l'éval est créée
-  rating_qualite int,                  -- 1..5
-  rating_autonomie int,                -- 1..5
-  rating_communication int,            -- 1..5
-  rating_delais int,                   -- 1..5
+  rating_qualite int,                  -- 1..4
+  rating_autonomie int,                -- 1..4
+  rating_communication int,            -- 1..4
+  rating_delais int,                   -- 1..4
   comment text,
   status text NOT NULL DEFAULT 'pending',  -- 'pending' | 'done'
   completed_at timestamptz,
