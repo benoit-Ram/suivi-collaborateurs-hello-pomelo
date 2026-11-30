@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../../../services/api';
-import { Badge } from '../../../components/UI';
+import { Badge, Modal } from '../../../components/UI';
 
 /**
  * EvaluationsTab — évaluations croisées projets Napta.
@@ -22,6 +22,7 @@ export default function EvaluationsTab({ currentCollab, collabs }) {
   const [availableYears, setAvailableYears] = useState([2026]);
   const [received, setReceived] = useState(null);     // null = loading, [] = empty
   const [todo, setTodo] = useState(null);
+  const [editing, setEditing] = useState(null);       // évaluation en cours d'édition (modal)
 
   useEffect(() => {
     api.naptaGetYears()
@@ -29,17 +30,18 @@ export default function EvaluationsTab({ currentCollab, collabs }) {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
+  const reload = () => {
     if (!currentCollab?.id) return;
     setReceived(null);
     setTodo(null);
-    Promise.resolve(api.naptaListEvaluations?.({ collab_id: currentCollab.id, year }) || [])
+    api.naptaListEvaluations({ collab_id: currentCollab.id, year })
       .then(data => setReceived(Array.isArray(data) ? data : []))
       .catch(() => setReceived([]));
-    Promise.resolve(api.naptaListEvaluations?.({ evaluator_id: currentCollab.id, year }) || [])
+    api.naptaListEvaluations({ evaluator_id: currentCollab.id, year })
       .then(data => setTodo(Array.isArray(data) ? data : []))
       .catch(() => setTodo([]));
-  }, [currentCollab?.id, year]);
+  };
+  useEffect(reload, [currentCollab?.id, year]);
 
   const pendingCount = (todo || []).filter(e => e.status === 'pending').length;
   const receivedCount = (received || []).length;
@@ -70,7 +72,9 @@ export default function EvaluationsTab({ currentCollab, collabs }) {
       </div>
 
       {subTab === 'received' && <ReceivedList items={received} year={year} />}
-      {subTab === 'todo' && <TodoList items={todo} collabs={collabs} />}
+      {subTab === 'todo' && <TodoList items={todo} collabs={collabs} onEdit={setEditing} />}
+
+      {editing && <EvalFormModal ev={editing} collabs={collabs} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
     </div>
   );
 }
@@ -97,7 +101,7 @@ function ReceivedList({ items, year }) {
   );
 }
 
-function TodoList({ items, collabs }) {
+function TodoList({ items, collabs, onEdit }) {
   if (items === null) {
     return <div className="card" style={{ padding: 16, textAlign: 'center', color: 'var(--muted)' }}>Chargement...</div>;
   }
@@ -119,25 +123,30 @@ function TodoList({ items, collabs }) {
       {pending.length > 0 && <>
         <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--navy)', marginBottom: 8 }}>À faire ({pending.length})</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 20 }}>
-          {pending.map(ev => <EvaluationCard key={ev.id} ev={ev} mode="todo" collabs={collabs} />)}
+          {pending.map(ev => <EvaluationCard key={ev.id} ev={ev} mode="todo" collabs={collabs} onEdit={onEdit} />)}
         </div>
       </>}
       {done.length > 0 && <>
         <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--navy)', marginBottom: 8 }}>Faites ({done.length})</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {done.map(ev => <EvaluationCard key={ev.id} ev={ev} mode="todo" collabs={collabs} />)}
+          {done.map(ev => <EvaluationCard key={ev.id} ev={ev} mode="todo" collabs={collabs} onEdit={onEdit} />)}
         </div>
       </>}
     </div>
   );
 }
 
-function EvaluationCard({ ev, mode, collabs }) {
+function EvaluationCard({ ev, mode, collabs, onEdit }) {
   const target = collabs?.find(c => c.id === ev.collaborateur_id);
   const targetLabel = target ? `${target.prenom} ${target.nom}` : (ev.target_name || '—');
   const isPending = ev.status === 'pending';
+  const clickable = mode === 'todo' && onEdit;
   return (
-    <div className="card" style={{ padding: 16, borderLeft: `4px solid ${isPending ? 'var(--orange)' : 'var(--green)'}` }}>
+    <div
+      className="card"
+      style={{ padding: 16, borderLeft: `4px solid ${isPending ? 'var(--orange)' : 'var(--green)'}`, cursor: clickable ? 'pointer' : 'default' }}
+      onClick={clickable ? () => onEdit(ev) : undefined}
+    >
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.95rem' }}>{ev.project}</div>
@@ -159,11 +168,115 @@ function EvaluationCard({ ev, mode, collabs }) {
       )}
       {ev.comment && <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: 'var(--offwhite)', fontSize: '0.82rem', color: 'var(--navy)', fontStyle: 'italic' }}>« {ev.comment} »</div>}
       {isPending && mode === 'todo' && (
-        <div style={{ marginTop: 10, fontSize: '0.78rem', color: 'var(--muted)', fontStyle: 'italic' }}>
-          Formulaire d'évaluation à venir (Phase 2 — endpoints backend en cours).
+        <div style={{ marginTop: 10, fontSize: '0.78rem', color: 'var(--pink)', fontWeight: 700 }}>
+          Cliquer pour évaluer →
         </div>
       )}
     </div>
+  );
+}
+
+const CRITERES = [
+  { key: 'rating_qualite', label: 'Qualité technique', hint: 'Livrable, maîtrise, rigueur' },
+  { key: 'rating_autonomie', label: 'Autonomie', hint: 'Capacité à avancer sans supervision' },
+  { key: 'rating_communication', label: 'Communication', hint: 'Clarté, écoute, collaboration' },
+  { key: 'rating_delais', label: 'Respect des délais', hint: 'Engagements, estimations, timing' },
+];
+
+function EvalFormModal({ ev, collabs, onClose, onSaved }) {
+  const target = collabs?.find(c => c.id === ev.collaborateur_id);
+  const targetLabel = target ? `${target.prenom} ${target.nom}` : (ev.target_name || '—');
+  const [form, setForm] = useState({
+    rating_qualite: ev.rating_qualite || 0,
+    rating_autonomie: ev.rating_autonomie || 0,
+    rating_communication: ev.rating_communication || 0,
+    rating_delais: ev.rating_delais || 0,
+    comment: ev.comment || '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const allRated = CRITERES.every(c => form[c.key] >= 1 && form[c.key] <= 5);
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api.naptaUpdateEvaluation(ev.id, form);
+      onSaved();
+    } catch (e) {
+      setError(e?.message || 'Erreur');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={`Évaluation : ${targetLabel}`}>
+      <div style={{ marginBottom: 14, padding: 12, borderRadius: 10, background: 'var(--bg-highlight)', border: '1.5px solid var(--border-highlight)' }}>
+        <div style={{ fontSize: '0.78rem', color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 700 }}>Projet</div>
+        <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--navy)' }}>{ev.project}</div>
+        <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 4 }}>
+          {ev.days_staffed}j cumulés en {ev.year}
+        </div>
+      </div>
+
+      {CRITERES.map(crit => (
+        <div key={crit.key} style={{ marginBottom: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--navy)' }}>{crit.label}</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>{crit.hint}</div>
+            </div>
+            <div style={{ fontSize: '1.1rem', fontWeight: 700, color: form[crit.key] >= 4 ? 'var(--text-success)' : form[crit.key] >= 3 ? 'var(--navy)' : form[crit.key] >= 1 ? 'var(--text-warning)' : 'var(--muted)' }}>
+              {form[crit.key] || '—'}/5
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {[1, 2, 3, 4, 5].map(n => (
+              <button
+                key={n}
+                onClick={() => setForm({ ...form, [crit.key]: n })}
+                style={{
+                  flex: 1,
+                  padding: '10px 8px',
+                  border: `1.5px solid ${form[crit.key] === n ? 'var(--pink)' : 'var(--lavender)'}`,
+                  background: form[crit.key] === n ? 'var(--pink)' : 'white',
+                  color: form[crit.key] === n ? 'white' : 'var(--navy)',
+                  borderRadius: 8,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontSize: '0.95rem',
+                  fontFamily: 'inherit',
+                }}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+
+      <div className="form-field" style={{ marginBottom: 10 }}>
+        <label style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--navy)' }}>Commentaire</label>
+        <textarea
+          value={form.comment}
+          onChange={e => setForm({ ...form, comment: e.target.value })}
+          rows={4}
+          placeholder="Points forts, axes d'amélioration, moments marquants..."
+          style={{ width: '100%', padding: 10, borderRadius: 8, border: '1.5px solid var(--lavender)', fontFamily: 'inherit', fontSize: '0.88rem', resize: 'vertical' }}
+        />
+      </div>
+
+      {error && <div style={{ color: 'var(--text-danger)', fontSize: '0.82rem', marginBottom: 10 }}>⚠️ {error}</div>}
+
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 12 }}>
+        <button className="btn btn-ghost" onClick={onClose} disabled={saving}>Annuler</button>
+        <button className="btn btn-primary" onClick={save} disabled={saving}>
+          {saving ? 'Enregistrement...' : allRated ? '💾 Valider l\'évaluation' : '💾 Enregistrer brouillon'}
+        </button>
+      </div>
+    </Modal>
   );
 }
 

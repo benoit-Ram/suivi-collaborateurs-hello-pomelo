@@ -74,4 +74,50 @@ export class NaptaController {
     const year = yearStr ? parseInt(yearStr, 10) : undefined;
     return this.svc.listEvaluations({ collaborateur_id: collabId, evaluator_id: evaluatorId, year });
   }
+
+  @Patch('evaluations/:id')
+  updateEvaluation(@Param('id') id: string, @Body() body: any) {
+    return this.svc.updateEvaluation(id, body || {});
+  }
+
+  @Post('evaluations/generate')
+  @HttpCode(200)
+  generateEvaluations(@Query('year') yearStr: string) {
+    const year = parseInt(yearStr || '0', 10);
+    if (!year || year < 2020 || year > 2100) throw new BadRequestException('year invalide');
+    return this.svc.generateEvaluations(year);
+  }
+
+  // ─── BU Directors (admin config) ───
+  @Get('bu-directors')
+  listBuDirectors() { return this.svc.listBuDirectors(); }
+
+  @Get('business-units')
+  listBusinessUnits() { return this.svc.listBusinessUnits(); }
+
+  @Post('bu-directors')
+  upsertBuDirector(@Body() body: { business_unit: string; director_id: string }) {
+    if (!body?.business_unit || !body?.director_id) throw new BadRequestException('business_unit et director_id requis');
+    return this.svc.upsertBuDirector(body.business_unit, body.director_id);
+  }
+
+  @Delete('bu-directors/:bu')
+  deleteBuDirector(@Param('bu') bu: string) {
+    return this.svc.deleteBuDirector(decodeURIComponent(bu));
+  }
+
+  // ─── Project Managers override (admin config) ───
+  @Get('project-managers')
+  listProjectManagers() { return this.svc.listProjectManagers(); }
+
+  @Post('project-managers')
+  upsertProjectManager(@Body() body: { project_name: string; manager_id: string; updated_by?: string }) {
+    if (!body?.project_name || !body?.manager_id) throw new BadRequestException('project_name et manager_id requis');
+    return this.svc.upsertProjectManager(body.project_name, body.manager_id, body.updated_by ?? null);
+  }
+
+  @Delete('project-managers/:name')
+  deleteProjectManager(@Param('name') name: string) {
+    return this.svc.deleteProjectManager(decodeURIComponent(name));
+  }
 }

@@ -136,4 +136,13 @@ export const api = {
     if (year) p.set('year', String(year));
     return request(`/napta/evaluations?${p.toString()}`);
   },
+  naptaUpdateEvaluation: (id, patch) => request(`/napta/evaluations/${id}`, { method: 'PATCH', body: patch }),
+  naptaGenerateEvaluations: (year) => request(`/napta/evaluations/generate?year=${year}`, { method: 'POST' }),
+  naptaListBuDirectors: () => request('/napta/bu-directors'),
+  naptaListBusinessUnits: () => request('/napta/business-units'),
+  naptaUpsertBuDirector: (business_unit, director_id) => request('/napta/bu-directors', { method: 'POST', body: { business_unit, director_id } }),
+  naptaDeleteBuDirector: (bu) => request(`/napta/bu-directors/${encodeURIComponent(bu)}`, { method: 'DELETE' }),
+  naptaListProjectManagers: () => request('/napta/project-managers'),
+  naptaUpsertProjectManager: (project_name, manager_id, updated_by) => request('/napta/project-managers', { method: 'POST', body: { project_name, manager_id, updated_by } }),
+  naptaDeleteProjectManager: (name) => request(`/napta/project-managers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
 };

@@ -279,10 +279,185 @@ export class NaptaService {
 
   // ─── Évaluations (Phase 2) ───
   async listEvaluations(filter: { collaborateur_id?: string; evaluator_id?: string; year?: number }) {
-    let q = this.dbSvc.db.selectFrom('project_evaluations').selectAll();
-    if (filter.collaborateur_id) q = q.where('collaborateur_id', '=', filter.collaborateur_id);
-    if (filter.evaluator_id) q = q.where('evaluator_id', '=', filter.evaluator_id);
-    if (filter.year) q = q.where('year', '=', filter.year);
-    return await q.orderBy('created_at', 'desc').execute();
+    const { sql } = await import('kysely');
+    let q = this.dbSvc.db
+      .selectFrom('project_evaluations as pe')
+      .leftJoin('collaborateurs as target', 'target.id', 'pe.collaborateur_id')
+      .leftJoin('collaborateurs as evaluator', 'evaluator.id', 'pe.evaluator_id')
+      .select(eb => [
+        'pe.id', 'pe.collaborateur_id', 'pe.project', 'pe.year',
+        'pe.evaluator_id', 'pe.days_staffed',
+        'pe.rating_qualite', 'pe.rating_autonomie', 'pe.rating_communication', 'pe.rating_delais',
+        'pe.comment', 'pe.status', 'pe.completed_at', 'pe.created_at', 'pe.updated_at',
+        sql<string>`concat(target.prenom, ' ', target.nom)`.as('target_name'),
+        sql<string>`concat(evaluator.prenom, ' ', evaluator.nom)`.as('evaluator_name'),
+      ]);
+    if (filter.collaborateur_id) q = q.where('pe.collaborateur_id', '=', filter.collaborateur_id);
+    if (filter.evaluator_id) q = q.where('pe.evaluator_id', '=', filter.evaluator_id);
+    if (filter.year) q = q.where('pe.year', '=', filter.year);
+    return await q.orderBy('pe.status', 'asc').orderBy('pe.created_at', 'desc').execute();
+  }
+
+  async updateEvaluation(id: string, patch: any) {
+    const allowed = ['rating_qualite', 'rating_autonomie', 'rating_communication', 'rating_delais', 'comment', 'evaluator_id'];
+    const data: Record<string, any> = {};
+    for (const k of allowed) if (k in patch) data[k] = patch[k];
+    // Si les 4 ratings sont remplis, passe status='done' automatiquement
+    const existing = await this.dbSvc.db.selectFrom('project_evaluations').selectAll().where('id', '=', id).executeTakeFirst();
+    if (!existing) throw new NotFoundException('Évaluation introuvable');
+    const merged = { ...existing, ...data };
+    const allRated = ['rating_qualite', 'rating_autonomie', 'rating_communication', 'rating_delais']
+      .every(k => Number.isFinite(Number((merged as any)[k])) && Number((merged as any)[k]) >= 1 && Number((merged as any)[k]) <= 5);
+    if (allRated && existing.status === 'pending') {
+      data.status = 'done';
+      data.completed_at = new Date();
+    }
+    data.updated_at = new Date();
+    const row = await this.dbSvc.db.updateTable('project_evaluations').set(data as any).where('id', '=', id).returningAll().executeTakeFirst();
+    return row;
+  }
+
+  // Calcul (collab × projet × année) → jours cumulés depuis napta_staffing
+  private async computeEligiblePairs(year: number) {
+    const rows = await this.dbSvc.db
+      .selectFrom('napta_staffing')
+      .select(['collaborateur_id', 'project', 'util_rate', 'business_unit_project'])
+      .where('period', 'like', `${year}-%`)
+      .where('collaborateur_id', 'is not', null)
+      .where('project', 'is not', null)
+      .execute();
+    // Agrège
+    const byKey = new Map<string, { collaborateur_id: string; project: string; business_unit: string | null; days: number }>();
+    for (const r of rows) {
+      const util = typeof r.util_rate === 'string' ? parseFloat(r.util_rate) : r.util_rate;
+      const days = Number.isFinite(util) ? util! * 5 : 0;
+      const key = `${r.collaborateur_id}::${r.project}`;
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.days += days;
+      } else {
+        byKey.set(key, { collaborateur_id: r.collaborateur_id!, project: r.project!, business_unit: r.business_unit_project, days });
+      }
+    }
+    // Filtre > 5 jours
+    return Array.from(byKey.values()).filter(p => p.days > 5);
+  }
+
+  // Résout l'évaluateur d'une paire (collab × projet) selon : project_managers override
+  // > BU director > manager hierarchique du collab
+  private async resolveEvaluator(
+    pair: { collaborateur_id: string; project: string; business_unit: string | null },
+    overrides: Map<string, string>,
+    buDirectors: Map<string, string>,
+    managerById: Map<string, string | null>,
+  ) {
+    const override = overrides.get(pair.project);
+    if (override) return override;
+    if (pair.business_unit) {
+      const dir = buDirectors.get(pair.business_unit);
+      if (dir && dir !== pair.collaborateur_id) return dir;
+    }
+    const mgr = managerById.get(pair.collaborateur_id);
+    if (mgr && mgr !== pair.collaborateur_id) return mgr;
+    return null;
+  }
+
+  // Génère les évaluations pending pour tous les (collab × projet) éligibles de l'année
+  async generateEvaluations(year: number) {
+    const pairs = await this.computeEligiblePairs(year);
+    if (!pairs.length) return { created: 0, updated: 0, skipped: 0, total: 0 };
+
+    const [overrides, buDirectors, collabs] = await Promise.all([
+      this.dbSvc.db.selectFrom('project_managers').select(['project_name', 'manager_id']).execute(),
+      this.dbSvc.db.selectFrom('bu_directors').select(['business_unit', 'director_id']).execute(),
+      this.dbSvc.db.selectFrom('collaborateurs').select(['id', 'manager_id']).execute(),
+    ]);
+    const overrideMap = new Map(overrides.map(o => [o.project_name, o.manager_id]));
+    const buMap = new Map(buDirectors.map(b => [b.business_unit, b.director_id]));
+    const mgrMap = new Map(collabs.map(c => [c.id, c.manager_id]));
+
+    const existing = await this.dbSvc.db
+      .selectFrom('project_evaluations')
+      .select(['id', 'collaborateur_id', 'project', 'status'])
+      .where('year', '=', year)
+      .execute();
+    const existingMap = new Map(existing.map(e => [`${e.collaborateur_id}::${e.project}`, e]));
+
+    let created = 0, updated = 0, skipped = 0;
+    for (const pair of pairs) {
+      const key = `${pair.collaborateur_id}::${pair.project}`;
+      const evaluator = await this.resolveEvaluator(pair, overrideMap, buMap, mgrMap);
+      const exist = existingMap.get(key);
+      if (exist) {
+        // Mise à jour des jours staffés + évaluateur si l'éval est encore pending
+        if (exist.status === 'pending') {
+          await this.dbSvc.db
+            .updateTable('project_evaluations')
+            .set({ days_staffed: Math.round(pair.days * 10) / 10, evaluator_id: evaluator, updated_at: new Date() } as any)
+            .where('id', '=', exist.id)
+            .execute();
+          updated++;
+        } else {
+          skipped++;
+        }
+      } else {
+        await this.dbSvc.db
+          .insertInto('project_evaluations')
+          .values({
+            collaborateur_id: pair.collaborateur_id,
+            project: pair.project,
+            year,
+            evaluator_id: evaluator,
+            days_staffed: Math.round(pair.days * 10) / 10,
+          } as any)
+          .execute();
+        created++;
+      }
+    }
+    return { created, updated, skipped, total: pairs.length };
+  }
+
+  // ─── BU Directors (admin config) ───
+  async listBuDirectors() {
+    return await this.dbSvc.db.selectFrom('bu_directors').selectAll().orderBy('business_unit').execute();
+  }
+  async upsertBuDirector(bu: string, directorId: string) {
+    await this.dbSvc.db
+      .insertInto('bu_directors')
+      .values({ business_unit: bu, director_id: directorId } as any)
+      .onConflict(oc => oc.column('business_unit').doUpdateSet({ director_id: directorId, updated_at: new Date() } as any))
+      .execute();
+    return { business_unit: bu, director_id: directorId };
+  }
+  async deleteBuDirector(bu: string) {
+    await this.dbSvc.db.deleteFrom('bu_directors').where('business_unit', '=', bu).execute();
+    return { deleted: true };
+  }
+  async listBusinessUnits() {
+    const rows = await this.dbSvc.db
+      .selectFrom('napta_staffing')
+      .select('business_unit_project')
+      .distinct()
+      .where('business_unit_project', 'is not', null)
+      .orderBy('business_unit_project')
+      .execute();
+    return rows.map(r => r.business_unit_project).filter(Boolean);
+  }
+
+  // ─── Project Managers override (admin config) ───
+  async listProjectManagers() {
+    return await this.dbSvc.db.selectFrom('project_managers').selectAll().orderBy('project_name').execute();
+  }
+  async upsertProjectManager(projectName: string, managerId: string, updatedBy: string | null) {
+    await this.dbSvc.db
+      .insertInto('project_managers')
+      .values({ project_name: projectName, manager_id: managerId, updated_by: updatedBy } as any)
+      .onConflict(oc => oc.column('project_name').doUpdateSet({ manager_id: managerId, updated_by: updatedBy, updated_at: new Date() } as any))
+      .execute();
+    return { project_name: projectName, manager_id: managerId };
+  }
+  async deleteProjectManager(projectName: string) {
+    await this.dbSvc.db.deleteFrom('project_managers').where('project_name', '=', projectName).execute();
+    return { deleted: true };
   }
 }
