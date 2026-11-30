@@ -42,12 +42,12 @@ export default function Collaborateurs() {
     return (va < vb ? -1 : va > vb ? 1 : 0) * (sortAsc ? 1 : -1);
   });
 
-  const openAdd = () => { setEditing(null); setForm({ prenom:'',nom:'',poste:'',email:'',telephone:'',date_entree:'',bureau:'',equipe:'',contrat:'',type_poste:'',groupe_entretien:'staffable',manager_id:'',cjm_defaut:'' }); setModalOpen(true); };
+  const openAdd = () => { setEditing(null); setForm({ prenom:'',nom:'',poste:'',email:'',telephone:'',date_entree:'',bureau:'',equipe:'',contrat:'',type_poste:'',manager_id:'',cjm_defaut:'' }); setModalOpen(true); };
   const openEdit = (c) => { setEditing(c.id); setForm({ ...c, manager_id: c.manager_id||'' }); setModalOpen(true); };
 
   const save = async () => {
     if (!form.prenom || !form.nom || !form.poste) { showToast('Prénom, nom et poste obligatoires'); return; }
-    const row = { prenom:form.prenom, nom:form.nom, poste:form.poste, email:form.email||null, telephone:form.telephone||null, date_entree:form.date_entree||null, bureau:form.bureau||null, equipe:form.equipe||null, contrat:form.contrat||null, type_poste:form.type_poste||null, groupe_entretien:form.groupe_entretien||null, manager_id:form.manager_id||null, cjm_defaut: form.cjm_defaut === '' || form.cjm_defaut == null ? null : Number(form.cjm_defaut) };
+    const row = { prenom:form.prenom, nom:form.nom, poste:form.poste, email:form.email||null, telephone:form.telephone||null, date_entree:form.date_entree||null, bureau:form.bureau||null, equipe:form.equipe||null, contrat:form.contrat||null, type_poste:form.type_poste||null, manager_id:form.manager_id||null, cjm_defaut: form.cjm_defaut === '' || form.cjm_defaut == null ? null : Number(form.cjm_defaut) };
     const openedFromProfile = !!(editing && searchParams.get('edit'));
     try {
       if (editing) await api.updateCollaborateur(editing, row);
@@ -92,8 +92,6 @@ export default function Collaborateurs() {
             {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}}>Admin</th>}
             {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}}>Missions <span style={{background:'#FDE68A',color:'#92400E',fontSize:'0.5rem',fontWeight:800,padding:'0px 3px',borderRadius:3}}>bêta</span></th>}
             {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}} title="Active l'onglet Objectifs dans le portail collab.">Objectifs</th>}
-            {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}} title="Active l'onglet Entretien RH dans le portail collab.">Entretiens</th>}
-            {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}} title="Staffable = questions staffables. Désactivé = support.">Staffable</th>}
             <th style={{background:'var(--white)'}}>Actions</th>
           </tr></thead>
           <tbody>{list.map(c => {
@@ -101,8 +99,6 @@ export default function Collaborateurs() {
             const isAdm = c.is_admin === true;
             const hasMissions = c.missions_access === true;
             const hasObjectifs = c.objectifs_access === true; // opt-in
-            const hasEntretiens = c.entretiens_access === true; // opt-in
-            const isStaffable = c.groupe_entretien === 'staffable';
             const toggleStyle = (disabled) => ({position:'relative',display:'inline-block',width:40,height:22,cursor:disabled?'not-allowed':'pointer'});
             const trackStyle = (on) => ({position:'absolute',inset:0,borderRadius:11,background:on?'var(--green)':'var(--lavender)',transition:'background 0.2s'});
             const thumbStyle = (on) => ({position:'absolute',top:2,left:on?20:2,width:18,height:18,borderRadius:9,background:'var(--white)',boxShadow:'0 1px 3px rgba(0,0,0,0.2)',transition:'left 0.2s'});
@@ -152,31 +148,6 @@ export default function Collaborateurs() {
                   <span style={trackStyle(hasObjectifs)} /><span style={thumbStyle(hasObjectifs)} />
                 </label>
               </td>}
-              {isSuperAdmin && <td style={{textAlign:'center'}}>
-                <label style={toggleStyle(false)} title={hasEntretiens ? 'Onglet Entretien RH visible' : 'Onglet Entretien RH caché'}>
-                  <input type="checkbox" checked={hasEntretiens} onChange={async()=>{
-                    try {
-                      await api.updateCollaborateur(c.id, { entretiens_access: !hasEntretiens });
-                      await reload();
-                      showToast(!hasEntretiens ? `Entretiens activé pour ${c.prenom}` : `Entretiens désactivé pour ${c.prenom}`);
-                    } catch(e) { showToast('Erreur: '+e.message); }
-                  }} style={{opacity:0,width:0,height:0}} />
-                  <span style={trackStyle(hasEntretiens)} /><span style={thumbStyle(hasEntretiens)} />
-                </label>
-              </td>}
-              {isSuperAdmin && <td style={{textAlign:'center'}}>
-                <label style={toggleStyle(false)} title={isStaffable ? 'Staffable — questions staffables' : 'Support — questions support'}>
-                  <input type="checkbox" checked={isStaffable} onChange={async()=>{
-                    try {
-                      const next = isStaffable ? 'support' : 'staffable';
-                      await api.updateCollaborateur(c.id, { groupe_entretien: next });
-                      await reload();
-                      showToast(`${c.prenom} : ${next === 'staffable' ? 'staffable ✓' : 'support'}`);
-                    } catch(e) { showToast('Erreur: '+e.message); }
-                  }} style={{opacity:0,width:0,height:0}} />
-                  <span style={trackStyle(isStaffable)} /><span style={thumbStyle(isStaffable)} />
-                </label>
-              </td>}
               <td><div style={{display:'flex',gap:6}}>
                 <button className="btn btn-ghost btn-sm" onClick={()=>navigate(`/admin/collaborateurs/${c.id}`)}>Voir</button>
                 <button className="btn btn-ghost btn-sm" aria-label="Modifier" onClick={()=>openEdit(c)}>✏️</button>
@@ -208,12 +179,6 @@ export default function Collaborateurs() {
               <option value="">— Choisir —</option>
               {(settings.typePostes||[]).map(v=><option key={v} value={v}>{v}</option>)}
             </select>
-          </div>
-          <div className="form-field"><label>Staffable</label>
-            <label style={{display:'flex',alignItems:'center',gap:8,padding:'8px 0',cursor:'pointer',fontSize:'0.85rem',color:'var(--navy)'}} title="Coché = staffable (questions staffables). Décoché = support.">
-              <input type="checkbox" checked={form.groupe_entretien==='staffable'} onChange={e=>setForm({...form,groupe_entretien:e.target.checked?'staffable':'support'})} style={{accentColor:'var(--pink)',width:18,height:18}} />
-              <span style={{fontSize:'0.78rem',color:'var(--muted)'}}>{form.groupe_entretien==='staffable' ? 'Staffable — reçoit les questions staffables' : 'Support — reçoit les questions support'}</span>
-            </label>
           </div>
           <div className="form-field full"><label>Équipe(s)</label>
             <div style={{display:'flex',flexWrap:'wrap',gap:8}}>

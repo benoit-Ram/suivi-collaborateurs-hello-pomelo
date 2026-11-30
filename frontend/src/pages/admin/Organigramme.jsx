@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
 import { Avatar, PageHeader, escapeHtml } from '../../components/UI';
+import OrgChart from './OrgChart';
 
 function TreeNode({ c, childrenMap, depth, navigate }) {
   const children = childrenMap[c.id] || [];
@@ -110,17 +111,40 @@ export default function Organigramme() {
     setTimeout(() => win.print(), 300);
   };
 
+  const [viewMode, setViewMode] = useState('chart'); // chart | tree
+
   return (
     <div>
       <PageHeader title="Organigramme" subtitle="Hiérarchie de l'équipe" />
-      <div style={{ display:'flex', justifyContent:'flex-end', marginBottom:16 }}>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16, gap:10, flexWrap:'wrap' }}>
+        <div style={{ display:'flex', gap:6, background:'var(--offwhite)', padding:4, borderRadius:10 }}>
+          <button
+            onClick={() => setViewMode('chart')}
+            style={{ padding:'8px 14px', borderRadius:8, border:'none', fontFamily:'inherit', fontSize:'0.78rem', fontWeight:700, cursor:'pointer',
+              background: viewMode==='chart' ? 'var(--pink)' : 'transparent', color: viewMode==='chart' ? 'white' : 'var(--navy)' }}>
+            🌳 Vue visuelle
+          </button>
+          <button
+            onClick={() => setViewMode('tree')}
+            style={{ padding:'8px 14px', borderRadius:8, border:'none', fontFamily:'inherit', fontSize:'0.78rem', fontWeight:700, cursor:'pointer',
+              background: viewMode==='tree' ? 'var(--pink)' : 'transparent', color: viewMode==='tree' ? 'white' : 'var(--navy)' }}>
+            📄 Liste
+          </button>
+        </div>
         <button className="btn btn-ghost" onClick={exportPDF}>📄 Exporter en PDF</button>
       </div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(300px,1fr))', gap:20, marginBottom:24 }}>
-        <div className="card">
-          <div className="section-title" style={{marginTop:0}}>Organigramme</div>
-          {roots.length ? roots.map(r => <TreeNode key={r.id} c={r} childrenMap={childrenMap} depth={0} navigate={navigate} />) : <p style={{color:'var(--muted)'}}>Aucun collaborateur</p>}
+
+      {viewMode === 'chart' && (
+        <div style={{ marginBottom:24 }}>
+          <OrgChart collabs={collabs} childrenMap={childrenMap} roots={roots} onSelect={(id) => navigate(`/admin/collaborateurs/${id}`)} />
         </div>
+      )}
+
+      <div style={{ display:'grid', gridTemplateColumns: viewMode==='tree' ? 'repeat(auto-fit,minmax(300px,1fr))' : '1fr', gap:20, marginBottom:24 }}>
+        {viewMode === 'tree' && <div className="card">
+          <div className="section-title" style={{marginTop:0}}>Liste hiérarchique</div>
+          {roots.length ? roots.map(r => <TreeNode key={r.id} c={r} childrenMap={childrenMap} depth={0} navigate={navigate} />) : <p style={{color:'var(--muted)'}}>Aucun collaborateur</p>}
+        </div>}
         <div className="card">
           <div className="section-title" style={{marginTop:0}}>Modifier une relation</div>
           <div className="form-field" style={{marginBottom:14}}>

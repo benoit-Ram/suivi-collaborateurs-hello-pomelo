@@ -62,11 +62,6 @@ export const api = {
   updateObjectif: (id, data) => request(`/objectifs/${id}`, { method: 'PUT', body: data }),
   deleteObjectif: (id) => request(`/objectifs/${id}`, { method: 'DELETE' }),
 
-  // Points de suivi
-  getPointsSuivi: (filters) => request('/points-suivi?' + new URLSearchParams(filters || {})),
-  createPointSuivi: (data) => request('/points-suivi', { method: 'POST', body: data }),
-  updatePointSuivi: (id, data) => request(`/points-suivi/${id}`, { method: 'PUT', body: data }),
-
   // Absences
   getAbsences: (filters) => request('/absences?' + new URLSearchParams(filters || {})),
   createAbsence: (data) => request('/absences', { method: 'POST', body: data }),

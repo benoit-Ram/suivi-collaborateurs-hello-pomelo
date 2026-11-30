@@ -7,7 +7,7 @@ import { DatabaseService } from '../../config/database.service';
 const SENSITIVE_FIELDS = ['notes', 'solde_conges', 'solde_rtt', 'acquisition_conges', 'solde_reference_date', 'cycle_conges_debut', 'date_fin_essai', 'is_admin', 'missions_access'] as const;
 
 // Fields a collab cannot write on themselves (admin-only fields).
-const ADMIN_ONLY_WRITE_FIELDS = ['is_admin', 'missions_access', 'objectifs_access', 'entretiens_access', 'solde_conges', 'solde_rtt', 'acquisition_conges', 'solde_reference_date', 'manager_id', 'valideur_conges_id', 'date_entree', 'date_fin_essai', 'contrat', 'type_poste', 'groupe_entretien', 'cycle_conges_debut'] as const;
+const ADMIN_ONLY_WRITE_FIELDS = ['is_admin', 'missions_access', 'objectifs_access', 'solde_conges', 'solde_rtt', 'acquisition_conges', 'solde_reference_date', 'manager_id', 'valideur_conges_id', 'date_entree', 'date_fin_essai', 'contrat', 'type_poste', 'cycle_conges_debut'] as const;
 
 function redactCollab(collab: any, requester: any): any {
   if (!collab) return collab;
@@ -15,9 +15,7 @@ function redactCollab(collab: any, requester: any): any {
   if (collab.id === requester?.sub) return collab; // self sees everything
   const redacted: any = { ...collab };
   SENSITIVE_FIELDS.forEach(f => { delete redacted[f]; });
-  // Les jointures points_suivi (entretiens RH) et objectifs sont privées :
-  // visibles uniquement par l'admin ou le collab lui-même (traités au-dessus).
-  if ('points_suivi' in redacted) redacted.points_suivi = [];
+  // Les objectifs sont privés : visibles uniquement par l'admin ou le collab lui-même.
   if ('objectifs' in redacted) redacted.objectifs = [];
   return redacted;
 }
@@ -32,11 +30,6 @@ export class CollaborateursService {
         .selectFrom('collaborateurs')
         .selectAll()
         .select((eb) => [
-          jsonArrayFrom(
-            eb.selectFrom('points_suivi')
-              .selectAll('points_suivi')
-              .whereRef('points_suivi.collaborateur_id', '=', 'collaborateurs.id'),
-          ).as('points_suivi'),
           jsonArrayFrom(
             eb.selectFrom('objectifs')
               .selectAll('objectifs')
@@ -57,11 +50,6 @@ export class CollaborateursService {
       .selectFrom('collaborateurs')
       .selectAll()
       .select((eb) => [
-        jsonArrayFrom(
-          eb.selectFrom('points_suivi')
-            .selectAll('points_suivi')
-            .whereRef('points_suivi.collaborateur_id', '=', 'collaborateurs.id'),
-        ).as('points_suivi'),
         jsonArrayFrom(
           eb.selectFrom('objectifs')
             .selectAll('objectifs')

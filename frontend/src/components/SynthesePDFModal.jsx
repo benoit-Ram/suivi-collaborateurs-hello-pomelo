@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, fmtDate, moisLabel, countWorkDays, escapeHtml, STATUS_LABELS, ABS_TYPES, ABS_STATUTS } from './UI';
+import { Modal, fmtDate, countWorkDays, escapeHtml, STATUS_LABELS, ABS_TYPES, ABS_STATUTS } from './UI';
 
 const e = (v) => escapeHtml(v);
 
@@ -8,8 +8,6 @@ export default function SynthesePDFModal({ open, onClose, collab, absences, getM
   const [dateTo, setDateTo] = useState('');
   const [inclObjectifs, setInclObjectifs] = useState(true);
   const [inclObjHist, setInclObjHist] = useState(false);
-  const [inclEntretiens, setInclEntretiens] = useState(true);
-  const [inclEntHist, setInclEntHist] = useState(false);
   const [inclConges, setInclConges] = useState(true);
   const [inclCongesHist, setInclCongesHist] = useState(false);
 
@@ -69,32 +67,6 @@ export default function SynthesePDFModal({ open, onClose, collab, absences, getM
       });
     }
 
-    // Entretiens
-    if (inclEntretiens) {
-      const points = (c.points_suivi||[]).filter(p => p.type==='mensuel').filter(p => {
-        if (!dateFrom && !dateTo) return true;
-        if (dateFrom && p.mois && p.mois+'-31' < dateFrom) return false;
-        if (dateTo && p.mois && p.mois+'-01' > dateTo) return false;
-        return true;
-      }).sort((a,b)=>(a.mois||'')>(b.mois||'')?1:-1);
-
-      win.document.write(`<h2>📋 Entretiens RH (${points.length})</h2>`);
-      points.forEach(p => {
-        const md = p.manager_data||{};
-        const cd = p.collab_data||{};
-        win.document.write(`<h3>📅 ${e(moisLabel(p.mois))}</h3>`);
-        win.document.write(`<div style="font-size:0.78rem;font-weight:700;color:#5BB6F4;margin:8px 0 4px">Manager</div>`);
-        Object.entries(md).filter(([k])=>k!=='objectifs').forEach(([k,v]) => {
-          win.document.write(`<div class="field"><div class="field-label">${e(k)}</div><div class="field-value">${v?e(v):'—'}</div></div>`);
-        });
-        win.document.write(`<div style="font-size:0.78rem;font-weight:700;color:#FF3285;margin:8px 0 4px">Collaborateur</div>`);
-        Object.entries(cd).filter(([k])=>k!=='objectifs'&&k !== '_commentaire').forEach(([k,v]) => {
-          win.document.write(`<div class="field"><div class="field-label">${e(k)}</div><div class="field-value">${v?e(v):'—'}</div></div>`);
-        });
-        if (cd._commentaire) win.document.write(`<div class="field"><div class="field-label">Commentaire libre</div><div class="field-value">${e(cd._commentaire)}</div></div>`);
-      });
-    }
-
     // Congés
     if (inclConges) {
       const abs = (absences||[]).filter(a => a.collaborateur_id===c.id).filter(a => {
@@ -148,7 +120,6 @@ export default function SynthesePDFModal({ open, onClose, collab, absences, getM
 
       <div className="section-title">Contenu à inclure</div>
       <CheckOption label="🎯 Objectifs" checked={inclObjectifs} onChange={setInclObjectifs} detail detailChecked={inclObjHist} onDetailChange={setInclObjHist} />
-      <CheckOption label="📋 Entretiens RH" checked={inclEntretiens} onChange={setInclEntretiens} detail detailChecked={inclEntHist} onDetailChange={setInclEntHist} />
       <CheckOption label="🏖️ Congés" checked={inclConges} onChange={setInclConges} detail detailChecked={inclCongesHist} onDetailChange={setInclCongesHist} />
 
       <div style={{display:'flex',gap:10,justifyContent:'flex-end',marginTop:16}}>

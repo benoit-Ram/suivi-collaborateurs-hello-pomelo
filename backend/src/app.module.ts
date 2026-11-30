@@ -9,7 +9,6 @@ import { AuthGuard } from './modules/auth/auth.guard';
 import { CollaborateursModule } from './modules/collaborateurs/collaborateurs.module';
 import { ObjectifsModule } from './modules/objectifs/objectifs.module';
 import { AbsencesModule } from './modules/absences/absences.module';
-import { PointsSuiviModule } from './modules/points-suivi/points-suivi.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { ClientsModule } from './modules/clients/clients.module';
 import { MissionsModule } from './modules/missions/missions.module';
@@ -40,7 +39,6 @@ import { ProprietaireRequestsModule } from './modules/proprietaire-requests/prop
     CollaborateursModule,
     ObjectifsModule,
     AbsencesModule,
-    PointsSuiviModule,
     SettingsModule,
     ClientsModule,
     MissionsModule,

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
-import { Avatar, StatCard, PageHeader, EmptyState, Badge, ProgressBar, Skeleton, currentMois, moisLabel, fmtDate, getEntretienStatus, STATUS_LABELS, ABS_TYPES } from '../../components/UI';
+import { Avatar, StatCard, PageHeader, EmptyState, Badge, ProgressBar, Skeleton, fmtDate, STATUS_LABELS, ABS_TYPES } from '../../components/UI';
 
 export default function Dashboard() {
   const { collabs, absences, loading, settings } = useData();
@@ -66,35 +66,12 @@ export default function Dashboard() {
 
   const total = collabs.length;
   const now = new Date();
-  const cm = currentMois();
   const today = now.toISOString().split('T')[0];
   const thisMonth = collabs.filter(c => c.date_entree && new Date(c.date_entree).getMonth() === now.getMonth() && new Date(c.date_entree).getFullYear() === now.getFullYear()).length;
   const pendingAbs = absences.filter(a => a.statut === 'en_attente').length;
 
-  // Points completion
-  const pointsComplete = collabs.filter(c => {
-    const p = (c.points_suivi || []).find(x => x.mois === cm && x.type === 'mensuel');
-    return p && getEntretienStatus(p) === 'complet';
-  }).length;
-
-  // Previous month alerts
-  const prevMonth = now.getMonth() === 0 ? 12 : now.getMonth();
-  const prevYear = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
-  const prevMois = prevYear + '-' + String(prevMonth).padStart(2, '0');
-
   const alerts = [];
   collabs.forEach(c => {
-    const prevPoint = (c.points_suivi||[]).find(p => p.mois === prevMois && p.type === 'mensuel');
-    if (prevPoint) {
-      const status = getEntretienStatus(prevPoint);
-      const md = prevPoint.manager_data || {};
-      const cd = prevPoint.collab_data || {};
-      const mdDone = Object.keys(md).filter(k=>k!=='objectifs').some(k=>md[k] && String(md[k]).trim());
-      const cdDone = Object.keys(cd).filter(k=>k!=='objectifs').some(k=>cd[k] && String(cd[k]).trim());
-      if (status === 'vide') alerts.push({ type:'danger', icon:'🔴', text:`${c.prenom} ${c.nom} — Point ${moisLabel(prevMois)} non rempli`, id:c.id, email:c.email, prenom:c.prenom });
-      else if (!mdDone) alerts.push({ type:'warning', icon:'🟡', text:`${c.prenom} ${c.nom} — Retours manager manquants ${moisLabel(prevMois)}`, id:c.id });
-      else if (!cdDone) alerts.push({ type:'warning', icon:'🟡', text:`${c.prenom} ${c.nom} — Réponses collab manquantes ${moisLabel(prevMois)}`, id:c.id, email:c.email, prenom:c.prenom });
-    }
     // Expired objectives
     (c.objectifs||[]).forEach(o => {
       if (o.statut === 'en-cours' && o.date_fin && o.date_fin < today) {
@@ -120,20 +97,6 @@ export default function Dashboard() {
   const maxTeam = Math.max(...Object.values(teamCounts), 1);
   const teamColors = ['var(--pink)','var(--blue)','var(--skyblue)','var(--green)','var(--orange)','var(--lilac)'];
 
-  // Trend (last 6 months)
-  const trendMonths = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    trendMonths.push(d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'));
-  }
-  const trendData = trendMonths.map(m => {
-    const complete = collabs.filter(c => {
-      const p = (c.points_suivi||[]).find(x => x.mois === m && x.type === 'mensuel');
-      return p && getEntretienStatus(p) === 'complet';
-    }).length;
-    return { month: moisLabel(m), pct: total > 0 ? Math.round(complete/total*100) : 0 };
-  });
-
   const equipes = [...new Set(collabs.map(c => c.equipe).filter(Boolean).flatMap(e => e.split(',')))];
   const filtered = collabs.filter(c => {
     if (search && !(c.prenom+' '+c.nom+' '+c.poste).toLowerCase().includes(search.toLowerCase())) return false;
@@ -148,7 +111,6 @@ export default function Dashboard() {
       <div className="mobile-grid-2" style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))', gap:12, marginBottom:24 }}>
         <StatCard value={total} label="Collaborateurs" color="pink" />
         <StatCard value={thisMonth} label="Arrivées ce mois" color="blue" />
-        <StatCard value={`${pointsComplete}/${total}`} label="Points complets" color="skyblue" />
         <StatCard value={pendingAbs} label="Congés en attente" color="orange" />
         {staffingMoyen !== null && <StatCard value={`${staffingMoyen}%`} label="Staffing moyen" color="blue" />}
       </div>
@@ -256,19 +218,6 @@ export default function Dashboard() {
             </div>
           ))}
         </div>
-      </div>
-
-      {/* Trend */}
-      <div className="card" style={{ marginBottom:24 }}>
-        <div className="section-title" style={{marginTop:0}}>📊 Complétion points mensuels (6 mois)</div>
-        {trendData.map(d => (
-          <div key={d.month} style={{ display:'flex', alignItems:'center', gap:10, marginBottom:8 }}>
-            <span style={{ fontSize:'0.75rem', fontWeight:600, color:'var(--navy)', minWidth:70, textAlign:'right', textTransform:'capitalize' }}>{d.month}</span>
-            <div style={{ flex:1, height:22, background:'var(--offwhite)', borderRadius:6, overflow:'hidden' }}>
-              <div style={{ height:'100%', width:`${d.pct}%`, background: d.pct>=80?'var(--green)':d.pct>=50?'var(--orange)':'var(--pink)', borderRadius:6, display:'flex', alignItems:'center', paddingLeft:8, fontSize:'0.7rem', fontWeight:700, color:'white', minWidth:d.pct?30:0 }}>{d.pct}%</div>
-            </div>
-          </div>
-        ))}
       </div>
 
       {/* Activity log */}

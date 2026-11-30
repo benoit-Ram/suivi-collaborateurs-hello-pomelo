@@ -19,7 +19,6 @@ export interface Database {
   clients: ClientsTable;
   missions: MissionsTable;
   objectifs: ObjectifsTable;
-  points_suivi: PointsSuiviTable;
   absences: AbsencesTable;
   objectif_requests: ObjectifRequestsTable;
   activity_log: ActivityLogTable;
@@ -68,9 +67,7 @@ export interface CollaborateursTable {
   competences: Generated<string[] | any>;
   missions_access: Generated<boolean>;
   solde_reference_date: PgDate | null;
-  groupe_entretien: string | null;
   objectifs_access: Generated<boolean>;
-  entretiens_access: Generated<boolean>;
   bureau_id: string | null;
   cjm_defaut: NumericIn | null;
 }
@@ -178,19 +175,6 @@ export interface ObjectifsTable {
   historique: Generated<any[] | any>;
   parent_id: string | null;
   periode: string | null;
-}
-
-export interface PointsSuiviTable {
-  id: Generated<string>;
-  collaborateur_id: string | null;
-  type: Generated<string>;
-  date: PgDate | null;
-  contenu: Generated<string>;
-  actions: string | null;
-  created_at: Generated<Date>;
-  mois: string | null;
-  manager_data: Generated<Record<string, any>>;
-  collab_data: Generated<Record<string, any>>;
 }
 
 export interface AbsencesTable {

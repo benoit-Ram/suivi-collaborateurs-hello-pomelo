@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../../services/api';
 import { useData } from '../../../services/DataContext';
-import { Avatar, Badge, Modal, ProgressBar, EmptyState, fmtDate, moisLabel, absenceDays, isEntretienLocked, daysUntilEntretienLock, getEntretienStatus, ENTRETIEN_STATUS_BADGE, ABS_TYPES, ABS_STATUTS, STATUS_COLORS, STATUS_LABELS } from '../../../components/UI';
-import { getManagerQuestions, getCollabQuestions } from '../utils/questions';
+import { Avatar, Badge, Modal, ProgressBar, EmptyState, fmtDate, absenceDays, ABS_TYPES, ABS_STATUTS, STATUS_COLORS, STATUS_LABELS } from '../../../components/UI';
 import ManagerTeamCalendar from './ManagerTeamCalendar';
 
 export default
@@ -39,56 +38,25 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
   const pendingCount = teamPendingAbs.length;
   // Per-managé module flags: only members whose admin has enabled the module are counted.
   const teamWithObjectifs = team.filter(m => m.objectifs_access === true);
-  const teamWithEntretiens = team.filter(m => m.entretiens_access === true);
   const showOverviewObjectifs = teamWithObjectifs.length > 0;
-  const showOverviewEntretiens = teamWithEntretiens.length > 0;
-  // Default landing tab: pending congés > affilies > objectifs > entretiens > conges
+  // Default landing tab: pending congés > affilies > objectifs > conges
   const defaultOverviewTab = pendingCount > 0 ? 'conges' : 'affilies';
   const [overviewTab, setOverviewTab] = useState(defaultOverviewTab);
   const [objModal, setObjModal] = useState(false);
   const [editingObj, setEditingObj] = useState(null);
   const [objForm, setObjForm] = useState({});
-  const [editingPoint, setEditingPoint] = useState(null);
-  const [pointForm, setPointForm] = useState({});
-  const [lastRefresh, setLastRefresh] = useState(null);
 
   // Reset overview tab if the currently selected one is no longer visible
-  // (e.g. admin disabled Objectifs for the only managé who had it).
   useEffect(() => {
     if (overviewTab === 'objectifs' && !showOverviewObjectifs) setOverviewTab('affilies');
-    else if (overviewTab === 'points' && !showOverviewEntretiens) setOverviewTab('affilies');
-  }, [overviewTab, showOverviewObjectifs, showOverviewEntretiens]);
+  }, [overviewTab, showOverviewObjectifs]);
 
   // Same guard for the per-member detail tab.
   useEffect(() => {
     if (!selectedMember) return;
     const memberHasObjectifs = selectedMember.objectifs_access === true;
-    const memberHasEntretiens = selectedMember.entretiens_access === true;
     if (memberTab === 'objectifs' && !memberHasObjectifs) setMemberTab('conges');
-    else if (memberTab === 'points' && !memberHasEntretiens) setMemberTab('conges');
-  }, [memberTab, selectedMember?.id, selectedMember?.objectifs_access, selectedMember?.entretiens_access]);
-
-  // Live refresh of the selected member's data when viewing entretiens (#7e)
-  useEffect(() => {
-    if (view !== 'detail' || memberTab !== 'points' || !selectedMember?.id) return;
-    const id = selectedMember.id;
-    let cancelled = false;
-    const refresh = async () => {
-      try {
-        const fresh = await api.getCollaborateur(id);
-        if (cancelled) return;
-        setLastRefresh(new Date());
-        setSelectedMember(prev => {
-          if (!prev || prev.id !== id) return prev;
-          const oldSig = JSON.stringify((prev.points_suivi||[]).map(p => p.collab_data||{}));
-          const newSig = JSON.stringify((fresh.points_suivi||[]).map(p => p.collab_data||{}));
-          return oldSig === newSig ? prev : fresh;
-        });
-      } catch {}
-    };
-    const interval = setInterval(refresh, 10000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, [view, memberTab, selectedMember?.id]);
+  }, [memberTab, selectedMember?.id, selectedMember?.objectifs_access]);
 
   const loadMemberAbs = async (id) => { const data = await api.getAbsences({collaborateur_id:id}); setMemberAbs(data||[]); };
   const managerName = manager.prenom+' '+manager.nom;
@@ -145,7 +113,6 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
           {[
             ['affilies','👥 Affiliés', true],
             ['objectifs','🎯 Objectifs', showOverviewObjectifs],
-            ['points','📋 Entretiens équipe', showOverviewEntretiens],
             ['conges','🏖️ Congés', true],
           ].filter(([,,visible]) => visible).map(([k,l])=>(
             <button key={k} onClick={()=>setOverviewTab(k)} style={{position:'relative',flex:1,padding:'10px 14px',borderRadius:10,border:'none',fontFamily:'inherit',fontSize:'0.78rem',fontWeight:700,cursor:'pointer',background:overviewTab===k?'var(--pink)':'transparent',color:overviewTab===k?'white':'var(--muted)',border:overviewTab===k?'none':'1.5px solid var(--lavender)',boxShadow:overviewTab===k?'0 4px 14px rgba(255,50,133,0.3)':'none'}}>
@@ -160,12 +127,8 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
           <div style={{fontSize:'0.78rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginBottom:12,display:'flex',alignItems:'center',gap:8}}>👥 Mes affiliés ({team.length})<span style={{flex:1,height:1,background:'var(--lavender)'}} /></div>
           {team.map(m => {
             const mHasObjectifs = m.objectifs_access === true;
-            const mHasEntretiens = m.entretiens_access === true;
             const mObjs = mHasObjectifs ? (m.objectifs||[]).filter(o=>o.statut!=='atteint').length : 0;
-            const mPoints = (m.points_suivi||[]).filter(p=>p.type==='mensuel');
-            const lastPoint = mPoints.sort((a,b)=>(b.mois||'')>(a.mois||'')?1:-1)[0];
-            const pointStatus = mHasEntretiens && lastPoint ? (getEntretienStatus(lastPoint) === 'vide' ? 'pending' : 'done') : 'none';
-            const initialTab = mHasObjectifs ? 'objectifs' : (mHasEntretiens ? 'points' : 'conges');
+            const initialTab = mHasObjectifs ? 'objectifs' : 'conges';
             return <div key={m.id} className="card" style={{marginBottom:10,padding:16,cursor:'pointer'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab(initialTab);loadMemberAbs(m.id);}}>
               <div style={{display:'flex',alignItems:'center',gap:12}}>
                 <Avatar prenom={m.prenom} nom={m.nom} photoUrl={m.photo_url} size={44} />
@@ -175,7 +138,6 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
                 </div>
                 <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
                   {mHasObjectifs && mObjs > 0 && <Badge type="pink">{mObjs} obj.</Badge>}
-                  {mHasEntretiens && <Badge type={pointStatus==='done'?'green':pointStatus==='pending'?'orange':'gray'}>{pointStatus==='done'?'✅ Point':'⏳ Point'}</Badge>}
                 </div>
               </div>
             </div>;
@@ -198,21 +160,6 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
               </div>
             ))}
             {objs.length===0 && <p style={{color:'var(--muted)',fontSize:'0.82rem',fontStyle:'italic'}}>Aucun objectif</p>}
-          </div>;
-        })}
-
-        {/* Vue entretiens des managés ayant le module activé */}
-        {overviewTab==='points' && teamWithEntretiens.map(m => {
-          const pts = (m.points_suivi||[]).filter(p=>p.type==='mensuel').sort((a,b)=>(b.mois||'')>(a.mois||'')?1:-1);
-          const last = pts[0];
-          const status = last ? getEntretienStatus(last) : 'vide';
-          const badge = ENTRETIEN_STATUS_BADGE[status];
-          return <div key={m.id} className="card" style={{marginBottom:12,padding:16}}>
-            <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:8,cursor:'pointer'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab('points');}}>
-              <Avatar prenom={m.prenom} nom={m.nom} photoUrl={m.photo_url} size={36} />
-              <div style={{flex:1}}><div style={{fontWeight:700,color:'var(--blue)',fontSize:'0.9rem'}}>{m.prenom} {m.nom}</div></div>
-              <Badge type={badge.type}>{badge.label}</Badge>
-            </div>
           </div>;
         })}
 
@@ -270,10 +217,8 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
   const m = selectedMember;
   if (!m) return null;
   const mObjs = m.objectifs||[];
-  const mPoints = (m.points_suivi||[]).filter(p=>p.type==='mensuel').sort((a,b)=>(b.mois||'')>(a.mois||'')?1:-1);
   // Per-member module flags — cache the inner tabs accordingly.
   const mHasObjectifs = m.objectifs_access === true;
-  const mHasEntretiens = m.entretiens_access === true;
 
   const openAddObj = () => { setEditingObj(null); setObjForm({titre:'',description:'',date_debut:'',date_fin:'',statut:'en-cours',progression:0,recurrence:''}); setObjModal(true); };
   const openEditObj = (o) => { setEditingObj(o.id); setObjForm({titre:o.titre,description:o.description||'',date_debut:o.date_debut||'',date_fin:o.date_fin||'',statut:o.statut,progression:o.progression||0,recurrence:o.recurrence||''}); setObjModal(true); };
@@ -321,30 +266,6 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
     }
   };
 
-  const startEditPoint = (p) => {
-    const mgr = getManagerQuestions(settings, m);
-    const data = {};
-    mgr.keys.forEach(k => { data[k] = (p.manager_data||{})[k] || ''; });
-    data._labels = mgr.labels;
-    data._keys = mgr.keys;
-    setEditingPoint(p.id);
-    setPointForm(data);
-  };
-  const savePoint = async () => {
-    const toSave = {};
-    (pointForm._keys||[]).forEach(k => { toSave[k] = pointForm[k]; });
-    try {
-      await api.updatePointSuivi(editingPoint, {manager_data:toSave});
-      setEditingPoint(null);
-      const fresh = await api.getCollaborateur(m.id);
-      setSelectedMember(fresh);
-      showToast('✓ Entretien enregistré');
-    } catch(e) {
-      console.error('Erreur sauvegarde entretien:', e);
-      showToast('❌ Erreur : ' + e.message);
-    }
-  };
-
   return (
     <div>
       <button className="btn btn-ghost btn-sm" onClick={()=>{setView('overview');setSelectedMember(null);}} style={{marginBottom:16}}>← Retour</button>
@@ -354,9 +275,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
       </div>
       <div style={{display:'flex',gap:6,marginBottom:20,background:'var(--offwhite)',padding:6,borderRadius:12}}>
         {[
-          ['affilies','👥 Affiliés', true],
           ['objectifs','🎯 Objectifs', mHasObjectifs],
-          ['points','📋 Entretiens équipe', mHasEntretiens],
           ['conges','🏖️ Congés', true],
         ].filter(([,,visible]) => visible).map(([k,l])=>(
           <button key={k} onClick={()=>{setMemberTab(k);if(k==='conges')loadMemberAbs(m.id);}} style={{flex:1,padding:'10px 14px',borderRadius:10,border:'none',fontFamily:'inherit',fontSize:'0.78rem',fontWeight:700,cursor:'pointer',background:memberTab===k?'var(--pink)':'transparent',color:memberTab===k?'white':'var(--muted)',border:memberTab===k?'none':'1.5px solid var(--lavender)',boxShadow:memberTab===k?'0 4px 14px rgba(255,50,133,0.3)':'none'}}>{l}</button>
@@ -412,58 +331,6 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
           </div>
           <div style={{display:'flex',gap:10,justifyContent:'flex-end',marginTop:12}}><button className="btn btn-ghost" onClick={()=>setObjModal(false)}>Annuler</button><button className="btn btn-primary" onClick={saveObj}>Enregistrer</button></div>
         </div></div>}
-      </div>}
-
-      {/* Entretien RH — éditable */}
-      {memberTab==='points' && <div>
-        <div style={{display:'flex',justifyContent:'flex-end',alignItems:'center',gap:8,fontSize:'0.72rem',color:'var(--muted)',marginBottom:8}}>
-          <span style={{display:'inline-block',width:8,height:8,borderRadius:4,background:'var(--green)',animation:'pulse 2s infinite'}} title="Mise à jour automatique toutes les 10 s" />
-          <span>Live — mis à jour {lastRefresh ? 'à '+lastRefresh.toLocaleTimeString('fr-FR') : 'en cours...'}</span>
-        </div>
-        {mPoints.length===0 ? <EmptyState icon="📋" text="Aucun entretien" /> : mPoints.map(p=>{
-          const md=p.manager_data||{};
-          const cd=p.collab_data||{};
-          const isEditing = editingPoint===p.id;
-          const locked = p.type==='mensuel' && isEntretienLocked(p.mois);
-          return <div key={p.id} className="card" style={{marginBottom:10,padding:16,borderLeft:'4px solid var(--skyblue)'}}>
-            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
-              <div style={{fontWeight:700,color:'var(--navy)'}}>📅 {moisLabel(p.mois)} {locked && <Badge type="gray">🔒 Verrouillé</Badge>}</div>
-              {!isEditing && !locked && <button className="btn btn-ghost btn-sm" onClick={()=>startEditPoint(p)}>✏️ Remplir</button>}
-            </div>
-            {locked && <div style={{background:'var(--offwhite)',borderRadius:8,padding:'8px 12px',fontSize:'0.78rem',color:'var(--muted)',marginBottom:10}}>🔒 Au-delà du 5 du mois suivant — retours non modifiables.</div>}
-            {!locked && p.type==='mensuel' && (()=>{const d=daysUntilEntretienLock(p.mois);return d!==null && d<=10 && <div style={{background:'var(--bg-warning)',borderRadius:8,padding:'8px 12px',fontSize:'0.78rem',color:'var(--text-warning)',marginBottom:10,borderLeft:'3px solid var(--border-warning)'}}>⏰ Il reste <strong>{d} jour{d>1?'s':''}</strong> pour compléter vos retours (verrouillage le 5 du mois suivant).</div>;})()}
-            {/* Manager section */}
-            <div style={{fontSize:'0.72rem',fontWeight:700,textTransform:'uppercase',color:'var(--skyblue)',marginBottom:8}}>👔 Mes retours</div>
-            {isEditing ? <>
-              {(pointForm._keys||[]).map((k,i)=>(
-                <div key={k} style={{marginBottom:8}}><label style={{fontSize:'0.72rem',fontWeight:700,color:'var(--pink)',display:'block',marginBottom:4}}>{(pointForm._labels||[])[i]||k}</label>
-                <textarea value={pointForm[k]||''} onChange={e=>setPointForm({...pointForm,[k]:e.target.value})} style={{width:'100%',border:'1.5px solid var(--lavender)',borderRadius:8,padding:'8px 12px',fontFamily:'inherit',fontSize:'0.85rem',minHeight:60,resize:'vertical',outline:'none'}} /></div>
-              ))}
-              <div style={{display:'flex',gap:8,justifyContent:'flex-end',marginTop:8}}>
-                <button className="btn btn-ghost btn-sm" onClick={()=>setEditingPoint(null)}>Annuler</button>
-                <button className="btn btn-primary btn-sm" onClick={savePoint}>💾 Enregistrer</button>
-              </div>
-            </> : (()=>{
-              const mgrQ = getManagerQuestions(settings, m);
-              const keyToLabel = {}; mgrQ.questions.forEach(q => { keyToLabel[q.key] = q.label; });
-              return Object.entries(md).filter(([k])=>k!=='objectifs').map(([k,v])=>(
-                <div key={k} style={{marginBottom:6}}><div style={{fontSize:'0.72rem',fontWeight:700,color:'var(--muted)'}}>{keyToLabel[k]||k}</div><div style={{background:'var(--offwhite)',borderRadius:8,padding:'8px 12px',fontSize:'0.85rem',color:v?'var(--navy)':'var(--muted)',fontStyle:v?'normal':'italic'}}>{v||'Non renseigné'}</div></div>
-              ));
-            })()}
-            {/* Collab responses (read-only) */}
-            {Object.keys(cd).filter(k=>k!=='objectifs'&&k!=='_commentaire').length>0 && (()=>{
-              const collabQ = getCollabQuestions(settings, m);
-              const keyToLabel = {}; collabQ.forEach(q => { keyToLabel[q.key] = q.label; });
-              return <>
-              <div style={{marginTop:12,fontSize:'0.72rem',fontWeight:700,textTransform:'uppercase',color:'var(--pink)',marginBottom:8}}>👤 Réponses de {m.prenom}</div>
-              {Object.entries(cd).filter(([k])=>k!=='objectifs'&&k!=='_commentaire').map(([k,v])=>(
-                <div key={k} style={{marginBottom:6}}><div style={{fontSize:'0.72rem',fontWeight:700,color:'var(--muted)'}}>{keyToLabel[k]||k}</div><div style={{background:'var(--offwhite)',borderRadius:8,padding:'8px 12px',fontSize:'0.85rem',color:v?'var(--navy)':'var(--muted)',fontStyle:v?'normal':'italic'}}>{v||'—'}</div></div>
-              ))}
-              {cd._commentaire && <div style={{marginBottom:6}}><div style={{fontSize:'0.72rem',fontWeight:700,color:'var(--muted)'}}>Commentaire libre</div><div style={{background:'var(--offwhite)',borderRadius:8,padding:'8px 12px',fontSize:'0.85rem',color:'var(--navy)'}}>{cd._commentaire}</div></div>}
-            </>;
-            })()}
-          </div>;
-        })}
       </div>}
 
       {/* Congés */}

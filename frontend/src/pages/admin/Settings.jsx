@@ -154,13 +154,6 @@ export default function Settings() {
 
       <AbsenceTypesEditor types={settings['absence_types']||DEFAULT_ABSENCE_TYPES} onSave={async(list)=>{try{await api.upsertSetting('absence_types',list);await reload();showToast('Types d\'absence mis à jour !');}catch(e){showToast('Erreur: '+e.message);}}} />
 
-      {/* Questions */}
-      <div className="section-title" title="Les modifications s'appliqueront aux entretiens du mois prochain">Questions de l'entretien RH mensuel</div>
-      <div style={{background:'var(--bg-warning)',borderRadius:10,padding:'10px 14px',marginBottom:16,fontSize:'0.82rem',color:'var(--text-warning)',fontWeight:600,borderLeft:'4px solid var(--border-warning)'}}>⚠️ Les modifications s'appliqueront aux entretiens du <strong>mois prochain</strong> uniquement. Les entretiens déjà créés ne sont pas impactés.</div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))', gap:20, marginBottom:24 }}>
-        {['questions_manager','questions_collab'].map(key => <QuestionEditor key={key} settingsKey={key} label={key==='questions_manager'?'👔 Manager':'👤 Collaborateur'} questions={settings[key]||[]} onSave={async(list)=>{await api.upsertSetting(key,list);await reload();showToast('Questions mises à jour !');}} />)}
-      </div>
-
       {/* Périodes de fermeture */}
       <div className="section-title">Périodes de fermeture entreprise</div>
       <div className="card" style={{marginBottom:24}}>
@@ -223,107 +216,6 @@ export default function Settings() {
           <button className="btn btn-primary" onClick={renameItem} disabled={!renameVal.trim()}>💾 Renommer</button>
         </div>
       </Modal>
-    </div>
-  );
-}
-
-const GROUPE_LABELS = { staffable: 'Staffable', support: 'Support' };
-
-function QuestionEditor({ settingsKey, label, questions, onSave }) {
-  const normalize = (q) => typeof q==='string' ? {label:q,type:'texte',obligatoire:true} : { obligatoire: true, ...q };
-  const [list, setList] = useState(questions.map(normalize));
-  const [newQ, setNewQ] = useState({label:'',type:'texte',obligatoire:true});
-  const [preview, setPreview] = useState(false);
-
-  const save = () => onSave(list);
-  const add = () => {
-    if (!newQ.label.trim()) return;
-    setList([...list, {...newQ, label:newQ.label.trim()}]);
-    setNewQ({label:'',type:'texte',obligatoire:true});
-  };
-  const remove = (i) => { const l=[...list]; l.splice(i,1); setList(l); };
-  const move = (i, dir) => {
-    const l=[...list]; const ni=i+dir;
-    if (ni<0||ni>=l.length) return;
-    [l[i],l[ni]]=[l[ni],l[i]]; setList(l);
-  };
-  const edit = (i, field, val) => {
-    const l=[...list]; l[i]={...l[i],[field]:val}; setList(l);
-  };
-  const toggleGroupe = (i, g) => {
-    const l=[...list];
-    const cur = Array.isArray(l[i].groupes) ? l[i].groupes : [];
-    const next = cur.includes(g) ? cur.filter(x=>x!==g) : [...cur, g];
-    // empty array → remove the field (shown to everyone)
-    if (next.length === 0) { const { groupes, ...rest } = l[i]; l[i] = rest; }
-    else l[i] = { ...l[i], groupes: next };
-    setList(l);
-  };
-
-  const hasChanges = JSON.stringify(list) !== JSON.stringify(questions.map(normalize));
-
-  return (
-    <div className="card">
-      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-        <div className="section-title" style={{marginTop:0}}>{label}</div>
-        <div style={{display:'flex',gap:6}}>
-          <button className="btn btn-ghost btn-sm" onClick={()=>setPreview(!preview)}>{preview?'✏️ Éditer':'👁 Aperçu'}</button>
-          {hasChanges && <button className="btn btn-primary btn-sm" onClick={save}>💾 Sauvegarder</button>}
-        </div>
-      </div>
-
-      {preview ? (
-        <div style={{background:'var(--offwhite)',borderRadius:10,padding:16,marginTop:12}}>
-          <div style={{fontSize:'0.78rem',color:'var(--muted)',marginBottom:12,fontWeight:600}}>Aperçu du formulaire :</div>
-          {list.map((q,i) => (
-            <div key={i} style={{marginBottom:12}}>
-              <label style={{fontSize:'0.75rem',fontWeight:700,color:'var(--navy)',display:'block',marginBottom:4}}>
-                {q.label} {q.obligatoire && <span style={{color:'var(--pink)'}}>*</span>}
-              </label>
-              {q.type==='notation' ? (
-                <div style={{display:'flex',gap:8}}>
-                  {[1,2,3,4,5].map(n => <div key={n} style={{width:36,height:36,borderRadius:8,border:'1.5px solid var(--lavender)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'0.85rem',fontWeight:700,color:'var(--navy)'}}>{n}</div>)}
-                </div>
-              ) : <div style={{background:'var(--white)',border:'1.5px solid var(--lavender)',borderRadius:8,padding:'10px 12px',fontSize:'0.85rem',color:'var(--muted)',fontStyle:'italic'}}>Réponse libre...</div>}
-            </div>
-          ))}
-        </div>
-      ) : <>
-        <div style={{fontSize:'0.72rem',color:'var(--muted)',marginBottom:8}}>💡 Cochez "Staffable" ou "Support" pour n'afficher la question qu'à ce groupe. Aucune case = tous les collaborateurs.</div>
-        {list.map((q,i) => {
-          const groupes = Array.isArray(q.groupes) ? q.groupes : [];
-          return (
-          <div key={i} style={{display:'flex',alignItems:'center',gap:8,padding:'8px 10px',border:'1.5px solid var(--lavender)',borderRadius:10,marginBottom:6,flexWrap:'wrap'}}>
-            <div style={{display:'flex',flexDirection:'column',gap:2}}>
-              <button className="btn btn-ghost btn-sm" style={{padding:'1px 4px',lineHeight:1}} onClick={()=>move(i,-1)} disabled={i===0}>▲</button>
-              <button className="btn btn-ghost btn-sm" style={{padding:'1px 4px',lineHeight:1}} onClick={()=>move(i,1)} disabled={i===list.length-1}>▼</button>
-            </div>
-            <input value={q.label} onChange={e=>edit(i,'label',e.target.value)} style={{flex:1,minWidth:140,border:'none',fontFamily:'inherit',fontSize:'0.85rem',fontWeight:600,color:'var(--navy)',outline:'none',background:'transparent'}} />
-            <select value={q.type||'texte'} onChange={e=>edit(i,'type',e.target.value)} style={{border:'1.5px solid var(--lavender)',borderRadius:6,padding:'4px 8px',fontSize:'0.75rem',fontFamily:'inherit'}}>
-              <option value="texte">Texte</option>
-              <option value="notation">Notation 1-5</option>
-            </select>
-            {['staffable','support'].map(g => (
-              <label key={g} style={{display:'flex',alignItems:'center',gap:3,fontSize:'0.7rem',color:groupes.includes(g)?'var(--pink)':'var(--muted)',cursor:'pointer',whiteSpace:'nowrap',fontWeight:700}} title={`Afficher aux ${GROUPE_LABELS[g]}`}>
-                <input type="checkbox" checked={groupes.includes(g)} onChange={()=>toggleGroupe(i,g)} style={{accentColor:'var(--pink)'}} /> {GROUPE_LABELS[g]}
-              </label>
-            ))}
-            <label style={{display:'flex',alignItems:'center',gap:4,fontSize:'0.72rem',color:'var(--muted)',cursor:'pointer',whiteSpace:'nowrap'}} title="Question obligatoire">
-              <input type="checkbox" checked={q.obligatoire!==false} onChange={e=>edit(i,'obligatoire',e.target.checked)} style={{accentColor:'var(--pink)'}} /> Req.
-            </label>
-            <button className="btn btn-danger btn-sm" style={{padding:'3px 6px'}} onClick={()=>remove(i)}>✕</button>
-          </div>
-        );})}
-        <div style={{display:'flex',gap:8,marginTop:10,alignItems:'end'}}>
-          <input value={newQ.label} onChange={e=>setNewQ({...newQ,label:e.target.value})} onKeyDown={e=>{if(e.key==='Enter')add();}} placeholder="Nouvelle question..."
-            style={{flex:1,border:'1.5px solid var(--lavender)',borderRadius:8,padding:'8px 12px',fontFamily:'inherit',fontSize:'0.85rem',outline:'none'}} />
-          <select value={newQ.type} onChange={e=>setNewQ({...newQ,type:e.target.value})} style={{border:'1.5px solid var(--lavender)',borderRadius:8,padding:'8px',fontSize:'0.82rem',fontFamily:'inherit'}}>
-            <option value="texte">Texte</option>
-            <option value="notation">Note 1-5</option>
-          </select>
-          <button className="btn btn-primary btn-sm" onClick={add}>+</button>
-        </div>
-      </>}
     </div>
   );
 }

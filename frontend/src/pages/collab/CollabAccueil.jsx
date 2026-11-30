@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
 import { useAuth } from '../../services/AuthContext';
-import { Avatar, Badge, ProgressBar, EmptyState, FadeIn, Skeleton, fmtDate, moisLabel, calculateSolde, getAbsenceDays, STATUS_LABELS, STATUS_COLORS } from '../../components/UI';
+import { Avatar, Badge, ProgressBar, EmptyState, FadeIn, Skeleton, fmtDate, calculateSolde, getAbsenceDays, STATUS_LABELS, STATUS_COLORS } from '../../components/UI';
 import { getTeamObjectives } from './utils/questions';
 import ObjCard from './components/ObjCard';
 import CongesTab from './components/CongesTab';
@@ -37,9 +37,8 @@ export default function CollabAccueil() {
   useEffect(() => {
     const c2 = collabs.find(x=>x.id===selectedId);
     if (!c2) return;
-    const pts = (c2.points_suivi||[]).filter(p=>p.type==='mensuel').sort((a,b)=>(b.mois||'')>(a.mois||'')?1:-1);
     const objs2 = c2.objectifs||[];
-    window.__collabNotifData = { absences, points: pts, objectifs: objs2, solde: c2.solde_conges||0, teamPendingAbs, collabId: c2.id };
+    window.__collabNotifData = { absences, objectifs: objs2, solde: c2.solde_conges||0, teamPendingAbs, collabId: c2.id };
     window.dispatchEvent(new Event('collab-data-update'));
     return () => { delete window.__collabNotifData; };
   }, [absences, collabs, selectedId, teamPendingAbs]);
@@ -134,7 +133,6 @@ export default function CollabAccueil() {
   const _activeCollab = collabs.find(x => x.id === selectedId);
   const _hasMissionsAccess = _activeCollab?.missions_access === true;
   const _hasObjectifsAccess = _activeCollab?.objectifs_access === true;
-  const _hasEntretiensAccess = _activeCollab?.entretiens_access === true;
   const _isManagerEarly = (collabs || []).some(m => m.manager_id === selectedId);
   useEffect(() => {
     if (!_activeCollab || tab === 'accueil') return;
@@ -178,7 +176,6 @@ export default function CollabAccueil() {
   const objs = c.objectifs||[];
   const enCours = objs.filter(o => o.statut==='en-cours');
   const atteints = objs.filter(o => o.statut==='atteint');
-  const points = (c.points_suivi||[]).filter(p => p.type==='mensuel').sort((a,b)=>(b.mois||'')>(a.mois||'')?1:-1);
   const manager = c.manager_id ? collabs.find(x=>x.id===c.manager_id) : null;
   const managerName = manager ? `${manager.prenom} ${manager.nom}` : '—';
   const myTeam = collabs.filter(m => m.manager_id === c.id);
@@ -188,10 +185,9 @@ export default function CollabAccueil() {
   const isManager = myTeam.length > 0;
 
   const hasMissionsAccess = c.missions_access === true;
-  // Modules opt-in: a collab sees the Objectifs / Entretiens / Missions tabs
+  // Modules opt-in: a collab sees the Objectifs / Missions tabs
   // only when the admin has explicitly enabled them. Default state = congés-only.
   const hasObjectifsAccess = c.objectifs_access === true;
-  const hasEntretiensAccess = c.entretiens_access === true;
 
   // Ordre : flux naturel de la journée d'un collab.
   // Missions (ce que je fais) → Évaluations (feedback) → Objectifs (suivi perso)

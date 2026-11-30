@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../services/AuthContext';
-import { fmtDate, moisLabel } from '../../components/UI';
+import { fmtDate } from '../../components/UI';
 import { generateGuideCollab } from '../../components/GuidePDF';
 
 /** Compute relative time label in French */
@@ -32,17 +32,7 @@ function computeNotifications(data, collabId) {
     }
   });
 
-  // Entretien à remplir (mois courant)
   const now = new Date();
-  const cm = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
-  const currentPoint = (data.points || []).find(p => p.mois === cm);
-  if (currentPoint) {
-    const cd = currentPoint.collab_data || {};
-    const hasCollab = Object.keys(cd).some(k => cd[k] && String(cd[k]).trim());
-    if (!hasCollab) {
-      notifs.push({ id: 'point-'+cm, icon: '📋', text: `Entretien RH de ${moisLabel(cm)} à remplir`, date: now.toISOString(), tab: 'points', isNew: false });
-    }
-  }
 
   // Objectifs modifiés récemment
   (data.objectifs || []).forEach(o => {
