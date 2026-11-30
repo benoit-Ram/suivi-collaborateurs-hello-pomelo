@@ -42,6 +42,9 @@ export class TimeEntriesService {
             query = query.where(`time_entries.${col}` as any, '=', val);
           }
         }
+        // Plage de dates (Phase 5)
+        if (filters.date_from) query = query.where('time_entries.date', '>=', filters.date_from as any);
+        if (filters.date_to) query = query.where('time_entries.date', '<=', filters.date_to as any);
       }
       return await query.execute();
     } catch (e: any) {

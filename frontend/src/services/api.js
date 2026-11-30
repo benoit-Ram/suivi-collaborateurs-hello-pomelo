@@ -102,6 +102,7 @@ export const api = {
   getTimeEntries: (filters) => request('/time-entries?' + new URLSearchParams(filters || {})),
   createTimeEntry: (data) => request('/time-entries', { method: 'POST', body: data }),
   updateTimeEntry: (id, data) => request(`/time-entries/${id}`, { method: 'PUT', body: data }),
+  validateTimeEntry: (id) => request(`/time-entries/${id}/validate`, { method: 'PUT' }),
 
   // Objectif Requests
   getObjectifRequests: (filters) => request('/objectif-requests?' + new URLSearchParams(filters || {})),

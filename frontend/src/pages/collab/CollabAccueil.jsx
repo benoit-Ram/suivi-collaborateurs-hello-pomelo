@@ -8,6 +8,7 @@ import CongesTab from './components/CongesTab';
 import ManagementTab from './components/ManagementTab';
 import MissionsTab from './components/MissionsTab';
 import EvaluationsTab from './components/EvaluationsTab';
+import FeuilleTempsTab from './components/FeuilleTempsTab';
 
 // ── MAIN COMPONENT ──
 
@@ -137,8 +138,8 @@ export default function CollabAccueil() {
   const _isManagerEarly = (collabs || []).some(m => m.manager_id === selectedId);
   useEffect(() => {
     if (!_activeCollab || tab === 'accueil') return;
-    // Tabs toujours visibles : missions (Napta), evaluations, conges
-    const visible = new Set(['missions', 'evaluations', 'conges']);
+    // Tabs toujours visibles : missions (Napta), feuille de temps, evaluations, conges
+    const visible = new Set(['missions', 'feuille-temps', 'evaluations', 'conges']);
     if (_hasObjectifsAccess) visible.add('objectifs');
     if (_isManagerEarly) visible.add('management');
     if (!visible.has(tab)) setTab('accueil');
@@ -198,6 +199,7 @@ export default function CollabAccueil() {
   // Entretien RH mensuel + Mes projets référent retirés de l'UI collab.
   const tabs = [];
   tabs.push(['missions', '🚀 Mes missions']);
+  tabs.push(['feuille-temps', '⏱️ Feuille de temps']);
   tabs.push(['evaluations', '⭐ Mes évaluations']);
   if (hasObjectifsAccess) tabs.push(['objectifs', isManager ? '🎯 Mes objectifs' : '🎯 Objectifs']);
   tabs.push(['conges', isManager ? '🏖️ Mes congés' : '🏖️ Congés']);
@@ -327,6 +329,8 @@ export default function CollabAccueil() {
 
       {/* MISSIONS (Napta) */}
       {tab==='missions' && <FadeIn><MissionsTab collabId={c.id} isResponsable={false} collabs={collabs} /></FadeIn>}
+
+      {tab==='feuille-temps' && <FadeIn><FeuilleTempsTab currentCollab={c} /></FadeIn>}
 
       {/* ÉVALUATIONS (Phase 2) */}
       {tab==='evaluations' && <FadeIn><EvaluationsTab currentCollab={c} collabs={collabs} /></FadeIn>}

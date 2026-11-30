@@ -118,6 +118,10 @@ export interface MissionsTable {
   bu_id: string | null;
   category_id: string | null;
   bureau_id: string | null;
+  projet_parent_id: string | null;
+  id_externe: string | null;
+  enveloppe_jours_hommes: NumericIn | null;
+  frais: Generated<Numeric>;
 }
 
 export interface MissionProprietairesTable {
