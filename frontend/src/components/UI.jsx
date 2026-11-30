@@ -35,7 +35,7 @@ export function StatCard({ value, label, color }) {
 }
 
 // ── PAGE HEADER with breadcrumbs ──
-export function PageHeader({ title, subtitle, breadcrumbs }) {
+export function PageHeader({ title, subtitle, breadcrumbs, actions }) {
   return (
     <div style={{ marginBottom: 28 }}>
       {breadcrumbs && (
@@ -48,8 +48,13 @@ export function PageHeader({ title, subtitle, breadcrumbs }) {
           ))}
         </div>
       )}
-      <h1 style={{ fontSize: 'clamp(1.1rem, 4vw, 1.5rem)', fontWeight: 700, color: 'var(--navy)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{title}</h1>
-      {subtitle && <p style={{ color: 'var(--muted)', fontSize: '0.88rem', marginTop: 4 }}>{subtitle}</p>}
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h1 style={{ fontSize: 'clamp(1.1rem, 4vw, 1.5rem)', fontWeight: 700, color: 'var(--navy)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{title}</h1>
+          {subtitle && <p style={{ color: 'var(--muted)', fontSize: '0.88rem', marginTop: 4 }}>{subtitle}</p>}
+        </div>
+        {actions && <div style={{ display: 'flex', gap: 8 }}>{actions}</div>}
+      </div>
       <div className="divider" />
     </div>
   );
