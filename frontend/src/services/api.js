@@ -161,4 +161,22 @@ export const api = {
   createBusinessUnit: (dto) => request('/referentiels/business-units', { method: 'POST', body: dto }),
   updateBusinessUnit: (id, dto) => request(`/referentiels/business-units/${id}`, { method: 'PATCH', body: dto }),
   deleteBusinessUnit: (id) => request(`/referentiels/business-units/${id}`, { method: 'DELETE' }),
+
+  // ── Projets Phase 2 ──────────────────────────────────────────
+  listProjets: (filters = {}) => {
+    const p = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => { if (v) p.set(k, v); });
+    const qs = p.toString();
+    return request(`/projets${qs ? '?' + qs : ''}`);
+  },
+  getProjet: (id) => request(`/projets/${id}`),
+  createProjet: (dto) => request('/projets', { method: 'POST', body: dto }),
+  updateProjet: (id, dto) => request(`/projets/${id}`, { method: 'PATCH', body: dto }),
+  deleteProjet: (id) => request(`/projets/${id}`, { method: 'DELETE' }),
+  mesProjets: () => request('/projets/mine'),
+
+  listProprietaires: (missionId) => request(`/projets/${missionId}/proprietaires`),
+  addProprietaire: (missionId, dto) => request(`/projets/${missionId}/proprietaires`, { method: 'POST', body: dto }),
+  setPrimaryProprietaire: (missionId, pairingId) => request(`/projets/${missionId}/proprietaires/${pairingId}/primary`, { method: 'PATCH' }),
+  removeProprietaire: (missionId, pairingId) => request(`/projets/${missionId}/proprietaires/${pairingId}`, { method: 'DELETE' }),
 };
