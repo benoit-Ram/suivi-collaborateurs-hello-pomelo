@@ -103,16 +103,16 @@ jobs:
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_deploy
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
           # Trim CR/LF au cas où le secret aurait été posé depuis Windows PowerShell
-          HOST=$(echo "${{ secrets.DROPLET_HOST }}" | tr -d '\r\n ')
+          HOST=$(echo "${{ secrets.VPS_HOST }}" | tr -d '\r\n ')
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
 
       - name: Pull & restart stack on droplet (immutable sha tag)
         env:
           DO_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
-          DROPLET: ${{ secrets.DROPLET_HOST }}
+          DROPLET: ${{ secrets.VPS_HOST }}
           IMAGE_TAG: ${{ needs.build-push.outputs.tag }}
         run: |
           DROPLET=$(echo "$DROPLET" | tr -d '\r\n ')
@@ -139,7 +139,7 @@ jobs:
 
       - name: Smoke test
         run: |
-          HOST=$(echo "${{ secrets.DROPLET_HOST }}" | tr -d '\r\n ')
+          HOST=$(echo "${{ secrets.VPS_HOST }}" | tr -d '\r\n ')
           # Test via la connexion directe au droplet (bypass DNS/Cloudflare) sur le port interne.
           # Retry 6x 10s = 60s max — laisse le temps au backend (DB pool + healthcheck) de monter.
           ssh -i ~/.ssh/id_deploy root@$HOST bash -s <<'EOF'
