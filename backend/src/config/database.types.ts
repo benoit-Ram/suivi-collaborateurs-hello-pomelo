@@ -36,6 +36,7 @@ export interface Database {
   project_categories: ProjectCategoriesTable;
   business_units: BusinessUnitsTable;
   mission_proprietaires: MissionProprietairesTable;
+  projet_proprietaire_requests: ProjetProprietaireRequestsTable;
 }
 
 export interface CollaborateursTable {
@@ -128,6 +129,19 @@ export interface MissionProprietairesTable {
   created_by: string | null;
 }
 
+export interface ProjetProprietaireRequestsTable {
+  id: Generated<string>;
+  mission_id: string;
+  demandeur_id: string;
+  nouveau_owner_id: string;
+  raison: string | null;
+  statut: Generated<string>;
+  motif_refus: string | null;
+  traite_par: string | null;
+  traite_at: Date | null;
+  created_at: Generated<Date>;
+}
+
 export interface ObjectifsTable {
   id: Generated<string>;
   collaborateur_id: string | null;
@@ -218,6 +232,8 @@ export interface TimeEntriesTable {
   id: Generated<string>;
   assignment_id: string | null;
   collaborateur_id: string | null;
+  valide_par_collab_at: Date | null;
+  valide_par_collab_id: string | null;
   date: PgDate;
   temps_prevu: Generated<Numeric>;
   temps_reel: Numeric | null;
@@ -239,6 +255,13 @@ export interface StaffingRequestsTable {
   statut: Generated<string>;
   motif_refus: string | null;
   created_at: Generated<Date>;
+  type: Generated<string>;
+  metier_demande: string | null;
+  skills_demandes: Generated<any>;
+  taux_demande: Generated<Numeric>;
+  traite_par: string | null;
+  traite_at: Date | null;
+  assignment_cree_id: string | null;
 }
 
 export interface SettingsTable {

@@ -74,6 +74,7 @@ export default function Sidebar() {
     { to: '/admin/settings', icon: '⚙️', label: 'Paramètres' },
     { to: '/admin/missions', icon: '🚀', label: 'Missions', beta: true },
     { to: '/admin/projets', icon: '🎯', label: 'Projets', beta: true },
+    { to: '/admin/staffing-requests', icon: '📥', label: 'Demandes staffing', beta: true },
   ];
 
   const sidebarContent = (

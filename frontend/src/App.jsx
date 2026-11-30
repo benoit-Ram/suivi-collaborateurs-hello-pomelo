@@ -14,6 +14,7 @@ import Absences from './pages/admin/Absences';
 import Missions from './pages/admin/Missions';
 import MissionDetail from './pages/admin/MissionDetail';
 import Projets from './pages/admin/Projets';
+import StaffingRequests from './pages/admin/StaffingRequests';
 import Settings from './pages/admin/Settings';
 import CollabLayout from './pages/collab/CollabLayout';
 import CollabAccueil from './pages/collab/CollabAccueil';
@@ -61,6 +62,7 @@ function AppContent() {
           <Route path="missions" element={<Missions />} />
           <Route path="missions/:id" element={<MissionDetail />} />
           <Route path="projets" element={<Projets />} />
+          <Route path="staffing-requests" element={<StaffingRequests />} />
           <Route path="settings" element={<Settings />} />
         </Route>
         <Route path="/collab" element={<RequireAuth><CollabLayout /></RequireAuth>}>

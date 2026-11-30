@@ -34,4 +34,18 @@ export class TimeEntriesController {
     }
     return this.service.update(id, dto);
   }
+
+  // Phase 5 — validation collab : passe statut='valide' + trace valide_par_collab_at/id
+  @Put(':id/validate')
+  async validate(@Param('id') id: string, @Req() req: any) {
+    const entry = await this.service.findOne(id);
+    if (!req.user?.isAdmin && entry.collaborateur_id !== req.user.sub) {
+      throw new ForbiddenException('Vous ne pouvez valider que vos propres entrees');
+    }
+    return this.service.update(id, {
+      statut: 'valide',
+      valide_par_collab_at: new Date(),
+      valide_par_collab_id: req.user?.sub || null,
+    });
+  }
 }

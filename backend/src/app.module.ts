@@ -23,6 +23,7 @@ import { HealthModule } from './modules/health/health.module';
 import { NaptaModule } from './modules/napta/napta.module';
 import { ReferentielsModule } from './modules/referentiels/referentiels.module';
 import { ProjetsModule } from './modules/projets/projets.module';
+import { ProprietaireRequestsModule } from './modules/proprietaire-requests/proprietaire-requests.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { ProjetsModule } from './modules/projets/projets.module';
     NaptaModule,
     ReferentielsModule,
     ProjetsModule,
+    ProprietaireRequestsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../../services/api';
 import { useData } from '../../services/DataContext';
 import { PageHeader, Modal, Avatar, Badge } from '../../components/UI';
+import { FiltersBar } from '../../components/FiltersBar';
 
 /**
  * Admin — Projets (Phase 2).
@@ -67,19 +68,22 @@ export default function Projets() {
         actions={<button className="btn btn-primary" onClick={() => setShowCreate(true)}>+ Nouveau projet</button>}
       />
 
-      {/* Filtres transverses */}
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', background: 'var(--offwhite)', padding: 12, borderRadius: 12, marginBottom: 14 }}>
-        <input
-          placeholder="Recherche nom/client..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          style={{ flex: '1 1 180px', padding: '7px 10px', fontSize: '0.85rem', borderRadius: 8, border: '1.5px solid var(--lavender)' }}
-        />
-        <FilterSelect label="BU" value={filters.bu_id} onChange={v => setFilters(f => ({ ...f, bu_id: v }))} options={bus.map(x => ({ v: x.id, l: x.nom }))} />
-        <FilterSelect label="Bureau" value={filters.bureau_id} onChange={v => setFilters(f => ({ ...f, bureau_id: v }))} options={bureaux.map(x => ({ v: x.id, l: x.nom }))} />
-        <FilterSelect label="Catégorie" value={filters.category_id} onChange={v => setFilters(f => ({ ...f, category_id: v }))} options={categories.map(x => ({ v: x.id, l: x.nom }))} />
-        <FilterSelect label="Statut" value={filters.statut} onChange={v => setFilters(f => ({ ...f, statut: v }))} options={[{ v: 'en_cours', l: 'En cours' }, { v: 'termine', l: 'Terminé' }, { v: 'archive', l: 'Archivé' }]} />
-      </div>
+      {/* Filtres transverses (Phase 7) */}
+      <FiltersBar
+        value={filters}
+        onChange={setFilters}
+        search={search}
+        onSearchChange={setSearch}
+        extra={
+          <select value={filters.statut || ''} onChange={e => setFilters(f => ({ ...f, statut: e.target.value }))}
+                  style={{ padding: '7px 10px', fontSize: '0.82rem', borderRadius: 8, border: '1.5px solid var(--lavender)' }}>
+            <option value="">— Statut —</option>
+            <option value="en_cours">En cours</option>
+            <option value="termine">Terminé</option>
+            <option value="archive">Archivé</option>
+          </select>
+        }
+      />
 
       {projets === null ? (
         <div className="card" style={{ padding: 20, textAlign: 'center', color: 'var(--muted)' }}>Chargement...</div>
