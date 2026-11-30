@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useData } from '../../services/DataContext';
 import { useAuth } from '../../services/AuthContext';
 import { api } from '../../services/api';
@@ -205,6 +205,9 @@ export default function Settings() {
 
       {/* Import staffing Napta */}
       <NaptaImporter showToast={showToast} />
+
+      {/* Référentiels Phase 1 : Bureaux, Catégories, Business Units */}
+      <ReferentielsAdmin showToast={showToast} collabs={collabs} />
 
       {/* Évaluations croisées — config + génération */}
       <EvaluationsAdmin showToast={showToast} collabs={collabs} />
@@ -690,5 +693,164 @@ function EvaluationsAdmin({ showToast, collabs }) {
         </div>
       </div>
     </>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Référentiels Phase 1 — Bureaux, Catégories, Business Units
+// ═══════════════════════════════════════════════════════════════
+function ReferentielsAdmin({ showToast, collabs }) {
+  const sortedCollabs = useMemo(
+    () => [...(collabs || [])].sort((a, b) => `${a.prenom} ${a.nom}`.localeCompare(`${b.prenom} ${b.nom}`)),
+    [collabs],
+  );
+  return (
+    <div style={{ marginTop: 32, paddingTop: 24, borderTop: '2px solid var(--border)' }}>
+      <h2 style={{ margin: '0 0 6px 0' }}>📚 Référentiels staffing</h2>
+      <p style={{ color: 'var(--muted)', fontSize: '0.88rem', marginBottom: 20 }}>
+        Fondations pour remplacer Napta : bureaux géographiques, catégories de projet, business units.
+      </p>
+      <div style={{ display: 'grid', gap: 20, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+        <BureauxAdmin showToast={showToast} />
+        <CategoriesAdmin showToast={showToast} />
+        <BusinessUnitsAdmin showToast={showToast} collabs={sortedCollabs} />
+      </div>
+    </div>
+  );
+}
+
+function SimpleListAdmin({ title, items, onCreate, onDelete, placeholder, extraField, renderItem }) {
+  const [nom, setNom] = useState('');
+  const [code, setCode] = useState('');
+  const [extra, setExtra] = useState('');
+  const add = async () => {
+    if (!nom.trim()) return;
+    try {
+      const dto = { nom: nom.trim(), code: code.trim() || undefined };
+      if (extraField) dto[extraField.key] = extra || undefined;
+      await onCreate(dto);
+      setNom(''); setCode(''); setExtra('');
+    } catch (e) { /* toast déjà géré dans le parent */ }
+  };
+  return (
+    <div className="card" style={{ padding: 16 }}>
+      <h3 style={{ margin: '0 0 12px 0', fontSize: '1rem' }}>{title}</h3>
+      {items === null ? <div style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>Chargement...</div> : (
+        <div style={{ maxHeight: 220, overflowY: 'auto', marginBottom: 12 }}>
+          {items.length === 0 ? (
+            <div style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic', padding: 8 }}>Aucune entrée.</div>
+          ) : items.map(it => (
+            <div key={it.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 8px', borderRadius: 6, background: 'var(--offwhite)', marginBottom: 4 }}>
+              <div style={{ fontSize: '0.88rem', color: 'var(--navy)' }}>
+                {renderItem ? renderItem(it) : <><strong>{it.nom}</strong>{it.code && <span style={{ color: 'var(--muted)', marginLeft: 6 }}>({it.code})</span>}</>}
+              </div>
+              <button className="btn btn-ghost btn-sm" onClick={() => onDelete(it.id)} style={{ color: 'var(--text-danger)' }}>×</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <input placeholder={placeholder || 'Nom'} value={nom} onChange={e => setNom(e.target.value)} style={{ flex: '1 1 120px', padding: '6px 8px', fontSize: '0.85rem' }} />
+        <input placeholder="Code (opt.)" value={code} onChange={e => setCode(e.target.value)} style={{ width: 80, padding: '6px 8px', fontSize: '0.85rem' }} />
+        {extraField && <input placeholder={extraField.placeholder} value={extra} onChange={e => setExtra(e.target.value)} style={{ width: 80, padding: '6px 8px', fontSize: '0.85rem' }} />}
+        <button className="btn btn-primary btn-sm" onClick={add}>+ Ajouter</button>
+      </div>
+    </div>
+  );
+}
+
+function BureauxAdmin({ showToast }) {
+  const [items, setItems] = useState(null);
+  const load = () => api.listBureaux().then(setItems).catch(() => setItems([]));
+  useEffect(() => { load(); }, []);
+  return <SimpleListAdmin
+    title="📍 Bureaux géographiques"
+    items={items}
+    placeholder="Ville (Paris, Lyon...)"
+    onCreate={async dto => { try { await api.createBureau(dto); load(); showToast('Bureau créé'); } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); throw e; } }}
+    onDelete={async id => { try { await api.deleteBureau(id); load(); showToast('Bureau supprimé'); } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); } }}
+  />;
+}
+
+function CategoriesAdmin({ showToast }) {
+  const [items, setItems] = useState(null);
+  const load = () => api.listCategories().then(setItems).catch(() => setItems([]));
+  useEffect(() => { load(); }, []);
+  return <SimpleListAdmin
+    title="🏷️ Catégories de projet"
+    items={items}
+    placeholder="Nom (Conseil, Build...)"
+    extraField={{ key: 'couleur', placeholder: '#4F46E5' }}
+    renderItem={it => (
+      <span>
+        <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: it.couleur || 'var(--muted)', marginRight: 6, verticalAlign: 'middle' }} />
+        <strong>{it.nom}</strong>
+      </span>
+    )}
+    onCreate={async dto => { try { await api.createCategorie(dto); load(); showToast('Catégorie créée'); } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); throw e; } }}
+    onDelete={async id => { try { await api.deleteCategorie(id); load(); showToast('Catégorie supprimée'); } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); } }}
+  />;
+}
+
+function BusinessUnitsAdmin({ showToast, collabs }) {
+  const [items, setItems] = useState(null);
+  const [nom, setNom] = useState('');
+  const [code, setCode] = useState('');
+  const [dir, setDir] = useState('');
+  const load = () => api.listBusinessUnits().then(setItems).catch(() => setItems([]));
+  useEffect(() => { load(); }, []);
+  const add = async () => {
+    if (!nom.trim()) return;
+    try {
+      await api.createBusinessUnit({ nom: nom.trim(), code: code.trim() || undefined, directeur_id: dir || undefined });
+      setNom(''); setCode(''); setDir('');
+      load();
+      showToast('BU créée');
+    } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); }
+  };
+  const del = async (id) => {
+    try { await api.deleteBusinessUnit(id); load(); showToast('BU supprimée'); }
+    catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); }
+  };
+  const updateDir = async (bu, directeur_id) => {
+    try { await api.updateBusinessUnit(bu.id, { directeur_id: directeur_id || null }); load(); showToast('Directeur mis à jour'); }
+    catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); }
+  };
+  return (
+    <div className="card" style={{ padding: 16 }}>
+      <h3 style={{ margin: '0 0 12px 0', fontSize: '1rem' }}>🏢 Business Units</h3>
+      {items === null ? <div style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>Chargement...</div> : (
+        <div style={{ maxHeight: 220, overflowY: 'auto', marginBottom: 12 }}>
+          {items.length === 0 ? (
+            <div style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic', padding: 8 }}>Aucune BU.</div>
+          ) : items.map(bu => (
+            <div key={bu.id} style={{ padding: '6px 8px', borderRadius: 6, background: 'var(--offwhite)', marginBottom: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ fontSize: '0.88rem', color: 'var(--navy)' }}>
+                  <strong>{bu.nom}</strong>{bu.code && <span style={{ color: 'var(--muted)', marginLeft: 6 }}>({bu.code})</span>}
+                </div>
+                <button className="btn btn-ghost btn-sm" onClick={() => del(bu.id)} style={{ color: 'var(--text-danger)' }}>×</button>
+              </div>
+              <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>Directeur :</span>
+                <select value={bu.directeur_id || ''} onChange={e => updateDir(bu, e.target.value)} style={{ flex: 1, padding: '4px 6px', fontSize: '0.78rem' }}>
+                  <option value="">—</option>
+                  {collabs.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
+                </select>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <input placeholder="Nom BU" value={nom} onChange={e => setNom(e.target.value)} style={{ flex: '1 1 100px', padding: '6px 8px', fontSize: '0.85rem' }} />
+        <input placeholder="Code" value={code} onChange={e => setCode(e.target.value)} style={{ width: 70, padding: '6px 8px', fontSize: '0.85rem' }} />
+        <select value={dir} onChange={e => setDir(e.target.value)} style={{ flex: '1 1 120px', padding: '6px 8px', fontSize: '0.85rem' }}>
+          <option value="">Directeur (opt.)</option>
+          {collabs.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
+        </select>
+        <button className="btn btn-primary btn-sm" onClick={add}>+ Ajouter</button>
+      </div>
+    </div>
   );
 }

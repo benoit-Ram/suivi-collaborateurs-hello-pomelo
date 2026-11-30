@@ -145,4 +145,20 @@ export const api = {
   naptaListProjectManagers: () => request('/napta/project-managers'),
   naptaUpsertProjectManager: (project_name, manager_id, updated_by) => request('/napta/project-managers', { method: 'POST', body: { project_name, manager_id, updated_by } }),
   naptaDeleteProjectManager: (name) => request(`/napta/project-managers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+
+  // ── Référentiels Phase 1 ─────────────────────────────────────
+  listBureaux: () => request('/referentiels/bureaux'),
+  createBureau: (dto) => request('/referentiels/bureaux', { method: 'POST', body: dto }),
+  updateBureau: (id, dto) => request(`/referentiels/bureaux/${id}`, { method: 'PATCH', body: dto }),
+  deleteBureau: (id) => request(`/referentiels/bureaux/${id}`, { method: 'DELETE' }),
+
+  listCategories: () => request('/referentiels/categories'),
+  createCategorie: (dto) => request('/referentiels/categories', { method: 'POST', body: dto }),
+  updateCategorie: (id, dto) => request(`/referentiels/categories/${id}`, { method: 'PATCH', body: dto }),
+  deleteCategorie: (id) => request(`/referentiels/categories/${id}`, { method: 'DELETE' }),
+
+  listBusinessUnits: () => request('/referentiels/business-units'),
+  createBusinessUnit: (dto) => request('/referentiels/business-units', { method: 'POST', body: dto }),
+  updateBusinessUnit: (id, dto) => request(`/referentiels/business-units/${id}`, { method: 'PATCH', body: dto }),
+  deleteBusinessUnit: (id) => request(`/referentiels/business-units/${id}`, { method: 'DELETE' }),
 };

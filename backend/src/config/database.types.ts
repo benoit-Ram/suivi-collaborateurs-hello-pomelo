@@ -32,6 +32,9 @@ export interface Database {
   bu_directors: BuDirectorsTable;
   project_managers: ProjectManagersTable;
   project_evaluations: ProjectEvaluationsTable;
+  bureaux_geographiques: BureauxGeographiquesTable;
+  project_categories: ProjectCategoriesTable;
+  business_units: BusinessUnitsTable;
 }
 
 export interface CollaborateursTable {
@@ -65,6 +68,8 @@ export interface CollaborateursTable {
   groupe_entretien: string | null;
   objectifs_access: Generated<boolean>;
   entretiens_access: Generated<boolean>;
+  bureau_id: string | null;
+  cjm_defaut: NumericIn | null;
 }
 
 export interface ClientsTable {
@@ -295,6 +300,32 @@ export interface ProjectEvaluationsTable {
   completed_at: Date | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+export interface BureauxGeographiquesTable {
+  id: Generated<string>;
+  nom: string;
+  code: string | null;
+  pays: Generated<string>;
+  actif: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+
+export interface ProjectCategoriesTable {
+  id: Generated<string>;
+  nom: string;
+  couleur: string | null;
+  actif: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+
+export interface BusinessUnitsTable {
+  id: Generated<string>;
+  nom: string;
+  code: string | null;
+  directeur_id: string | null;
+  actif: Generated<boolean>;
+  created_at: Generated<Date>;
 }
 
 // Helpers Numeric/PgDate pour les imports côté services si besoin
