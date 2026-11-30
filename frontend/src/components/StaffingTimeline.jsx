@@ -1,30 +1,43 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
 
-// Convertit util_rate (0.5) + jours ouvrés d'une semaine (5) → jours staffés
-// Napta : 1 semaine standard = 5 jours ouvrés. util_rate peut dépasser 1 (sur-staffing).
-function utilToDays(util) {
-  const n = typeof util === 'string' ? parseFloat(util) : util;
-  return Number.isFinite(n) ? n * 5 : 0;
+// Classification facturé vs interne. Les projets "Hello Pomelo - Interne"
+// (Avant-vente, Autres projets, Formation, Recrutement, RH-Management, etc.)
+// sont groupés à part pour isoler le staffing commercial du support interne.
+function isInternal(row) {
+  const c = (row.client || '').toLowerCase();
+  const cat = (row.project_category || '').toLowerCase();
+  const bu = (row.business_unit_project || '').toLowerCase();
+  return c.includes('interne') || cat.includes('interne') || bu.includes('interne');
 }
 
-function fmtWeek(period) {
-  // "2026-W01" → "W01"
-  return period?.split('-W')[1] ? `W${period.split('-W')[1]}` : period;
+function parseUtil(v) {
+  const n = typeof v === 'string' ? parseFloat(v) : v;
+  return Number.isFinite(n) ? n : 0;
 }
 
-function fmtDate(iso) {
-  if (!iso) return '';
-  const d = typeof iso === 'string' ? new Date(iso) : iso;
-  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+function utilToColor(util) {
+  // 0 = vide ; 0-50% = jaune pâle ; 50-80% = vert clair ; 80-120% = vert foncé ; >120% = orange (sur-staffing)
+  if (util <= 0) return { bg: 'transparent', color: 'var(--muted)' };
+  if (util < 0.5) return { bg: '#FEF3C7', color: '#92400E' };
+  if (util < 0.8) return { bg: '#D1FAE5', color: '#065F46' };
+  if (util <= 1.2) return { bg: '#A7F3D0', color: '#064E3B' };
+  return { bg: '#FDBA74', color: '#7C2D12' };
+}
+
+function weekRange(year) {
+  // Retourne W01..W52 (ou W53 si l'année en a une)
+  // Approche simple : W01 → W53. Les semaines sans data seront vides dans la matrice.
+  return Array.from({ length: 53 }, (_, i) => `${year}-W${String(i + 1).padStart(2, '0')}`);
 }
 
 /**
- * StaffingTimeline — affiche le staffing hebdo d'un collab pour une année donnée.
- * props :
- *   collabId (uuid)
- *   year (int, défaut 2026)
- *   collabLabel (string, optionnel — nom du collab pour le titre)
+ * StaffingTimeline — matrice projets × semaines (Napta).
+ *
+ * - Lignes : projets groupés par facturé puis interne, triés par jours décroissants
+ * - Colonnes : semaines W01..W53 de l'année
+ * - Cellules : % util. coloré ; vide = pas de staffing cette semaine
+ * - Scrollable horizontalement (sticky 1ère colonne projet)
  */
 export function StaffingTimeline({ collabId, year = 2026, collabLabel }) {
   const [rows, setRows] = useState(null);  // null = loading, [] = empty
@@ -39,45 +52,53 @@ export function StaffingTimeline({ collabId, year = 2026, collabLabel }) {
       .catch(e => setError(e?.message || 'Erreur de chargement'));
   }, [collabId, year]);
 
-  // Regroupe par semaine, puis liste les staffings de la semaine
-  const { byWeek, stats } = useMemo(() => {
-    if (!rows) return { byWeek: new Map(), stats: null };
-    const byWeek = new Map();  // period → { startDate, items: [{project, client, util, days}] }
-    const projectDays = new Map();  // project → days total
-    let totalDays = 0;
+  // Organise les data : project → { isInternal, meta, weeksMap: Map(period → util), totalDays }
+  const { facturesList, internesList, stats, weeks } = useMemo(() => {
+    if (!rows) return { facturesList: [], internesList: [], stats: null, weeks: [] };
+    const byProject = new Map();
     for (const r of rows) {
-      const util = r.util_rate;
-      const utilN = typeof util === 'string' ? parseFloat(util) : util;
-      if (!Number.isFinite(utilN) || utilN === 0) continue;
-      if (!r.project) continue;  // Empty staffing = pas de projet
-      const days = utilN * 5;
-      totalDays += days;
-      projectDays.set(r.project, (projectDays.get(r.project) || 0) + days);
-      if (!byWeek.has(r.period)) byWeek.set(r.period, { startDate: r.period_start_date, items: [] });
-      byWeek.get(r.period).items.push({
-        project: r.project,
-        client: r.client,
-        assignmentTitle: r.assignment_title,
-        util: utilN,
-        days,
-      });
+      const util = parseUtil(r.util_rate);
+      if (util === 0) continue;
+      if (!r.project) continue;
+      const key = r.project;
+      if (!byProject.has(key)) {
+        byProject.set(key, {
+          project: key,
+          client: r.client,
+          category: r.project_category,
+          bu: r.business_unit_project,
+          internal: isInternal(r),
+          weeksMap: new Map(),
+          totalDays: 0,
+        });
+      }
+      const p = byProject.get(key);
+      const prev = p.weeksMap.get(r.period) || 0;
+      p.weeksMap.set(r.period, prev + util);
+      p.totalDays += util * 5;
     }
+    const all = Array.from(byProject.values()).sort((a, b) => b.totalDays - a.totalDays);
+    const facturesList = all.filter(p => !p.internal);
+    const internesList = all.filter(p => p.internal);
+
     const stats = {
-      totalDays: Math.round(totalDays * 10) / 10,
-      projectCount: projectDays.size,
-      avgUtil: byWeek.size ? Math.round(totalDays / byWeek.size / 5 * 100) : 0,
-      projectDays: Array.from(projectDays.entries()).sort((a, b) => b[1] - a[1]),
+      facturesDays: Math.round(facturesList.reduce((s, p) => s + p.totalDays, 0) * 10) / 10,
+      internesDays: Math.round(internesList.reduce((s, p) => s + p.totalDays, 0) * 10) / 10,
+      facturesCount: facturesList.length,
+      internesCount: internesList.length,
     };
-    return { byWeek, stats };
-  }, [rows]);
+
+    // Sous-ensemble de semaines réellement utilisées (évite 53 colonnes vides si année partielle)
+    const usedWeeks = new Set();
+    for (const p of byProject.values()) for (const k of p.weeksMap.keys()) usedWeeks.add(k);
+    const weeks = weekRange(year).filter(w => usedWeeks.has(w));
+
+    return { facturesList, internesList, stats, weeks };
+  }, [rows, year]);
 
   if (error) return (
     <div className="card" style={{ padding: 16, textAlign: 'center' }}>
-      <div style={{ color: 'var(--text-danger)', fontSize: '0.9rem' }}>
-        ⚠️ {error === 'Request failed with status code 404' || /404/.test(error)
-          ? `Aucune donnée Napta importée pour ${year}. Un admin doit uploader le CSV dans Paramètres.`
-          : error}
-      </div>
+      <div style={{ color: 'var(--text-danger)', fontSize: '0.9rem' }}>⚠️ {error}</div>
     </div>
   );
 
@@ -87,93 +108,115 @@ export function StaffingTimeline({ collabId, year = 2026, collabLabel }) {
     </div>
   );
 
-  if (rows.length === 0 || stats.totalDays === 0) return (
+  if (rows.length === 0 || (facturesList.length === 0 && internesList.length === 0)) return (
     <div className="card" style={{ padding: 16, textAlign: 'center', color: 'var(--muted)' }}>
       Aucun staffing projet pour {collabLabel || 'ce collaborateur'} en {year}.
     </div>
   );
 
-  const weeksSorted = Array.from(byWeek.keys()).sort();
+  const totalDays = (stats.facturesDays || 0) + (stats.internesDays || 0);
+  const facturesRatio = totalDays > 0 ? Math.round((stats.facturesDays / totalDays) * 100) : 0;
 
   return (
     <div>
-      {/* Résumé */}
+      {/* Stats facturé / interne */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 16 }}>
-        <div className="card" style={{ textAlign: 'center', padding: 14 }}>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--navy)' }}>{stats.totalDays}j</div>
-          <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', marginTop: 4 }}>Jours staffés</div>
+        <div className="card" style={{ textAlign: 'center', padding: 14, borderTop: '3px solid var(--green)' }}>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-success)' }}>{stats.facturesDays}j</div>
+          <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', marginTop: 4 }}>💼 Facturé ({stats.facturesCount} projets)</div>
         </div>
-        <div className="card" style={{ textAlign: 'center', padding: 14 }}>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--pink)' }}>{stats.projectCount}</div>
-          <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', marginTop: 4 }}>Projets</div>
+        <div className="card" style={{ textAlign: 'center', padding: 14, borderTop: '3px solid var(--navy)' }}>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--navy)' }}>{stats.internesDays}j</div>
+          <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', marginTop: 4 }}>🏠 Interne ({stats.internesCount} projets)</div>
         </div>
-        <div className="card" style={{ textAlign: 'center', padding: 14 }}>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--green)' }}>{stats.avgUtil}%</div>
-          <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', marginTop: 4 }}>Taux moyen</div>
-        </div>
-      </div>
-
-      {/* Détail par projet (cumul) */}
-      <div className="card" style={{ padding: 16, marginBottom: 16 }}>
-        <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--navy)', textTransform: 'uppercase', marginBottom: 10 }}>Cumul par projet</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {stats.projectDays.map(([project, days]) => (
-            <div key={project} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.85rem' }}>
-              <div style={{ flex: 1, color: 'var(--navy)', fontWeight: 600 }}>{project}</div>
-              <div style={{ color: days > 5 ? 'var(--text-success)' : 'var(--muted)', fontWeight: 700 }}>
-                {Math.round(days * 10) / 10}j
-                {days > 5 && <span style={{ fontSize: '0.7rem', marginLeft: 6, padding: '1px 6px', borderRadius: 4, background: 'var(--bg-success)', color: 'var(--text-success)' }}>éval. éligible</span>}
-              </div>
-            </div>
-          ))}
+        <div className="card" style={{ textAlign: 'center', padding: 14, borderTop: '3px solid var(--pink)' }}>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--pink)' }}>{facturesRatio}%</div>
+          <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', marginTop: 4 }}>Ratio facturé</div>
         </div>
       </div>
 
-      {/* Timeline hebdo */}
+      {/* Matrice projets × semaines */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '10px 14px', background: 'var(--navy)', color: 'white', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase' }}>
-          Timeline hebdo {year} ({weeksSorted.length} semaines avec staffing)
+        <div style={{ padding: '10px 14px', background: 'var(--navy)', color: 'white', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>Matrice staffing {year} — {weeks.length} semaines actives</span>
+          <span style={{ fontSize: '0.7rem', opacity: 0.8, textTransform: 'none', fontWeight: 600 }}>
+            <span style={{ display: 'inline-block', width: 10, height: 10, background: '#FEF3C7', marginRight: 4, borderRadius: 2 }} />&lt;50%
+            <span style={{ display: 'inline-block', width: 10, height: 10, background: '#D1FAE5', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />50-80%
+            <span style={{ display: 'inline-block', width: 10, height: 10, background: '#A7F3D0', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />80-120%
+            <span style={{ display: 'inline-block', width: 10, height: 10, background: '#FDBA74', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />&gt;120%
+          </span>
         </div>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+          <table style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: '0.75rem', minWidth: '100%' }}>
             <thead>
-              <tr style={{ background: 'var(--offwhite)', color: 'var(--navy)' }}>
-                <th style={{ padding: '8px 12px', textAlign: 'left', width: 70 }}>Semaine</th>
-                <th style={{ padding: '8px 12px', textAlign: 'left', width: 90 }}>Date</th>
-                <th style={{ padding: '8px 12px', textAlign: 'left' }}>Projets</th>
-                <th style={{ padding: '8px 12px', textAlign: 'right', width: 80 }}>Util.</th>
-                <th style={{ padding: '8px 12px', textAlign: 'right', width: 80 }}>Jours</th>
+              <tr style={{ background: 'var(--offwhite)' }}>
+                <th style={{ padding: '8px 10px', textAlign: 'left', position: 'sticky', left: 0, background: 'var(--offwhite)', zIndex: 2, minWidth: 220, borderRight: '2px solid var(--border)', color: 'var(--navy)' }}>
+                  Projet
+                </th>
+                <th style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--navy)', minWidth: 60 }}>Total</th>
+                {weeks.map(w => (
+                  <th key={w} style={{ padding: '6px 2px', textAlign: 'center', color: 'var(--muted)', fontWeight: 700, minWidth: 34 }}>
+                    {w.split('-W')[1]}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {weeksSorted.map(period => {
-                const w = byWeek.get(period);
-                const totalUtil = w.items.reduce((s, i) => s + i.util, 0);
-                const totalDays = w.items.reduce((s, i) => s + i.days, 0);
-                const pct = Math.round(totalUtil * 100);
-                const color = pct >= 100 ? 'var(--text-success)' : pct >= 50 ? 'var(--navy)' : 'var(--text-warning)';
-                return (
-                  <tr key={period} style={{ borderTop: '1px solid var(--border)' }}>
-                    <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--navy)' }}>{fmtWeek(period)}</td>
-                    <td style={{ padding: '10px 12px', color: 'var(--muted)' }}>{fmtDate(w.startDate)}</td>
-                    <td style={{ padding: '10px 12px' }}>
-                      {w.items.map((it, i) => (
-                        <div key={i} style={{ marginBottom: i < w.items.length - 1 ? 4 : 0 }}>
-                          <span style={{ fontWeight: 600, color: 'var(--navy)' }}>{it.project}</span>
-                          {it.client && <span style={{ color: 'var(--muted)', fontSize: '0.78rem' }}> · {it.client}</span>}
-                          <span style={{ fontSize: '0.78rem', marginLeft: 8, color: 'var(--muted)' }}>({Math.round(it.util * 100)}%)</span>
-                        </div>
-                      ))}
+              {facturesList.length > 0 && (
+                <>
+                  <tr>
+                    <td colSpan={weeks.length + 2} style={{ padding: '10px 10px 6px', background: 'var(--bg-success)', color: 'var(--text-success)', fontWeight: 700, fontSize: '0.78rem', position: 'sticky', left: 0, borderTop: '1px solid var(--border)' }}>
+                      💼 FACTURÉ — {stats.facturesDays}j sur {stats.facturesCount} projet{stats.facturesCount > 1 ? 's' : ''}
                     </td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color }}>{pct}%</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right', color: 'var(--navy)' }}>{Math.round(totalDays * 10) / 10}j</td>
                   </tr>
-                );
-              })}
+                  {facturesList.map(p => <MatrixRow key={p.project} p={p} weeks={weeks} />)}
+                </>
+              )}
+              {internesList.length > 0 && (
+                <>
+                  <tr>
+                    <td colSpan={weeks.length + 2} style={{ padding: '12px 10px 6px', background: 'var(--bg-highlight)', color: 'var(--navy)', fontWeight: 700, fontSize: '0.78rem', position: 'sticky', left: 0, borderTop: '1px solid var(--border)' }}>
+                      🏠 INTERNE — {stats.internesDays}j sur {stats.internesCount} projet{stats.internesCount > 1 ? 's' : ''}
+                    </td>
+                  </tr>
+                  {internesList.map(p => <MatrixRow key={p.project} p={p} weeks={weeks} />)}
+                </>
+              )}
             </tbody>
           </table>
         </div>
       </div>
     </div>
+  );
+}
+
+function MatrixRow({ p, weeks }) {
+  const totalDaysRounded = Math.round(p.totalDays * 10) / 10;
+  return (
+    <tr style={{ borderTop: '1px solid var(--border)' }}>
+      <td style={{ padding: '8px 10px', position: 'sticky', left: 0, background: 'white', borderRight: '2px solid var(--border)', zIndex: 1 }}>
+        <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.82rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 240 }} title={p.project}>
+          {p.project}
+        </div>
+        {p.client && <div style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>{p.client}</div>}
+      </td>
+      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: 'var(--navy)', fontSize: '0.82rem' }}>
+        {totalDaysRounded}j
+      </td>
+      {weeks.map(w => {
+        const util = p.weeksMap.get(w) || 0;
+        const { bg, color } = utilToColor(util);
+        const pct = util > 0 ? Math.round(util * 100) : null;
+        return (
+          <td
+            key={w}
+            style={{ padding: '4px 2px', textAlign: 'center', background: bg, color, borderLeft: '1px solid var(--border)', fontWeight: 700, fontSize: '0.68rem' }}
+            title={`${w} — ${pct !== null ? `${pct}%` : 'vide'}`}
+          >
+            {pct !== null ? pct : ''}
+          </td>
+        );
+      })}
+    </tr>
   );
 }
