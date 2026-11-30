@@ -180,4 +180,9 @@ export const api = {
   addProprietaire: (missionId, dto) => request(`/projets/${missionId}/proprietaires`, { method: 'POST', body: dto }),
   setPrimaryProprietaire: (missionId, pairingId) => request(`/projets/${missionId}/proprietaires/${pairingId}/primary`, { method: 'PATCH' }),
   removeProprietaire: (missionId, pairingId) => request(`/projets/${missionId}/proprietaires/${pairingId}`, { method: 'DELETE' }),
+
+  listPostes: (missionId) => request(`/projets/${missionId}/postes`),
+  addPoste: (missionId, dto) => request(`/projets/${missionId}/postes`, { method: 'POST', body: dto }),
+  updatePoste: (missionId, posteId, dto) => request(`/projets/${missionId}/postes/${posteId}`, { method: 'PATCH', body: dto }),
+  removePoste: (missionId, posteId) => request(`/projets/${missionId}/postes/${posteId}`, { method: 'DELETE' }),
 };

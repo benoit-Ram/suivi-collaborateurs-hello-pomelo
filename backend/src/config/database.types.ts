@@ -37,6 +37,7 @@ export interface Database {
   business_units: BusinessUnitsTable;
   mission_proprietaires: MissionProprietairesTable;
   projet_proprietaire_requests: ProjetProprietaireRequestsTable;
+  projet_postes: ProjetPostesTable;
 }
 
 export interface CollaborateursTable {
@@ -129,6 +130,22 @@ export interface MissionProprietairesTable {
   mission_id: string;
   collaborateur_id: string;
   is_primary: Generated<boolean>;
+  created_at: Generated<Date>;
+  created_by: string | null;
+}
+
+export interface ProjetPostesTable {
+  id: Generated<string>;
+  mission_id: string;
+  nom_poste: string;
+  metier: string | null;
+  nb_jours: NumericIn | null;
+  nb_personnes: Generated<number>;
+  skills: Generated<any>;
+  statut: Generated<string>;
+  date_debut: PgDate | null;
+  date_fin: PgDate | null;
+  taux_demande: Generated<NumericIn>;
   created_at: Generated<Date>;
   created_by: string | null;
 }

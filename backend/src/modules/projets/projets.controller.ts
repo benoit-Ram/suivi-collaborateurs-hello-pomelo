@@ -43,4 +43,23 @@ export class ProjetsController {
   removeProprietaire(@Param('id') id: string, @Param('pairingId') pairingId: string) {
     return this.svc.removeProprietaire(id, pairingId);
   }
+
+  // ─── Postes ────────────────────────────────────
+  @Get(':id/postes')
+  listPostes(@Param('id') id: string) { return this.svc.listPostes(id); }
+
+  @Post(':id/postes')
+  addPoste(@Param('id') id: string, @Body() dto: any, @Req() req: any) {
+    return this.svc.addPoste(id, dto, req.user?.sub || req.user?.id);
+  }
+
+  @Patch(':id/postes/:posteId')
+  updatePoste(@Param('id') id: string, @Param('posteId') posteId: string, @Body() dto: any) {
+    return this.svc.updatePoste(id, posteId, dto);
+  }
+
+  @Delete(':id/postes/:posteId')
+  removePoste(@Param('id') id: string, @Param('posteId') posteId: string) {
+    return this.svc.removePoste(id, posteId);
+  }
 }

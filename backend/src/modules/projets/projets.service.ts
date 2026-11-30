@@ -169,6 +169,55 @@ export class ProjetsService {
     return { success: true };
   }
 
+  // ─── Postes (Napta-style) : rôles ouverts sur un projet ──────────────
+  listPostes(missionId: string) {
+    return this.dbSvc.db
+      .selectFrom('projet_postes')
+      .selectAll()
+      .where('mission_id', '=', missionId)
+      .orderBy('created_at', 'desc')
+      .execute();
+  }
+
+  async addPoste(missionId: string, dto: any, userId?: string) {
+    if (!dto?.nom_poste?.trim()) throw new BadRequestException('nom_poste requis');
+    const row = await this.dbSvc.db.insertInto('projet_postes').values({
+      mission_id: missionId,
+      nom_poste: dto.nom_poste,
+      metier: dto.metier || null,
+      nb_jours: dto.nb_jours != null ? Number(dto.nb_jours) : null,
+      nb_personnes: dto.nb_personnes || 1,
+      skills: dto.skills || [],
+      date_debut: dto.date_debut || null,
+      date_fin: dto.date_fin || null,
+      taux_demande: dto.taux_demande != null ? Number(dto.taux_demande) : 100,
+      created_by: userId,
+    } as any).returningAll().executeTakeFirstOrThrow();
+    return row;
+  }
+
+  async updatePoste(missionId: string, posteId: string, dto: any) {
+    const row = await this.dbSvc.db
+      .updateTable('projet_postes')
+      .set(dto)
+      .where('id', '=', posteId)
+      .where('mission_id', '=', missionId)
+      .returningAll()
+      .executeTakeFirst();
+    if (!row) throw new NotFoundException('Poste introuvable');
+    return row;
+  }
+
+  async removePoste(missionId: string, posteId: string) {
+    const res = await this.dbSvc.db
+      .deleteFrom('projet_postes')
+      .where('id', '=', posteId)
+      .where('mission_id', '=', missionId)
+      .executeTakeFirst();
+    if (res.numDeletedRows === 0n) throw new NotFoundException('Poste introuvable');
+    return { success: true };
+  }
+
   // ─── Résolution "projets que je peux gérer" (owner + admin + directeur BU) ──
   async mesProjetsOwnedOrBuManaged(userId: string) {
     return this.dbSvc.db

@@ -42,8 +42,8 @@ export default function StaffingRequests() {
     <div>
       <PageHeader title="Demandes de staffing" subtitle="Inbox — valider ou refuser les demandes des owners projet" />
 
-      <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
-        {[['en_attente', 'En attente'], ['approuve', 'Approuvées'], ['refuse', 'Refusées'], ['', 'Toutes']].map(([v, l]) => (
+      <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
+        {[['', 'Toutes'], ['en_attente', 'En attente'], ['approuve', 'Acceptées'], ['refuse', 'Rejetées'], ['annule', 'Annulées']].map(([v, l]) => (
           <button
             key={v}
             onClick={() => setFilter(v)}
@@ -95,10 +95,16 @@ function RequestCard({ r, onApprove, onRefuse }) {
     <div className="card" style={{ padding: 14, borderLeft: `4px solid var(--${statusColor === 'orange' ? 'orange' : statusColor === 'green' ? 'green' : 'red'})` }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4, flexWrap: 'wrap' }}>
             <Badge type={isPoste ? 'navy' : 'pink'}>{isPoste ? '💼 POSTE' : '👤 PERSONNE'}</Badge>
+            {r.action && r.action !== 'creation' && (
+              <Badge type={r.action === 'suppression' ? 'red' : 'orange'}>
+                {r.action === 'suppression' ? '🗑️ Suppression' : '✏️ Modification'}
+              </Badge>
+            )}
+            {(!r.action || r.action === 'creation') && <Badge type="navy">➕ Staffing créé</Badge>}
             <Badge type={statusColor === 'orange' ? 'orange' : statusColor === 'green' ? 'green' : 'red'}>
-              {r.statut === 'en_attente' ? 'En attente' : r.statut === 'approuve' ? 'Approuvée' : 'Refusée'}
+              {r.statut === 'en_attente' ? 'En attente' : r.statut === 'approuve' ? 'Acceptée' : r.statut === 'annule' ? 'Annulée' : 'Rejetée'}
             </Badge>
           </div>
           <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--navy)' }}>{mission?.nom || 'Projet inconnu'}</div>

@@ -357,10 +357,12 @@ function ProjetDetailModal({ projet, onClose, onChanged, collabs, showToast }) {
   const [owners, setOwners] = useState(null);
   const [newOwnerId, setNewOwnerId] = useState('');
   const [assignments, setAssignments] = useState(null);
+  const [postes, setPostes] = useState(null);
 
   const load = () => {
     api.listProprietaires(projet.id).then(setOwners).catch(() => setOwners([]));
     api.getAssignments({ mission_id: projet.id }).then(setAssignments).catch(() => setAssignments([]));
+    api.listPostes(projet.id).then(setPostes).catch(() => setPostes([]));
   };
   useEffect(load, [projet.id]);
 
@@ -410,7 +412,14 @@ function ProjetDetailModal({ projet, onClose, onChanged, collabs, showToast }) {
         <TabBtn active={tab === 'staffing'} onClick={() => setTab('staffing')}>
           🎯 Staffing {assignments?.length > 0 && `(${assignments.length})`}
         </TabBtn>
+        <TabBtn active={tab === 'postes'} onClick={() => setTab('postes')}>
+          💼 Postes {postes?.length > 0 && `(${postes.length})`}
+        </TabBtn>
       </div>
+
+      {tab === 'postes' && (
+        <PostesSection projet={projet} postes={postes} onReload={() => { load(); onChanged(); }} showToast={showToast} />
+      )}
 
       {tab === 'staffing' && (
         <AssignmentsSection
@@ -573,6 +582,100 @@ function AssignmentsSection({ projet, assignments, collabs, onReload, showToast 
           {assignments.map(a => <AssignmentCard key={a.id} a={a} onRemove={() => remove(a.id)} />)}
         </div>
       )}
+    </div>
+  );
+}
+
+function PostesSection({ projet, postes, onReload, showToast }) {
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ nom_poste: '', metier: '', nb_jours: '', nb_personnes: 1, date_debut: '', date_fin: '', taux_demande: 100 });
+  const [saving, setSaving] = useState(false);
+
+  const create = async () => {
+    if (!form.nom_poste.trim()) return showToast('⚠️ Nom poste requis');
+    setSaving(true);
+    try {
+      const dto = { ...form };
+      if (!dto.date_debut) delete dto.date_debut;
+      if (!dto.date_fin) delete dto.date_fin;
+      await api.addPoste(projet.id, dto);
+      setShowForm(false);
+      setForm({ nom_poste: '', metier: '', nb_jours: '', nb_personnes: 1, date_debut: '', date_fin: '', taux_demande: 100 });
+      onReload();
+      showToast('Poste créé');
+    } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); }
+    finally { setSaving(false); }
+  };
+
+  const remove = async (id) => {
+    try { await api.removePoste(projet.id, id); onReload(); showToast('Poste supprimé'); }
+    catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); }
+  };
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <h4 style={{ margin: 0, fontSize: '0.9rem', color: 'var(--navy)' }}>💼 Postes à pourvoir</h4>
+        <button className="btn btn-primary btn-sm" onClick={() => setShowForm(s => !s)}>
+          {showForm ? '× Annuler' : '+ Ajouter un poste'}
+        </button>
+      </div>
+
+      {showForm && (
+        <div style={{ background: 'var(--bg-highlight)', padding: 12, borderRadius: 10, marginBottom: 12, border: '1.5px solid var(--border-highlight)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
+            <Field label="Nom du poste *">
+              <input value={form.nom_poste} onChange={e => setForm({ ...form, nom_poste: e.target.value })} placeholder="Dev backend senior" />
+            </Field>
+            <Field label="Métier">
+              <input value={form.metier} onChange={e => setForm({ ...form, metier: e.target.value })} placeholder="Développement, PM, Design..." />
+            </Field>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 10 }}>
+            <Field label="Jours-hommes">
+              <input type="number" step="0.5" value={form.nb_jours} onChange={e => setForm({ ...form, nb_jours: e.target.value })} placeholder="40" />
+            </Field>
+            <Field label="Nb personnes">
+              <input type="number" min="1" value={form.nb_personnes} onChange={e => setForm({ ...form, nb_personnes: Number(e.target.value) })} />
+            </Field>
+            <Field label="Date début">
+              <input type="date" value={form.date_debut} onChange={e => setForm({ ...form, date_debut: e.target.value })} />
+            </Field>
+            <Field label="Date fin">
+              <input type="date" value={form.date_fin} onChange={e => setForm({ ...form, date_fin: e.target.value })} />
+            </Field>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+            <button className="btn btn-primary btn-sm" onClick={create} disabled={saving}>{saving ? '...' : '💾 Créer le poste'}</button>
+          </div>
+        </div>
+      )}
+
+      {postes === null ? <div style={{ color: 'var(--muted)' }}>Chargement...</div>
+       : postes.length === 0 ? (
+        <div style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic', padding: 8 }}>Aucun poste défini. Ajoute les rôles à staffer pour ce projet.</div>
+       ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {postes.map(p => (
+            <div key={p.id} style={{ padding: 10, background: 'var(--offwhite)', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.9rem' }}>
+                  {p.nom_poste}
+                  {p.metier && <span style={{ fontWeight: 400, color: 'var(--muted)' }}> · {p.metier}</span>}
+                </div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+                  {p.nb_personnes} pers. · {p.nb_jours ? `${Number(p.nb_jours)}j-h` : 'enveloppe non renseignée'}
+                  {p.date_debut && ` · ${p.date_debut} → ${p.date_fin || '…'}`}
+                </div>
+              </div>
+              <Badge type={p.statut === 'a_pourvoir' ? 'orange' : p.statut === 'pourvu' ? 'green' : 'navy'}>
+                {p.statut === 'a_pourvoir' ? '⏳ À pourvoir' : p.statut === 'pourvu' ? '✓ Pourvu' : p.statut}
+              </Badge>
+              <button className="btn btn-sm" onClick={() => remove(p.id)} style={{ color: 'var(--text-danger)' }}>×</button>
+            </div>
+          ))}
+        </div>
+       )}
     </div>
   );
 }
