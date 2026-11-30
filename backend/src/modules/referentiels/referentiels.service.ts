@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { sql } from 'kysely';
 import { DatabaseService } from '../../config/database.service';
 
 /**
@@ -62,9 +63,9 @@ export class ReferentielsService {
     return this.dbSvc.db
       .selectFrom('business_units as bu')
       .leftJoin('collaborateurs as d', 'd.id', 'bu.directeur_id')
-      .select(eb => [
+      .select([
         'bu.id', 'bu.nom', 'bu.code', 'bu.directeur_id', 'bu.actif', 'bu.created_at',
-        eb.fn<string>('concat', ['d.prenom', eb.val(' '), 'd.nom']).as('directeur_nom'),
+        sql<string>`concat(d.prenom, ' ', d.nom)`.as('directeur_nom'),
       ])
       .orderBy('bu.nom', 'asc')
       .execute();

@@ -631,13 +631,15 @@ function PostesSection({ projet, postes, onReload, showToast }) {
               <input value={form.metier} onChange={e => setForm({ ...form, metier: e.target.value })} placeholder="Développement, PM, Design..." />
             </Field>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
             <Field label="Jours-hommes">
               <input type="number" step="0.5" value={form.nb_jours} onChange={e => setForm({ ...form, nb_jours: e.target.value })} placeholder="40" />
             </Field>
             <Field label="Nb personnes">
               <input type="number" min="1" value={form.nb_personnes} onChange={e => setForm({ ...form, nb_personnes: Number(e.target.value) })} />
             </Field>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <Field label="Date début">
               <input type="date" value={form.date_debut} onChange={e => setForm({ ...form, date_debut: e.target.value })} />
             </Field>
