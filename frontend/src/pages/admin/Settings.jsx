@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useData } from '../../services/DataContext';
+import { useAuth } from '../../services/AuthContext';
 import { api } from '../../services/api';
 import { PageHeader, Badge, Avatar, Modal, fmtDate, DEFAULT_ABSENCE_TYPES } from '../../components/UI';
 import { generateGuideAdmin, generateGuideCollab } from '../../components/GuidePDF';
@@ -201,6 +202,9 @@ export default function Settings() {
           <button className="btn btn-navy" onClick={generateGuideCollab}>📥 Guide Collaborateur</button>
         </div>
       </div>
+
+      {/* Import staffing Napta */}
+      <NaptaImporter showToast={showToast} />
 
       {/* RENAME MODAL */}
       <Modal open={!!renameModal} onClose={()=>setRenameModal(null)} title="Renommer">
@@ -426,6 +430,97 @@ function MissionRolesEditor({ roles, onSave }) {
           <button className="btn btn-primary btn-sm" onClick={add}>+</button>
         </div>
         {hasChanges && <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}><button className="btn btn-primary btn-sm" onClick={() => onSave(list)}>💾 Sauvegarder</button></div>}
+      </div>
+    </>
+  );
+}
+
+// ───────────────────────────────────────────────────────────
+// Import staffing Napta — upload CSV + liste des imports
+// ───────────────────────────────────────────────────────────
+function NaptaImporter({ showToast }) {
+  const { user } = useAuth();
+  const [imports, setImports] = useState([]);
+  const [uploading, setUploading] = useState(false);
+  const [lastResult, setLastResult] = useState(null);
+
+  const reload = () => api.naptaListImports().then(setImports).catch(() => {});
+  useEffect(() => { reload(); }, []);
+
+  const onFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      showToast('Format attendu : .csv');
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      showToast('Fichier trop lourd (>20 MB)');
+      return;
+    }
+    setUploading(true);
+    setLastResult(null);
+    try {
+      const text = await file.text();
+      const result = await api.naptaImport(file.name, text, user?.email || null, null);
+      setLastResult(result);
+      showToast(`Import réussi : ${result.rows_count} lignes (${result.matched} matchées, ${result.unmatched} orphelines)`);
+      await reload();
+    } catch (err) {
+      showToast('Erreur import : ' + (err?.message || 'inconnue'));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const onDelete = async (id, filename) => {
+    if (!window.confirm(`Supprimer l'import "${filename}" et toutes ses lignes de staffing ?`)) return;
+    try {
+      await api.naptaDeleteImport(id);
+      showToast('Import supprimé');
+      await reload();
+    } catch (e) {
+      showToast('Erreur suppression : ' + e.message);
+    }
+  };
+
+  return (
+    <>
+      <div className="section-title">Staffing Napta</div>
+      <div className="card" style={{ marginBottom: 24 }}>
+        <p style={{ color: 'var(--muted)', fontSize: '0.82rem', marginBottom: 12 }}>
+          Importez un rapport <strong>Suivi individuel du staffing</strong> depuis Napta (format CSV, mode Avancé).
+          Les lignes sont rattachées aux collaborateurs par email. Un collab sans email côté app apparaîtra comme "orphelin".
+        </p>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
+          <label className="btn btn-primary" style={{ cursor: uploading ? 'not-allowed' : 'pointer', opacity: uploading ? 0.6 : 1 }}>
+            {uploading ? '⏳ Import en cours…' : '📤 Uploader un CSV Napta'}
+            <input type="file" accept=".csv,text/csv" onChange={onFile} disabled={uploading} style={{ display: 'none' }} />
+          </label>
+          {lastResult && (
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-success)', fontWeight: 600 }}>
+              ✓ {lastResult.rows_count} lignes importées pour {lastResult.year}
+            </div>
+          )}
+        </div>
+        {imports.length > 0 && (
+          <div>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--navy)', textTransform: 'uppercase', marginBottom: 8 }}>Historique</div>
+            {imports.map(imp => (
+              <div key={imp.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '9px 12px', border: '1.5px solid var(--lavender)', borderRadius: 10, marginBottom: 6, gap: 8 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, color: 'var(--navy)', fontSize: '0.88rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{imp.filename}</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+                    Année {imp.year} · {imp.rows_count} lignes · par {imp.uploaded_by || '—'} · {fmtDate(imp.uploaded_at)}
+                  </div>
+                </div>
+                <button className="btn btn-danger btn-sm" style={{ padding: '4px 10px' }} onClick={() => onDelete(imp.id, imp.filename)}>✕</button>
+              </div>
+            ))}
+          </div>
+        )}
+        {!imports.length && <p style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic' }}>Aucun import pour l'instant.</p>}
       </div>
     </>
   );

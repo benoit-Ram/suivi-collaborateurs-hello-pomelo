@@ -9,6 +9,7 @@ import CongesTab from './components/CongesTab';
 import ManagementTab from './components/ManagementTab';
 import MissionsTab from './components/MissionsTab';
 import ReferentTab from './components/ReferentTab';
+import { StaffingTimeline } from '../../components/StaffingTimeline';
 
 // ── MAIN COMPONENT ──
 
@@ -202,6 +203,7 @@ export default function CollabAccueil() {
   if (hasEntretiensAccess) tabs.push(['points', isManager ? '📋 Mes entretiens RH' : '📋 Entretien RH']);
   if (isManager) tabs.push(['management', pendingCount > 0 ? `👔 Management (${pendingCount})` : '👔 Management']);
   tabs.push(['conges', isManager ? '🏖️ Mes congés' : '🏖️ Congés']);
+  tabs.push(['staffing', '📅 Mon staffing']);
   // (tab-visibility effect lives at the top of the component, before early returns)
 
   return (
@@ -338,6 +340,41 @@ export default function CollabAccueil() {
 
       {/* MANAGEMENT */}
       {tab==='management' && <FadeIn><ManagementTab manager={c} team={myTeam} collabs={collabs} settings={settings} teamPendingAbs={teamPendingAbs} onAbsenceUpdate={()=>loadTeamPendingAbs(c.id)} /></FadeIn>}
+
+      {/* STAFFING */}
+      {tab==='staffing' && <FadeIn><StaffingPanel currentCollab={c} collabs={collabs} /></FadeIn>}
+    </div>
+  );
+}
+
+// StaffingPanel : affiche le staffing du collab courant par défaut, avec dropdown
+// pour voir celui d'un autre (admin/managers) — même composant que l'admin CollabProfile.
+function StaffingPanel({ currentCollab, collabs }) {
+  const [targetId, setTargetId] = useState(currentCollab.id);
+  const [year, setYear] = useState(2026);
+  const [availableYears, setAvailableYears] = useState([2026]);
+  useEffect(() => {
+    api.naptaGetYears().then(ys => { if (ys?.length) { setAvailableYears(ys); setYear(ys[0]); } }).catch(()=>{});
+  }, []);
+  const target = collabs.find(c => c.id === targetId) || currentCollab;
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14, alignItems: 'center' }}>
+        <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--navy)' }}>Voir le staffing de :</label>
+        <select value={targetId} onChange={e => setTargetId(e.target.value)} style={{ padding: '6px 10px', borderRadius: 8, border: '1.5px solid var(--lavender)', fontSize: '0.82rem', fontFamily: 'inherit' }}>
+          <option value={currentCollab.id}>Moi ({currentCollab.prenom} {currentCollab.nom})</option>
+          <optgroup label="Autres collaborateurs">
+            {collabs.filter(c => c.id !== currentCollab.id).sort((a, b) => a.nom.localeCompare(b.nom)).map(c => (
+              <option key={c.id} value={c.id}>{c.prenom} {c.nom}{c.poste ? ` — ${c.poste}` : ''}</option>
+            ))}
+          </optgroup>
+        </select>
+        <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--navy)', marginLeft: 8 }}>Année :</label>
+        <select value={year} onChange={e => setYear(parseInt(e.target.value, 10))} style={{ padding: '6px 10px', borderRadius: 8, border: '1.5px solid var(--lavender)', fontSize: '0.82rem', fontFamily: 'inherit' }}>
+          {availableYears.map(y => <option key={y} value={y}>{y}</option>)}
+        </select>
+      </div>
+      <StaffingTimeline collabId={targetId} year={year} collabLabel={`${target.prenom} ${target.nom}`} />
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { StaffingRequestsModule } from './modules/staffing-requests/staffing-req
 import { ObjectifRequestsModule } from './modules/objectif-requests/objectif-requests.module';
 import { GoogleIntegrationModule } from './modules/google-integration/google-integration.module';
 import { HealthModule } from './modules/health/health.module';
+import { NaptaModule } from './modules/napta/napta.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { HealthModule } from './modules/health/health.module';
     ObjectifRequestsModule,
     GoogleIntegrationModule,
     HealthModule,
+    NaptaModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

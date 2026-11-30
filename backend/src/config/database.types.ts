@@ -27,6 +27,11 @@ export interface Database {
   time_entries: TimeEntriesTable;
   staffing_requests: StaffingRequestsTable;
   settings: SettingsTable;
+  napta_imports: NaptaImportsTable;
+  napta_staffing: NaptaStaffingTable;
+  bu_directors: BuDirectorsTable;
+  project_managers: ProjectManagersTable;
+  project_evaluations: ProjectEvaluationsTable;
 }
 
 export interface CollaborateursTable {
@@ -219,6 +224,77 @@ export interface StaffingRequestsTable {
 export interface SettingsTable {
   key: string;
   value: Generated<any>;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Napta staffing + project evaluations (voir backend/db/init/03_napta.sql)
+// ─────────────────────────────────────────────────────────────
+
+export interface NaptaImportsTable {
+  id: Generated<string>;
+  filename: string;
+  year: number;
+  rows_count: Generated<number>;
+  uploaded_at: Generated<Date>;
+  uploaded_by: string | null;
+  notes: string | null;
+}
+
+export interface NaptaStaffingTable {
+  id: Generated<number>;
+  import_id: string;
+  napta_user_id: string | null;
+  email: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  position: string | null;
+  napta_project_id: string | null;
+  project: string | null;
+  client: string | null;
+  project_status: string | null;
+  project_category: string | null;
+  business_unit_project: string | null;
+  assignment_title: string | null;
+  staffing_start_date: PgDate | null;
+  staffing_end_date: PgDate | null;
+  daily_fee: NumericIn | null;
+  staffing_type: string | null;
+  period: string;
+  period_start_date: PgDate;
+  util_rate: NumericIn | null;
+  collaborateur_id: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface BuDirectorsTable {
+  business_unit: string;
+  director_id: string;
+  updated_at: Generated<Date>;
+}
+
+export interface ProjectManagersTable {
+  project_name: string;
+  manager_id: string;
+  updated_at: Generated<Date>;
+  updated_by: string | null;
+}
+
+export interface ProjectEvaluationsTable {
+  id: Generated<string>;
+  collaborateur_id: string;
+  project: string;
+  year: number;
+  evaluator_id: string | null;
+  days_staffed: NumericIn;
+  rating_qualite: number | null;
+  rating_autonomie: number | null;
+  rating_communication: number | null;
+  rating_delais: number | null;
+  comment: string | null;
+  status: Generated<string>;
+  completed_at: Date | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
 }
 
 // Helpers Numeric/PgDate pour les imports côté services si besoin

@@ -118,4 +118,12 @@ export const api = {
   // Activity Log
   getActivityLog: (limit) => request(`/activity-log?limit=${limit || 50}`),
   logActivity: (action, auteur, cible, details) => request('/activity-log', { method: 'POST', body: { action, auteur, cible, details } }).catch(e => console.warn('logActivity failed:', e.message)),
+
+  // Napta staffing
+  naptaImport: (filename, csv_text, uploaded_by, notes) => request('/napta/imports', { method: 'POST', body: { filename, csv_text, uploaded_by, notes } }),
+  naptaListImports: () => request('/napta/imports'),
+  naptaDeleteImport: (id) => request(`/napta/imports/${id}`, { method: 'DELETE' }),
+  naptaGetStaffing: (collabId, year) => request(`/napta/staffing?collab_id=${collabId}&year=${year}`),
+  naptaGetCollabs: (year) => request(`/napta/collabs?year=${year}`),
+  naptaGetYears: () => request('/napta/years'),
 };
