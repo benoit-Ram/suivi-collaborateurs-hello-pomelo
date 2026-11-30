@@ -1,11 +1,16 @@
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
+import { json, urlencoded } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const logger = new Logger('Bootstrap');
+  // Body-parser limit à 25 MB (CSV Napta ~2-5 MB, marge pour rapports plus gros).
+  // Défaut Express = 100 KB, défaut NestJS ≈ 1 MB, insuffisant pour nos uploads CSV.
+  app.use(json({ limit: '25mb' }));
+  app.use(urlencoded({ extended: true, limit: '25mb' }));
   // En prod : exiger FRONTEND_URL explicite pour éviter qu'une variable manquante
   // fasse tomber CORS sur localhost (auth cassée silencieusement pour tous les users).
   const isProd = process.env.NODE_ENV === 'production';
