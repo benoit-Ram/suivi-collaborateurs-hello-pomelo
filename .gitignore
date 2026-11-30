@@ -5,3 +5,4 @@ frontend/dist/
 frontend/src/version.js
 .claude/
 *.log
+scratchpad/
