@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Delete, Body, Param, Query, HttpCode, BadRequestException } from '@nestjs/common';
 import { NaptaService } from './napta.service';
 
-@Controller('api/napta')
+@Controller('napta')
 export class NaptaController {
   constructor(private readonly svc: NaptaService) {}
 
