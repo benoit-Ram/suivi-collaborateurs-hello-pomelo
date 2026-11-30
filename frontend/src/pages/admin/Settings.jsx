@@ -206,6 +206,9 @@ export default function Settings() {
       {/* Import staffing Napta */}
       <NaptaImporter showToast={showToast} />
 
+      {/* Évaluations croisées — config + génération */}
+      <EvaluationsAdmin showToast={showToast} collabs={collabs} />
+
       {/* RENAME MODAL */}
       <Modal open={!!renameModal} onClose={()=>setRenameModal(null)} title="Renommer">
         <div className="form-field">
@@ -521,6 +524,170 @@ function NaptaImporter({ showToast }) {
           </div>
         )}
         {!imports.length && <p style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic' }}>Aucun import pour l'instant.</p>}
+      </div>
+    </>
+  );
+}
+
+// ───────────────────────────────────────────────────────────
+// Config évaluations croisées : génération + BU directors + overrides
+// ───────────────────────────────────────────────────────────
+function EvaluationsAdmin({ showToast, collabs }) {
+  const [years, setYears] = useState([]);
+  const [selectedYear, setSelectedYear] = useState(2026);
+  const [generating, setGenerating] = useState(false);
+  const [lastGen, setLastGen] = useState(null);
+
+  const [buDirectors, setBuDirectors] = useState([]);
+  const [businessUnits, setBusinessUnits] = useState([]);
+  const [newBu, setNewBu] = useState({ business_unit: '', director_id: '' });
+
+  const [projectMgrs, setProjectMgrs] = useState([]);
+  const [newPm, setNewPm] = useState({ project_name: '', manager_id: '' });
+
+  const reloadAll = () => {
+    api.naptaListBuDirectors().then(setBuDirectors).catch(() => setBuDirectors([]));
+    api.naptaListBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([]));
+    api.naptaListProjectManagers().then(setProjectMgrs).catch(() => setProjectMgrs([]));
+    api.naptaGetYears().then(ys => { setYears(ys || []); if (ys?.length) setSelectedYear(ys[0]); }).catch(() => {});
+  };
+  useEffect(reloadAll, []);
+
+  const onGenerate = async () => {
+    if (!window.confirm(`Générer / mettre à jour les évaluations pour ${selectedYear} ?\n\nChaque couple (collab × projet) avec plus de 5 jours cumulés aura une évaluation en statut 'pending'. Les évaluations déjà complétées ne sont pas touchées.`)) return;
+    setGenerating(true);
+    setLastGen(null);
+    try {
+      const result = await api.naptaGenerateEvaluations(selectedYear);
+      setLastGen(result);
+      showToast(`✓ ${result.created} créées, ${result.updated} mises à jour, ${result.skipped} déjà faites`);
+    } catch (e) {
+      showToast('Erreur génération : ' + e.message);
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const onSaveBu = async () => {
+    if (!newBu.business_unit || !newBu.director_id) { showToast('BU et directeur requis'); return; }
+    try {
+      await api.naptaUpsertBuDirector(newBu.business_unit, newBu.director_id);
+      setNewBu({ business_unit: '', director_id: '' });
+      await reloadAll();
+      showToast('Directeur BU enregistré');
+    } catch (e) { showToast('Erreur : ' + e.message); }
+  };
+  const onDeleteBu = async (bu) => {
+    if (!window.confirm(`Supprimer le directeur pour "${bu}" ?`)) return;
+    try { await api.naptaDeleteBuDirector(bu); await reloadAll(); showToast('Supprimé'); }
+    catch (e) { showToast('Erreur : ' + e.message); }
+  };
+
+  const onSavePm = async () => {
+    if (!newPm.project_name || !newPm.manager_id) { showToast('Projet et manager requis'); return; }
+    try {
+      await api.naptaUpsertProjectManager(newPm.project_name, newPm.manager_id, null);
+      setNewPm({ project_name: '', manager_id: '' });
+      await reloadAll();
+      showToast('Manager projet enregistré');
+    } catch (e) { showToast('Erreur : ' + e.message); }
+  };
+  const onDeletePm = async (name) => {
+    if (!window.confirm(`Supprimer l'override pour "${name}" ?`)) return;
+    try { await api.naptaDeleteProjectManager(name); await reloadAll(); showToast('Supprimé'); }
+    catch (e) { showToast('Erreur : ' + e.message); }
+  };
+
+  const collabName = (id) => {
+    const c = collabs?.find(x => x.id === id);
+    return c ? `${c.prenom} ${c.nom}` : id;
+  };
+  const sortedCollabs = (collabs || []).slice().sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
+  const availableBus = businessUnits.filter(b => !buDirectors.some(d => d.business_unit === b));
+
+  return (
+    <>
+      <div className="section-title">Évaluations croisées — Napta</div>
+
+      {/* Génération */}
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--navy)', marginBottom: 8 }}>🚀 Générer les évaluations pending</div>
+        <p style={{ color: 'var(--muted)', fontSize: '0.82rem', marginBottom: 12 }}>
+          Crée une évaluation en attente pour chaque couple <strong>(collab × projet)</strong> avec plus de 5 jours cumulés dans l'année.
+          L'évaluateur est résolu selon la cascade : <strong>override manager projet</strong> → <strong>directeur de la BU</strong> → <strong>manager hiérarchique du collab</strong>.
+          À relancer après chaque nouvel import CSV Napta.
+        </p>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--navy)' }}>Année :</label>
+          <select value={selectedYear} onChange={e => setSelectedYear(parseInt(e.target.value, 10))} style={{ padding: '6px 10px', borderRadius: 8, border: '1.5px solid var(--lavender)', fontSize: '0.85rem' }}>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+          <button className="btn btn-primary btn-sm" onClick={onGenerate} disabled={generating || !selectedYear}>
+            {generating ? '⏳ Génération...' : '🚀 Générer / rafraîchir'}
+          </button>
+          {lastGen && (
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-success)', fontWeight: 600 }}>
+              ✓ {lastGen.created} créées · {lastGen.updated} màj · {lastGen.skipped} déjà faites (total éligibles : {lastGen.total})
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Directeurs de BU */}
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--navy)', marginBottom: 8 }}>🏢 Directeurs de Business Unit</div>
+        <p style={{ color: 'var(--muted)', fontSize: '0.82rem', marginBottom: 12 }}>
+          Par défaut, l'évaluateur d'un collab sur un projet est le directeur de la BU du projet (si défini).
+        </p>
+        {buDirectors.map(d => (
+          <div key={d.business_unit} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '9px 12px', border: '1.5px solid var(--lavender)', borderRadius: 10, marginBottom: 6 }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 600, color: 'var(--navy)', fontSize: '0.88rem' }}>{d.business_unit}</div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>→ {collabName(d.director_id)}</div>
+            </div>
+            <button className="btn btn-danger btn-sm" style={{ padding: '4px 10px' }} onClick={() => onDeleteBu(d.business_unit)}>✕</button>
+          </div>
+        ))}
+        {!buDirectors.length && <p style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic' }}>Aucun directeur configuré.</p>}
+        {availableBus.length > 0 && (
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <select value={newBu.business_unit} onChange={e => setNewBu({ ...newBu, business_unit: e.target.value })} style={{ flex: 1, minWidth: 180, padding: '8px 12px', borderRadius: 8, border: '1.5px solid var(--lavender)', fontSize: '0.85rem', fontFamily: 'inherit' }}>
+              <option value="">-- Choisir une BU --</option>
+              {availableBus.map(b => <option key={b} value={b}>{b}</option>)}
+            </select>
+            <select value={newBu.director_id} onChange={e => setNewBu({ ...newBu, director_id: e.target.value })} style={{ flex: 1, minWidth: 180, padding: '8px 12px', borderRadius: 8, border: '1.5px solid var(--lavender)', fontSize: '0.85rem', fontFamily: 'inherit' }}>
+              <option value="">-- Choisir un directeur --</option>
+              {sortedCollabs.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
+            </select>
+            <button className="btn btn-primary btn-sm" onClick={onSaveBu}>+ Ajouter</button>
+          </div>
+        )}
+      </div>
+
+      {/* Overrides manager projet */}
+      <div className="card" style={{ marginBottom: 24 }}>
+        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--navy)', marginBottom: 8 }}>🎯 Overrides manager projet</div>
+        <p style={{ color: 'var(--muted)', fontSize: '0.82rem', marginBottom: 12 }}>
+          Si un projet a un manager spécifique différent du directeur de BU, override ici (ex : directeur de projet, chef de pôle).
+        </p>
+        {projectMgrs.map(p => (
+          <div key={p.project_name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '9px 12px', border: '1.5px solid var(--lavender)', borderRadius: 10, marginBottom: 6 }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 600, color: 'var(--navy)', fontSize: '0.88rem' }}>{p.project_name}</div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>→ {collabName(p.manager_id)}</div>
+            </div>
+            <button className="btn btn-danger btn-sm" style={{ padding: '4px 10px' }} onClick={() => onDeletePm(p.project_name)}>✕</button>
+          </div>
+        ))}
+        {!projectMgrs.length && <p style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic' }}>Aucun override configuré.</p>}
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <input type="text" value={newPm.project_name} onChange={e => setNewPm({ ...newPm, project_name: e.target.value })} placeholder="Nom exact du projet Napta..." style={{ flex: 1, minWidth: 180, padding: '8px 12px', borderRadius: 8, border: '1.5px solid var(--lavender)', fontSize: '0.85rem', fontFamily: 'inherit' }} />
+          <select value={newPm.manager_id} onChange={e => setNewPm({ ...newPm, manager_id: e.target.value })} style={{ flex: 1, minWidth: 180, padding: '8px 12px', borderRadius: 8, border: '1.5px solid var(--lavender)', fontSize: '0.85rem', fontFamily: 'inherit' }}>
+            <option value="">-- Choisir un manager --</option>
+            {sortedCollabs.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
+          </select>
+          <button className="btn btn-primary btn-sm" onClick={onSavePm}>+ Ajouter</button>
+        </div>
       </div>
     </>
   );
