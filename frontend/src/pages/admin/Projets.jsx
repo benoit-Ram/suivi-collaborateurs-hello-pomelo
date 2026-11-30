@@ -56,9 +56,42 @@ export default function Projets() {
     if (!q) return projets;
     return projets.filter(p =>
       (p.nom || '').toLowerCase().includes(q) ||
-      (p.client || p.client_nom || '').toLowerCase().includes(q)
+      (p.client || p.client_nom || '').toLowerCase().includes(q) ||
+      (p.ao_reference || '').toLowerCase().includes(q)
     );
   }, [projets, search]);
+
+  const [viewMode, setViewMode] = useState('grouped'); // grouped | flat
+
+  // Regroupe par client, puis sépare avant-ventes (sous-groupées par AO) du reste.
+  const groupedByClient = useMemo(() => {
+    if (!filtered) return [];
+    const byClient = new Map();
+    filtered.forEach(p => {
+      const key = p.client_nom || p.client || 'Client non précisé';
+      if (!byClient.has(key)) byClient.set(key, []);
+      byClient.get(key).push(p);
+    });
+    return [...byClient.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([client, list]) => {
+        const avantVentes = list.filter(p => p.statut === 'avant_vente');
+        const autres = list.filter(p => p.statut !== 'avant_vente');
+        // Sous-groupe AO pour les avant-ventes
+        const aoGroups = new Map();
+        avantVentes.forEach(p => {
+          const ao = (p.ao_reference || '').trim() || 'Sans référence AO';
+          if (!aoGroups.has(ao)) aoGroups.set(ao, []);
+          aoGroups.get(ao).push(p);
+        });
+        return {
+          client,
+          total: list.length,
+          autres,
+          aoGroups: [...aoGroups.entries()].sort((a, b) => a[0].localeCompare(b[0])),
+        };
+      });
+  }, [filtered]);
 
   return (
     <div>
@@ -74,15 +107,26 @@ export default function Projets() {
         onChange={setFilters}
         search={search}
         onSearchChange={setSearch}
-        extra={
+        extra={<>
           <select value={filters.statut || ''} onChange={e => setFilters(f => ({ ...f, statut: e.target.value }))}
                   style={{ padding: '7px 10px', fontSize: '0.82rem', borderRadius: 8, border: '1.5px solid var(--lavender)' }}>
             <option value="">— Statut —</option>
             <option value="en_cours">En cours</option>
+            <option value="avant_vente">Avant-vente</option>
             <option value="termine">Terminé</option>
             <option value="archive">Archivé</option>
           </select>
-        }
+          <div style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--offwhite)', borderRadius: 8, border: '1.5px solid var(--lavender)' }}>
+            <button onClick={() => setViewMode('grouped')}
+              style={{ padding: '4px 10px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 700, fontFamily: 'inherit',
+                       background: viewMode === 'grouped' ? 'var(--pink)' : 'transparent',
+                       color: viewMode === 'grouped' ? 'white' : 'var(--navy)' }}>📁 Groupé</button>
+            <button onClick={() => setViewMode('flat')}
+              style={{ padding: '4px 10px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 700, fontFamily: 'inherit',
+                       background: viewMode === 'flat' ? 'var(--pink)' : 'transparent',
+                       color: viewMode === 'flat' ? 'white' : 'var(--navy)' }}>📄 Liste</button>
+          </div>
+        </>}
       />
 
       {projets === null ? (
@@ -93,10 +137,16 @@ export default function Projets() {
           <div style={{ color: 'var(--navy)', fontWeight: 700, marginBottom: 4 }}>Aucun projet pour ces filtres</div>
           <div style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>Crée ton premier projet avec le bouton en haut à droite.</div>
         </div>
-      ) : (
+      ) : viewMode === 'flat' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {filtered.map(p => (
             <ProjetCard key={p.id} projet={p} onEdit={() => setEditProjet(p)} />
+          ))}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {groupedByClient.map(group => (
+            <ClientGroup key={group.client} group={group} onEditProjet={setEditProjet} />
           ))}
         </div>
       )}
@@ -134,39 +184,126 @@ function FilterSelect({ label, value, onChange, options }) {
   );
 }
 
-function ProjetCard({ projet, onEdit }) {
+/**
+ * Groupe d'affichage par client : les projets "normaux" en premier, puis
+ * une section "Avant-ventes" sous-groupée par ao_reference.
+ */
+function ClientGroup({ group, onEditProjet }) {
+  const [open, setOpen] = useState(true);
+  const avCount = group.aoGroups.reduce((s, [, list]) => s + list.length, 0);
+  return (
+    <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <button
+        onClick={() => setOpen(!open)}
+        style={{
+          width: '100%', border: 'none', background: 'var(--offwhite)', cursor: 'pointer',
+          display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px',
+          fontFamily: 'inherit', textAlign: 'left', borderBottom: open ? '1px solid var(--lavender)' : 'none',
+        }}
+      >
+        <span style={{ fontSize: '1rem', color: 'var(--muted)', transition: 'transform 0.15s', transform: open ? 'rotate(90deg)' : 'rotate(0deg)' }}>▶</span>
+        <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--navy)', flex: 1 }}>🏢 {group.client}</span>
+        <Badge type="navy">{group.total} projet{group.total > 1 ? 's' : ''}</Badge>
+        {avCount > 0 && <Badge type="orange">{avCount} av.-vente{avCount > 1 ? 's' : ''}</Badge>}
+      </button>
+      {open && (
+        <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {/* Projets non avant-vente, affichés en direct */}
+          {group.autres.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {group.autres.map(p => <ProjetCard key={p.id} projet={p} onEdit={() => onEditProjet(p)} compact />)}
+            </div>
+          )}
+          {/* Avant-ventes : regroupées par AO */}
+          {group.aoGroups.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: group.autres.length > 0 ? 6 : 0 }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--orange)' }}>
+                📋 Avant-ventes par appel d'offres
+              </div>
+              {group.aoGroups.map(([ao, list]) => (
+                <AoGroup key={ao} ao={ao} list={list} onEditProjet={onEditProjet} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AoGroup({ ao, list, onEditProjet }) {
+  const [open, setOpen] = useState(true);
+  const isDefault = ao === 'Sans référence AO';
+  return (
+    <div style={{ border: '1.5px dashed var(--lavender)', borderRadius: 10, padding: 10, background: 'var(--white)' }}>
+      <button
+        onClick={() => setOpen(!open)}
+        style={{
+          width: '100%', border: 'none', background: 'transparent', cursor: 'pointer',
+          display: 'flex', alignItems: 'center', gap: 8, padding: '4px 2px',
+          fontFamily: 'inherit', textAlign: 'left', marginBottom: open ? 8 : 0,
+        }}
+      >
+        <span style={{ fontSize: '0.8rem', color: 'var(--muted)', transform: open ? 'rotate(90deg)' : 'rotate(0deg)', transition: 'transform 0.15s' }}>▶</span>
+        <span style={{ fontSize: '0.85rem', fontWeight: 700, color: isDefault ? 'var(--muted)' : 'var(--navy)', flex: 1, fontStyle: isDefault ? 'italic' : 'normal' }}>
+          {isDefault ? '— sans référence AO —' : ao}
+        </span>
+        <Badge type="orange">{list.length} lot{list.length > 1 ? 's' : ''}</Badge>
+      </button>
+      {open && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {list.map(p => <ProjetCard key={p.id} projet={p} onEdit={() => onEditProjet(p)} compact />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProjetCard({ projet, onEdit, compact }) {
   const owners = projet.proprietaires || [];
   const primary = owners.find(o => o.is_primary);
   const secondary = owners.filter(o => !o.is_primary);
   return (
-    <div className="card" style={{ padding: 14, cursor: 'pointer' }} onClick={onEdit}>
+    <div
+      className={compact ? '' : 'card'}
+      onClick={onEdit}
+      style={{
+        padding: compact ? '10px 12px' : 14,
+        cursor: 'pointer',
+        background: compact ? 'var(--offwhite)' : undefined,
+        borderRadius: compact ? 8 : undefined,
+        border: compact ? '1px solid var(--lavender)' : undefined,
+      }}
+    >
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--navy)' }}>{projet.nom}</div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: 2 }}>{projet.client_nom || projet.client}</div>
-          <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: compact ? '0.9rem' : '1rem', fontWeight: 700, color: 'var(--navy)' }}>{projet.nom}</div>
+          {!compact && <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: 2 }}>{projet.client_nom || projet.client}</div>}
+          <div style={{ display: 'flex', gap: 6, marginTop: compact ? 4 : 8, flexWrap: 'wrap' }}>
             {projet.bu_nom && <Badge type="navy">🏢 {projet.bu_nom}</Badge>}
             {projet.category_nom && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 10, background: 'var(--offwhite)', fontSize: '0.72rem', fontWeight: 700 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 10, background: 'var(--white)', fontSize: '0.72rem', fontWeight: 700 }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: projet.category_couleur || 'var(--muted)' }} />
                 {projet.category_nom}
               </span>
             )}
             {projet.bureau_nom && <Badge type="pink">📍 {projet.bureau_nom}</Badge>}
-            <Badge type={projet.statut === 'en_cours' ? 'green' : projet.statut === 'termine' ? 'navy' : 'orange'}>{projet.statut}</Badge>
+            <Badge type={projet.statut === 'en_cours' ? 'green' : projet.statut === 'termine' ? 'navy' : projet.statut === 'avant_vente' ? 'orange' : 'gray'}>
+              {projet.statut.replace('_', '-')}
+            </Badge>
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
           {primary ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Avatar prenom={primary.prenom} nom={primary.nom} size={28} />
-              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--navy)' }}>{primary.prenom} {primary.nom}</span>
-              <span style={{ fontSize: '0.65rem', color: 'var(--pink)', fontWeight: 800 }}>★ owner</span>
+              <Avatar prenom={primary.prenom} nom={primary.nom} size={compact ? 22 : 28} />
+              <span style={{ fontSize: compact ? '0.72rem' : '0.78rem', fontWeight: 700, color: 'var(--navy)' }}>{primary.prenom} {primary.nom}</span>
+              {!compact && <span style={{ fontSize: '0.65rem', color: 'var(--pink)', fontWeight: 800 }}>★ owner</span>}
             </div>
           ) : (
             <span style={{ fontSize: '0.78rem', color: 'var(--muted)', fontStyle: 'italic' }}>Aucun owner</span>
           )}
-          {secondary.length > 0 && (
+          {secondary.length > 0 && !compact && (
             <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
               +{secondary.length} propriétaire{secondary.length > 1 ? 's' : ''}
             </div>
@@ -197,6 +334,7 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
     responsable_id: '', description: '',
     projet_parent_id: '', id_externe: '', enveloppe_jours_hommes: '', frais: '',
     statut: 'en_cours', co_proprietaires_ids: [],
+    ao_reference: '',
   });
   const [stepIdx, setStepIdx] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -334,6 +472,14 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
               </select>
             </Field>
           </div>
+          {form.statut === 'avant_vente' && (
+            <Field label="Référence AO (appel d'offres)">
+              <input value={form.ao_reference} onChange={e => setForm({ ...form, ao_reference: e.target.value })} placeholder="Ex: AO-2026-12 / Acme Transformation" />
+              <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 4 }}>
+                Toutes les avant-ventes qui partagent cette référence seront regroupées sous le même AO dans la liste.
+              </div>
+            </Field>
+          )}
         </>)}
 
         {step === 'owners' && (<>

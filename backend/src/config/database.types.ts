@@ -120,6 +120,7 @@ export interface MissionsTable {
   id_externe: string | null;
   enveloppe_jours_hommes: NumericIn | null;
   frais: Generated<Numeric>;
+  ao_reference: string | null;
 }
 
 export interface MissionProprietairesTable {

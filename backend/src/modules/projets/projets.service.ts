@@ -29,6 +29,7 @@ export class ProjetsService {
         'm.id', 'm.nom', 'm.client', 'm.description', 'm.categorie', 'm.statut',
         'm.date_debut', 'm.date_fin', 'm.tjm', 'm.budget_vendu', 'm.methode_facturation',
         'm.responsable_id', 'm.client_id', 'm.bu_id', 'm.category_id', 'm.bureau_id',
+        'm.ao_reference', 'm.projet_parent_id',
         'm.created_at',
         'c.nom as client_nom',
         'bu.nom as bu_nom',
