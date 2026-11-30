@@ -67,4 +67,11 @@ export class NaptaController {
   deleteStaffingRow(@Param('id', ParseIntPipe) id: number) {
     return this.svc.deleteStaffingRow(id);
   }
+
+  // ─── Évaluations (Phase 2) ───
+  @Get('evaluations')
+  listEvaluations(@Query('collab_id') collabId?: string, @Query('evaluator_id') evaluatorId?: string, @Query('year') yearStr?: string) {
+    const year = yearStr ? parseInt(yearStr, 10) : undefined;
+    return this.svc.listEvaluations({ collaborateur_id: collabId, evaluator_id: evaluatorId, year });
+  }
 }

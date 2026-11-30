@@ -129,4 +129,11 @@ export const api = {
   naptaGetProjects: (year) => request(`/napta/projects?year=${year}`),
   naptaUpdateStaffingRow: (id, patch) => request(`/napta/staffing/${id}`, { method: 'PATCH', body: patch }),
   naptaDeleteStaffingRow: (id) => request(`/napta/staffing/${id}`, { method: 'DELETE' }),
+  naptaListEvaluations: ({ collab_id, evaluator_id, year } = {}) => {
+    const p = new URLSearchParams();
+    if (collab_id) p.set('collab_id', collab_id);
+    if (evaluator_id) p.set('evaluator_id', evaluator_id);
+    if (year) p.set('year', String(year));
+    return request(`/napta/evaluations?${p.toString()}`);
+  },
 };

@@ -4,11 +4,10 @@ import { useAuth } from '../../services/AuthContext';
 import { Avatar, Badge, ProgressBar, EmptyState, FadeIn, Skeleton, fmtDate, moisLabel, calculateSolde, getAbsenceDays, STATUS_LABELS, STATUS_COLORS } from '../../components/UI';
 import { getTeamObjectives } from './utils/questions';
 import ObjCard from './components/ObjCard';
-import PointCard from './components/PointCard';
 import CongesTab from './components/CongesTab';
 import ManagementTab from './components/ManagementTab';
 import MissionsTab from './components/MissionsTab';
-import ReferentTab from './components/ReferentTab';
+import EvaluationsTab from './components/EvaluationsTab';
 
 // ── MAIN COMPONENT ──
 
@@ -138,14 +137,12 @@ export default function CollabAccueil() {
   const _isManagerEarly = (collabs || []).some(m => m.manager_id === selectedId);
   useEffect(() => {
     if (!_activeCollab || tab === 'accueil') return;
-    const visible = new Set(['conges']); // conges always visible
+    // Tabs toujours visibles : missions (Napta), evaluations, conges
+    const visible = new Set(['missions', 'evaluations', 'conges']);
     if (_hasObjectifsAccess) visible.add('objectifs');
-    if (_hasEntretiensAccess) visible.add('points');
-    if (_hasMissionsAccess) visible.add('missions');
     if (_isManagerEarly) visible.add('management');
-    if (isReferent) visible.add('referent');
     if (!visible.has(tab)) setTab('accueil');
-  }, [tab, _activeCollab, _hasObjectifsAccess, _hasEntretiensAccess, _hasMissionsAccess, _isManagerEarly, isReferent]);
+  }, [tab, _activeCollab, _hasObjectifsAccess, _hasMissionsAccess, _isManagerEarly]);
 
   if (loading) return <div style={{maxWidth:600,margin:'40px auto'}}><Skeleton lines={5} /></div>;
 
@@ -195,13 +192,16 @@ export default function CollabAccueil() {
   const hasObjectifsAccess = c.objectifs_access === true;
   const hasEntretiensAccess = c.entretiens_access === true;
 
+  // Ordre : flux naturel de la journée d'un collab.
+  // Missions (ce que je fais) → Évaluations (feedback) → Objectifs (suivi perso)
+  // → Congés (RH perso). Management en dernier pour managers.
+  // Entretien RH mensuel + Mes projets référent retirés de l'UI collab.
   const tabs = [];
+  tabs.push(['missions', '🚀 Mes missions']);
+  tabs.push(['evaluations', '⭐ Mes évaluations']);
   if (hasObjectifsAccess) tabs.push(['objectifs', isManager ? '🎯 Mes objectifs' : '🎯 Objectifs']);
-  if (hasMissionsAccess) tabs.push(['missions','🚀 Missions']);
-  if (isReferent) tabs.push(['referent', '📋 Mes projets']);
-  if (hasEntretiensAccess) tabs.push(['points', isManager ? '📋 Mes entretiens RH' : '📋 Entretien RH']);
-  if (isManager) tabs.push(['management', pendingCount > 0 ? `👔 Management (${pendingCount})` : '👔 Management']);
   tabs.push(['conges', isManager ? '🏖️ Mes congés' : '🏖️ Congés']);
+  if (isManager) tabs.push(['management', pendingCount > 0 ? `👔 Management (${pendingCount})` : '👔 Management']);
   // (tab-visibility effect lives at the top of the component, before early returns)
 
   return (
@@ -325,15 +325,13 @@ export default function CollabAccueil() {
         {objs.length===0 && getTeamObjectives((c.equipe||'').split(',').map(s=>s.trim()).filter(Boolean), settings).length===0 && <EmptyState icon="🎯" text="Aucun objectif" />}
       </div></FadeIn>}
 
-      {/* POINTS */}
-      {tab==='points' && <FadeIn><div>
-        {points.length===0 ? <EmptyState icon="📋" text="Aucun entretien RH" /> : points.map(p => <PointCard key={p.id} p={p} collabId={c.id} collab={c} settings={settings} objectifs={c.objectifs||[]} />)}
-      </div></FadeIn>}
-
-      {/* CONGÉS */}
+      {/* MISSIONS (Napta) */}
       {tab==='missions' && <FadeIn><MissionsTab collabId={c.id} isResponsable={false} collabs={collabs} /></FadeIn>}
 
-      {tab==='referent' && <FadeIn><ReferentTab collabId={c.id} collabs={collabs} settings={settings} /></FadeIn>}
+      {/* ÉVALUATIONS (Phase 2) */}
+      {tab==='evaluations' && <FadeIn><EvaluationsTab currentCollab={c} collabs={collabs} /></FadeIn>}
+
+      {/* CONGÉS */}
       {tab==='conges' && <FadeIn><CongesTab c={c} absences={absences} solde={solde} settings={settings} onReload={() => loadAbsences(c.id)} api={api} /></FadeIn>}
 
       {/* MANAGEMENT */}

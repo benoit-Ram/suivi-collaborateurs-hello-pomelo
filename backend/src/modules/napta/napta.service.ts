@@ -276,4 +276,13 @@ export class NaptaService {
     if (!r.numDeletedRows) throw new NotFoundException('Ligne de staffing introuvable');
     return { deleted: true };
   }
+
+  // ─── Évaluations (Phase 2) ───
+  async listEvaluations(filter: { collaborateur_id?: string; evaluator_id?: string; year?: number }) {
+    let q = this.dbSvc.db.selectFrom('project_evaluations').selectAll();
+    if (filter.collaborateur_id) q = q.where('collaborateur_id', '=', filter.collaborateur_id);
+    if (filter.evaluator_id) q = q.where('evaluator_id', '=', filter.evaluator_id);
+    if (filter.year) q = q.where('year', '=', filter.year);
+    return await q.orderBy('created_at', 'desc').execute();
+  }
 }
