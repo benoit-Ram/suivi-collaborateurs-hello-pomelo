@@ -1,0 +1,187 @@
+import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { jsonArrayFrom } from 'kysely/helpers/postgres';
+import { DatabaseService } from '../../config/database.service';
+
+/**
+ * Service Projets Phase 2.
+ *
+ * Utilise la table `missions` existante (nom technique legacy, UI parle de "Projet")
+ * et la table `mission_proprietaires` pour la relation 1..N.
+ *
+ * Règles métier :
+ * - Seul un admin OU un directeur de la BU rattachée au projet peut créer un projet
+ *   dans cette BU (vérifié dans create()).
+ * - responsable_id (legacy) reste synchronisé avec le propriétaire primary.
+ */
+@Injectable()
+export class ProjetsService {
+  constructor(private dbSvc: DatabaseService) {}
+
+  // ─── Listing enrichi (projets + proprietaires + client/BU/category/bureau) ────
+  async findAll(filters: { bu_id?: string; bureau_id?: string; category_id?: string; statut?: string } = {}) {
+    let q = this.dbSvc.db
+      .selectFrom('missions as m')
+      .leftJoin('clients as c', 'c.id', 'm.client_id')
+      .leftJoin('business_units as bu', 'bu.id', 'm.bu_id')
+      .leftJoin('project_categories as pc', 'pc.id', 'm.category_id')
+      .leftJoin('bureaux_geographiques as bg', 'bg.id', 'm.bureau_id')
+      .select(eb => [
+        'm.id', 'm.nom', 'm.client', 'm.description', 'm.categorie', 'm.statut',
+        'm.date_debut', 'm.date_fin', 'm.tjm', 'm.budget_vendu', 'm.methode_facturation',
+        'm.responsable_id', 'm.client_id', 'm.bu_id', 'm.category_id', 'm.bureau_id',
+        'm.created_at',
+        'c.nom as client_nom',
+        'bu.nom as bu_nom',
+        'pc.nom as category_nom', 'pc.couleur as category_couleur',
+        'bg.nom as bureau_nom',
+        jsonArrayFrom(
+          eb.selectFrom('mission_proprietaires as mp')
+            .innerJoin('collaborateurs as co', 'co.id', 'mp.collaborateur_id')
+            .select([
+              'mp.id as pairing_id', 'mp.collaborateur_id', 'mp.is_primary',
+              'co.prenom', 'co.nom',
+            ])
+            .whereRef('mp.mission_id', '=', 'm.id')
+            .orderBy('mp.is_primary', 'desc')
+            .orderBy('co.nom', 'asc'),
+        ).as('proprietaires'),
+      ]);
+
+    if (filters.bu_id) q = q.where('m.bu_id', '=', filters.bu_id);
+    if (filters.bureau_id) q = q.where('m.bureau_id', '=', filters.bureau_id);
+    if (filters.category_id) q = q.where('m.category_id', '=', filters.category_id);
+    if (filters.statut) q = q.where('m.statut', '=', filters.statut);
+
+    return q.orderBy('m.created_at', 'desc').execute();
+  }
+
+  async findOne(id: string) {
+    const rows = await this.findAll();
+    const match = rows.find(r => r.id === id);
+    if (!match) throw new NotFoundException('Projet introuvable');
+    return match;
+  }
+
+  // ─── Création (vérifie droit directeur BU) ──────────────────────────────────
+  async create(dto: any, userId?: string, isAdmin?: boolean) {
+    if (!dto?.nom?.trim()) throw new BadRequestException('nom requis');
+    if (!dto?.client) throw new BadRequestException('client requis');
+
+    // Vérif permission : admin OK, sinon user doit être directeur de la BU cible
+    if (!isAdmin && dto.bu_id) {
+      const bu = await this.dbSvc.db
+        .selectFrom('business_units')
+        .select('directeur_id')
+        .where('id', '=', dto.bu_id)
+        .executeTakeFirst();
+      if (!bu || bu.directeur_id !== userId) {
+        throw new ForbiddenException('Seul le directeur de la BU ou un admin peut créer un projet dans cette BU');
+      }
+    } else if (!isAdmin && !dto.bu_id) {
+      throw new ForbiddenException('bu_id requis pour un non-admin');
+    }
+
+    const row = await this.dbSvc.db.insertInto('missions').values(dto as any).returningAll().executeTakeFirstOrThrow();
+
+    // Si un responsable_id est fourni, on crée aussi la ligne de propriétaire primary
+    if (dto.responsable_id) {
+      await this.dbSvc.db.insertInto('mission_proprietaires').values({
+        mission_id: row.id,
+        collaborateur_id: dto.responsable_id,
+        is_primary: true,
+        created_by: userId,
+      } as any).execute();
+    }
+    return row;
+  }
+
+  async update(id: string, dto: any) {
+    const row = await this.dbSvc.db.updateTable('missions').set(dto).where('id', '=', id).returningAll().executeTakeFirst();
+    if (!row) throw new NotFoundException('Projet introuvable');
+    return row;
+  }
+
+  async delete(id: string) {
+    const res = await this.dbSvc.db.deleteFrom('missions').where('id', '=', id).executeTakeFirst();
+    if (res.numDeletedRows === 0n) throw new NotFoundException('Projet introuvable');
+    return { success: true };
+  }
+
+  // ─── Propriétaires : ajout / promotion primary / retrait ─────────────────────
+  listProprietaires(missionId: string) {
+    return this.dbSvc.db
+      .selectFrom('mission_proprietaires as mp')
+      .innerJoin('collaborateurs as c', 'c.id', 'mp.collaborateur_id')
+      .select([
+        'mp.id', 'mp.mission_id', 'mp.collaborateur_id', 'mp.is_primary', 'mp.created_at',
+        'c.prenom', 'c.nom', 'c.email', 'c.photo_url', 'c.poste',
+      ])
+      .where('mp.mission_id', '=', missionId)
+      .orderBy('mp.is_primary', 'desc')
+      .orderBy('c.nom', 'asc')
+      .execute();
+  }
+
+  async addProprietaire(missionId: string, dto: { collaborateur_id: string; is_primary?: boolean }, userId?: string) {
+    if (!dto?.collaborateur_id) throw new BadRequestException('collaborateur_id requis');
+    // Si on demande primary, on démote d'abord l'ancien primary
+    if (dto.is_primary) {
+      await this.dbSvc.db
+        .updateTable('mission_proprietaires')
+        .set({ is_primary: false })
+        .where('mission_id', '=', missionId)
+        .where('is_primary', '=', true)
+        .execute();
+    }
+    const row = await this.dbSvc.db.insertInto('mission_proprietaires').values({
+      mission_id: missionId,
+      collaborateur_id: dto.collaborateur_id,
+      is_primary: !!dto.is_primary,
+      created_by: userId,
+    } as any).returningAll().executeTakeFirstOrThrow();
+
+    // Sync legacy responsable_id si on vient de créer un primary
+    if (dto.is_primary) {
+      await this.dbSvc.db.updateTable('missions').set({ responsable_id: dto.collaborateur_id }).where('id', '=', missionId).execute();
+    }
+    return row;
+  }
+
+  async setPrimaryProprietaire(missionId: string, pairingId: string) {
+    const pairing = await this.dbSvc.db
+      .selectFrom('mission_proprietaires').selectAll()
+      .where('id', '=', pairingId).where('mission_id', '=', missionId)
+      .executeTakeFirst();
+    if (!pairing) throw new NotFoundException('Pairing introuvable');
+    await this.dbSvc.db.updateTable('mission_proprietaires').set({ is_primary: false }).where('mission_id', '=', missionId).execute();
+    await this.dbSvc.db.updateTable('mission_proprietaires').set({ is_primary: true }).where('id', '=', pairingId).execute();
+    await this.dbSvc.db.updateTable('missions').set({ responsable_id: pairing.collaborateur_id }).where('id', '=', missionId).execute();
+    return { success: true };
+  }
+
+  async removeProprietaire(missionId: string, pairingId: string) {
+    const res = await this.dbSvc.db
+      .deleteFrom('mission_proprietaires')
+      .where('id', '=', pairingId)
+      .where('mission_id', '=', missionId)
+      .executeTakeFirst();
+    if (res.numDeletedRows === 0n) throw new NotFoundException('Pairing introuvable');
+    return { success: true };
+  }
+
+  // ─── Résolution "projets que je peux gérer" (owner + admin + directeur BU) ──
+  async mesProjetsOwnedOrBuManaged(userId: string) {
+    return this.dbSvc.db
+      .selectFrom('missions as m')
+      .leftJoin('business_units as bu', 'bu.id', 'm.bu_id')
+      .leftJoin('mission_proprietaires as mp', 'mp.mission_id', 'm.id')
+      .select(['m.id', 'm.nom', 'm.client', 'm.statut', 'm.bu_id'])
+      .where(eb => eb.or([
+        eb('mp.collaborateur_id', '=', userId),
+        eb('bu.directeur_id', '=', userId),
+      ]))
+      .groupBy(['m.id', 'm.nom', 'm.client', 'm.statut', 'm.bu_id'])
+      .orderBy('m.nom', 'asc')
+      .execute();
+  }
+}

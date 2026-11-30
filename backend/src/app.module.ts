@@ -22,6 +22,7 @@ import { GoogleIntegrationModule } from './modules/google-integration/google-int
 import { HealthModule } from './modules/health/health.module';
 import { NaptaModule } from './modules/napta/napta.module';
 import { ReferentielsModule } from './modules/referentiels/referentiels.module';
+import { ProjetsModule } from './modules/projets/projets.module';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { ReferentielsModule } from './modules/referentiels/referentiels.module';
     HealthModule,
     NaptaModule,
     ReferentielsModule,
+    ProjetsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

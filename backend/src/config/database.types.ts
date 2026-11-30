@@ -35,6 +35,7 @@ export interface Database {
   bureaux_geographiques: BureauxGeographiquesTable;
   project_categories: ProjectCategoriesTable;
   business_units: BusinessUnitsTable;
+  mission_proprietaires: MissionProprietairesTable;
 }
 
 export interface CollaborateursTable {
@@ -113,6 +114,18 @@ export interface MissionsTable {
   created_at: Generated<Date>;
   client_id: string | null;
   lien_propale: string | null;
+  bu_id: string | null;
+  category_id: string | null;
+  bureau_id: string | null;
+}
+
+export interface MissionProprietairesTable {
+  id: Generated<string>;
+  mission_id: string;
+  collaborateur_id: string;
+  is_primary: Generated<boolean>;
+  created_at: Generated<Date>;
+  created_by: string | null;
 }
 
 export interface ObjectifsTable {

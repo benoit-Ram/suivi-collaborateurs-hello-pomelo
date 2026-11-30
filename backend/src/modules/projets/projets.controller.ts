@@ -1,0 +1,46 @@
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Req } from '@nestjs/common';
+import { ProjetsService } from './projets.service';
+
+@Controller('projets')
+export class ProjetsController {
+  constructor(private svc: ProjetsService) {}
+
+  @Get()
+  findAll(@Query() filters: any) { return this.svc.findAll(filters); }
+
+  @Get('mine')
+  mine(@Req() req: any) { return this.svc.mesProjetsOwnedOrBuManaged(req.user?.sub || req.user?.id); }
+
+  @Get(':id')
+  findOne(@Param('id') id: string) { return this.svc.findOne(id); }
+
+  @Post()
+  create(@Body() dto: any, @Req() req: any) {
+    return this.svc.create(dto, req.user?.sub || req.user?.id, !!req.user?.is_admin);
+  }
+
+  @Patch(':id')
+  update(@Param('id') id: string, @Body() dto: any) { return this.svc.update(id, dto); }
+
+  @Delete(':id')
+  delete(@Param('id') id: string) { return this.svc.delete(id); }
+
+  // ─── Propriétaires ─────────────────────────────────
+  @Get(':id/proprietaires')
+  listProprietaires(@Param('id') id: string) { return this.svc.listProprietaires(id); }
+
+  @Post(':id/proprietaires')
+  addProprietaire(@Param('id') id: string, @Body() dto: any, @Req() req: any) {
+    return this.svc.addProprietaire(id, dto, req.user?.sub || req.user?.id);
+  }
+
+  @Patch(':id/proprietaires/:pairingId/primary')
+  setPrimary(@Param('id') id: string, @Param('pairingId') pairingId: string) {
+    return this.svc.setPrimaryProprietaire(id, pairingId);
+  }
+
+  @Delete(':id/proprietaires/:pairingId')
+  removeProprietaire(@Param('id') id: string, @Param('pairingId') pairingId: string) {
+    return this.svc.removeProprietaire(id, pairingId);
+  }
+}
