@@ -28,9 +28,14 @@ export class AssignmentsService {
           ).as('missions'),
           jsonObjectFrom(
             eb.selectFrom('collaborateurs')
-              .select(['id', 'prenom', 'nom', 'photo_url', 'poste'])
+              .select(['id', 'prenom', 'nom', 'photo_url', 'poste', 'cjm_defaut'])
               .whereRef('collaborateurs.id', '=', 'assignments.collaborateur_id'),
           ).as('collaborateurs'),
+          jsonObjectFrom(
+            eb.selectFrom('bureaux_geographiques')
+              .select(['id', 'nom', 'code'])
+              .whereRef('bureaux_geographiques.id', '=', 'assignments.bureau_id'),
+          ).as('bureau'),
         ])
         .orderBy('created_at', 'desc');
 
@@ -112,6 +117,12 @@ export class AssignmentsService {
       const t = Number(dto.taux_staffing);
       if (!Number.isFinite(t) || t < 0 || t > 100) {
         throw new HttpException('Taux de staffing doit être entre 0 et 100.', HttpStatus.BAD_REQUEST);
+      }
+    }
+    if (dto.cjm !== undefined && dto.cjm !== null) {
+      const cjm = Number(dto.cjm);
+      if (!Number.isFinite(cjm) || cjm < 0 || cjm > 5000) {
+        throw new HttpException('CJM doit être compris entre 0 et 5000 €.', HttpStatus.BAD_REQUEST);
       }
     }
     if (dto.date_debut && dto.date_fin && dto.date_fin < dto.date_debut) {

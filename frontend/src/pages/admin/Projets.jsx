@@ -288,11 +288,14 @@ function Field({ label, children }) {
 }
 
 function ProjetDetailModal({ projet, onClose, onChanged, collabs, showToast }) {
+  const [tab, setTab] = useState('proprietaires');
   const [owners, setOwners] = useState(null);
   const [newOwnerId, setNewOwnerId] = useState('');
+  const [assignments, setAssignments] = useState(null);
 
   const load = () => {
     api.listProprietaires(projet.id).then(setOwners).catch(() => setOwners([]));
+    api.getAssignments({ mission_id: projet.id }).then(setAssignments).catch(() => setAssignments([]));
   };
   useEffect(load, [projet.id]);
 
@@ -334,6 +337,27 @@ function ProjetDetailModal({ projet, onClose, onChanged, collabs, showToast }) {
         {projet.bureau_nom && <div><strong>Bureau :</strong> {projet.bureau_nom}</div>}
       </div>
 
+      {/* Onglets */}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 14, background: 'var(--offwhite)', padding: 4, borderRadius: 8 }}>
+        <TabBtn active={tab === 'proprietaires'} onClick={() => setTab('proprietaires')}>
+          👥 Propriétaires {owners?.length > 0 && `(${owners.length})`}
+        </TabBtn>
+        <TabBtn active={tab === 'staffing'} onClick={() => setTab('staffing')}>
+          🎯 Staffing {assignments?.length > 0 && `(${assignments.length})`}
+        </TabBtn>
+      </div>
+
+      {tab === 'staffing' && (
+        <AssignmentsSection
+          projet={projet}
+          assignments={assignments}
+          collabs={collabs}
+          onReload={() => { load(); onChanged(); }}
+          showToast={showToast}
+        />
+      )}
+
+      {tab === 'proprietaires' && <>
       <h4 style={{ margin: '0 0 8px 0', fontSize: '0.9rem', color: 'var(--navy)' }}>👥 Propriétaires</h4>
       {owners === null ? <div style={{ color: 'var(--muted)' }}>Chargement...</div> : owners.length === 0 ? (
         <div style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic', padding: 8 }}>Aucun propriétaire. Ajoutez-en un ci-dessous.</div>
@@ -364,10 +388,156 @@ function ProjetDetailModal({ projet, onClose, onChanged, collabs, showToast }) {
         </select>
         <button className="btn btn-primary btn-sm" onClick={addOwner} disabled={!newOwnerId}>+ Ajouter</button>
       </div>
+      </>}
 
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
         <button className="btn btn-ghost" onClick={onClose}>Fermer</button>
       </div>
     </Modal>
+  );
+}
+
+function TabBtn({ active, children, onClick }) {
+  return (
+    <button onClick={onClick} style={{
+      flex: 1, padding: '8px 12px', borderRadius: 6, border: 'none',
+      background: active ? 'var(--pink)' : 'transparent',
+      color: active ? 'white' : 'var(--muted)',
+      fontFamily: 'inherit', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer',
+    }}>{children}</button>
+  );
+}
+
+function AssignmentsSection({ projet, assignments, collabs, onReload, showToast }) {
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({
+    collaborateur_id: '', date_debut: '', date_fin: '',
+    taux_staffing: 100, jours_par_semaine: 5, tjm: '', cjm: '', role: '',
+  });
+  const [saving, setSaving] = useState(false);
+
+  const create = async () => {
+    if (!form.collaborateur_id || !form.date_debut) {
+      return showToast('⚠️ Collab + date début requis');
+    }
+    setSaving(true);
+    try {
+      const dto = {
+        mission_id: projet.id,
+        collaborateur_id: form.collaborateur_id,
+        date_debut: form.date_debut,
+        date_fin: form.date_fin || null,
+        taux_staffing: Number(form.taux_staffing),
+        jours_par_semaine: Number(form.jours_par_semaine),
+        tjm: form.tjm === '' ? null : Number(form.tjm),
+        cjm: form.cjm === '' ? null : Number(form.cjm),
+        role: form.role || null,
+        statut: 'actif',
+      };
+      await api.createAssignment(dto);
+      setShowForm(false);
+      setForm({ collaborateur_id: '', date_debut: '', date_fin: '', taux_staffing: 100, jours_par_semaine: 5, tjm: '', cjm: '', role: '' });
+      onReload();
+      showToast('Staffing ajouté');
+    } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); }
+    finally { setSaving(false); }
+  };
+
+  const remove = async (id) => {
+    try { await api.deleteAssignment(id); onReload(); showToast('Staffing supprimé'); }
+    catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); }
+  };
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <h4 style={{ margin: 0, fontSize: '0.9rem', color: 'var(--navy)' }}>🎯 Assignments staffing</h4>
+        <button className="btn btn-primary btn-sm" onClick={() => setShowForm(s => !s)}>
+          {showForm ? '× Annuler' : '+ Ajouter'}
+        </button>
+      </div>
+
+      {showForm && (
+        <div style={{ background: 'var(--bg-highlight)', padding: 12, borderRadius: 10, marginBottom: 12, border: '1.5px solid var(--border-highlight)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
+            <Field label="Collaborateur *">
+              <select value={form.collaborateur_id} onChange={e => {
+                const c = collabs.find(x => x.id === e.target.value);
+                setForm({ ...form, collaborateur_id: e.target.value, cjm: c?.cjm_defaut ?? form.cjm });
+              }}>
+                <option value="">—</option>
+                {collabs.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
+              </select>
+            </Field>
+            <Field label="Rôle">
+              <input value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} placeholder="Dev, PM..." />
+            </Field>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 10 }}>
+            <Field label="Date début *">
+              <input type="date" value={form.date_debut} onChange={e => setForm({ ...form, date_debut: e.target.value })} />
+            </Field>
+            <Field label="Date fin">
+              <input type="date" value={form.date_fin} onChange={e => setForm({ ...form, date_fin: e.target.value })} />
+            </Field>
+            <Field label="Jours/semaine">
+              <input type="number" min="0" max="5" step="0.5" value={form.jours_par_semaine} onChange={e => setForm({ ...form, jours_par_semaine: e.target.value })} />
+            </Field>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+            <Field label="Taux (%)">
+              <input type="number" min="0" max="100" value={form.taux_staffing} onChange={e => setForm({ ...form, taux_staffing: e.target.value })} />
+            </Field>
+            <Field label="TJM facturé (€)">
+              <input type="number" min="0" max="5000" value={form.tjm} onChange={e => setForm({ ...form, tjm: e.target.value })} placeholder={projet.tjm || ''} />
+            </Field>
+            <Field label="CJM appliqué (€)">
+              <input type="number" min="0" max="5000" value={form.cjm} onChange={e => setForm({ ...form, cjm: e.target.value })} placeholder="auto = défaut collab" />
+            </Field>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+            <button className="btn btn-primary btn-sm" onClick={create} disabled={saving}>{saving ? '...' : '💾 Créer le staffing'}</button>
+          </div>
+        </div>
+      )}
+
+      {assignments === null ? <div style={{ color: 'var(--muted)' }}>Chargement...</div> : assignments.length === 0 ? (
+        <div style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic', padding: 8 }}>Aucun staffing. Ajoute le premier collab affecté.</div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {assignments.map(a => <AssignmentCard key={a.id} a={a} onRemove={() => remove(a.id)} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AssignmentCard({ a, onRemove }) {
+  const collab = a.collaborateurs;
+  const cjmEffectif = a.cjm != null ? Number(a.cjm) : (collab?.cjm_defaut != null ? Number(collab.cjm_defaut) : null);
+  const tjm = a.tjm != null ? Number(a.tjm) : null;
+  const marge = (tjm != null && cjmEffectif != null) ? tjm - cjmEffectif : null;
+  return (
+    <div style={{ padding: 10, background: 'var(--offwhite)', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
+      {collab && <Avatar prenom={collab.prenom} nom={collab.nom} photoUrl={collab.photo_url} size={32} />}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--navy)' }}>
+          {collab ? `${collab.prenom} ${collab.nom}` : 'Inconnu'}
+          {a.role && <span style={{ fontWeight: 400, color: 'var(--muted)' }}> · {a.role}</span>}
+        </div>
+        <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+          {a.date_debut} → {a.date_fin || '…'}
+          {' · '}{Number(a.jours_par_semaine)}j/sem · {Number(a.taux_staffing)}%
+        </div>
+      </div>
+      <div style={{ textAlign: 'right', fontSize: '0.78rem', minWidth: 100 }}>
+        {tjm != null && <div><span style={{ color: 'var(--muted)' }}>TJM</span> <strong>{tjm}€</strong></div>}
+        {cjmEffectif != null && <div><span style={{ color: 'var(--muted)' }}>CJM</span> <strong>{cjmEffectif}€</strong>{a.cjm == null && ' (déf.)'}</div>}
+        {marge != null && <div style={{ color: marge >= 0 ? 'var(--text-success)' : 'var(--text-danger)', fontWeight: 700 }}>
+          Marge {marge >= 0 ? '+' : ''}{marge}€
+        </div>}
+      </div>
+      <button className="btn btn-sm" onClick={onRemove} style={{ color: 'var(--text-danger)' }}>×</button>
+    </div>
   );
 }

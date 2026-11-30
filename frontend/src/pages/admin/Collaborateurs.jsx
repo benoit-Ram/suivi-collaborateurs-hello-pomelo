@@ -42,12 +42,12 @@ export default function Collaborateurs() {
     return (va < vb ? -1 : va > vb ? 1 : 0) * (sortAsc ? 1 : -1);
   });
 
-  const openAdd = () => { setEditing(null); setForm({ prenom:'',nom:'',poste:'',email:'',telephone:'',date_entree:'',bureau:'',equipe:'',contrat:'',type_poste:'',groupe_entretien:'staffable',manager_id:'' }); setModalOpen(true); };
+  const openAdd = () => { setEditing(null); setForm({ prenom:'',nom:'',poste:'',email:'',telephone:'',date_entree:'',bureau:'',equipe:'',contrat:'',type_poste:'',groupe_entretien:'staffable',manager_id:'',cjm_defaut:'' }); setModalOpen(true); };
   const openEdit = (c) => { setEditing(c.id); setForm({ ...c, manager_id: c.manager_id||'' }); setModalOpen(true); };
 
   const save = async () => {
     if (!form.prenom || !form.nom || !form.poste) { showToast('Prénom, nom et poste obligatoires'); return; }
-    const row = { prenom:form.prenom, nom:form.nom, poste:form.poste, email:form.email||null, telephone:form.telephone||null, date_entree:form.date_entree||null, bureau:form.bureau||null, equipe:form.equipe||null, contrat:form.contrat||null, type_poste:form.type_poste||null, groupe_entretien:form.groupe_entretien||null, manager_id:form.manager_id||null };
+    const row = { prenom:form.prenom, nom:form.nom, poste:form.poste, email:form.email||null, telephone:form.telephone||null, date_entree:form.date_entree||null, bureau:form.bureau||null, equipe:form.equipe||null, contrat:form.contrat||null, type_poste:form.type_poste||null, groupe_entretien:form.groupe_entretien||null, manager_id:form.manager_id||null, cjm_defaut: form.cjm_defaut === '' || form.cjm_defaut == null ? null : Number(form.cjm_defaut) };
     const openedFromProfile = !!(editing && searchParams.get('edit'));
     try {
       if (editing) await api.updateCollaborateur(editing, row);
@@ -235,6 +235,19 @@ export default function Collaborateurs() {
               <option value="">— Aucun —</option>
               {collabs.filter(c=>c.id!==editing).map(c=><option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
             </select>
+          </div>
+          <div className="form-field">
+            <label>CJM défaut (€/jour)</label>
+            <input
+              type="number"
+              min="0"
+              max="5000"
+              step="10"
+              placeholder="Ex: 450"
+              value={form.cjm_defaut ?? ''}
+              onChange={e => setForm({...form, cjm_defaut: e.target.value})}
+            />
+            <div style={{fontSize:'0.72rem',color:'var(--muted)',marginTop:4}}>Coût journalier moyen. Overridable sur chaque mission.</div>
           </div>
         </div>
         <div style={{display:'flex',gap:10,justifyContent:'flex-end',marginTop:8}}>

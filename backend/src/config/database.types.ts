@@ -210,6 +210,8 @@ export interface AssignmentsTable {
   jours_par_semaine: Generated<Numeric>;
   staffing_overrides: Generated<Record<string, number> | any>;
   notes: string | null;
+  cjm: NumericIn | null;
+  bureau_id: string | null;
 }
 
 export interface TimeEntriesTable {
