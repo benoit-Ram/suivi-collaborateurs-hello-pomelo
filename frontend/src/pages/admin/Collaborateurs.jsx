@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { useAuth } from '../../services/AuthContext';
 import { api } from '../../services/api';
-import { Avatar, PageHeader, Modal, ConfirmModal, FadeIn, Skeleton, fmtDate } from '../../components/UI';
+import { Avatar, PageHeader, Modal, ConfirmModal, FadeIn, Skeleton, fmtDate, anciennete } from '../../components/UI';
 
 const SUPER_ADMIN_EMAIL = 'benoit@hello-pomelo.com';
 
@@ -82,71 +82,61 @@ export default function Collaborateurs() {
         <button className="btn btn-primary" onClick={openAdd}>+ Ajouter</button>
       </div>
       <div className="card" style={{ overflow:'auto', maxHeight:'calc(100vh - 240px)' }}>
-        <table>
-          <thead style={{ position:'sticky', top:0, zIndex:2, background:'var(--white)', boxShadow:'0 1px 0 var(--lavender)' }}><tr>
-            <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('nom')}>Collaborateur{sortIcon('nom')}</th>
+        <table style={{ minWidth: 820 }}>
+          <thead style={{ position:'sticky', top:0, zIndex:3, background:'var(--white)', boxShadow:'0 1px 0 var(--lavender)' }}><tr>
+            <th style={{cursor:'pointer',background:'var(--white)', position:'sticky', left:0, zIndex:2, boxShadow:'1px 0 0 var(--lavender)'}} onClick={()=>sort('nom')}>Collaborateur{sortIcon('nom')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('poste')}>Poste{sortIcon('poste')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('equipe')}>Équipe{sortIcon('equipe')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('manager')}>Manager{sortIcon('manager')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('dateEntree')}>Entrée{sortIcon('dateEntree')}</th>
-            {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}}>Admin</th>}
-            {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}}>Missions <span style={{background:'#FDE68A',color:'#92400E',fontSize:'0.5rem',fontWeight:800,padding:'0px 3px',borderRadius:3}}>bêta</span></th>}
-            {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}} title="Active l'onglet Objectifs dans le portail collab.">Objectifs</th>}
+            {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}} title="Admin · Missions · Objectifs">Accès</th>}
             <th style={{background:'var(--white)'}}>Actions</th>
           </tr></thead>
           <tbody>{list.map(c => {
             const isSA = (c.email||'').toLowerCase() === SUPER_ADMIN_EMAIL;
             const isAdm = c.is_admin === true;
             const hasMissions = c.missions_access === true;
-            const hasObjectifs = c.objectifs_access === true; // opt-in
-            const toggleStyle = (disabled) => ({position:'relative',display:'inline-block',width:40,height:22,cursor:disabled?'not-allowed':'pointer'});
-            const trackStyle = (on) => ({position:'absolute',inset:0,borderRadius:11,background:on?'var(--green)':'var(--lavender)',transition:'background 0.2s'});
-            const thumbStyle = (on) => ({position:'absolute',top:2,left:on?20:2,width:18,height:18,borderRadius:9,background:'var(--white)',boxShadow:'0 1px 3px rgba(0,0,0,0.2)',transition:'left 0.2s'});
+            const hasObjectifs = c.objectifs_access === true;
+            const toggle = async (field, next, label) => {
+              try {
+                await api.updateCollaborateur(c.id, { [field]: next });
+                await reload();
+                if (field === 'is_admin') await reloadCollabs();
+                showToast(`${label} ${next ? 'activé' : 'désactivé'} pour ${c.prenom}`);
+              } catch(e) { showToast('Erreur: '+e.message); }
+            };
+            const posteVide = !c.poste || /^à définir$/i.test(c.poste.trim());
             return <tr key={c.id}>
-              <td><div style={{display:'flex',alignItems:'center',gap:10}}>
-                <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={32} />
-                <div><div style={{fontWeight:700}}>{c.prenom} {c.nom}</div><div style={{fontSize:'0.72rem',color:'var(--muted)'}}>{c.email}</div></div>
-              </div></td>
-              <td>{c.poste}</td>
-              <td>{c.equipe || '—'}</td>
-              <td>{c.manager_id ? getManagerName(c.manager_id) : '—'}</td>
-              <td>{fmtDate(c.date_entree)}</td>
+              <td style={{position:'sticky', left:0, background:'var(--white)', boxShadow:'1px 0 0 var(--lavender)', zIndex:1}}>
+                <div style={{display:'flex',alignItems:'center',gap:10}}>
+                  <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={32} />
+                  <div><div style={{fontWeight:700}}>{c.prenom} {c.nom}</div><div style={{fontSize:'0.72rem',color:'var(--muted)'}}>{c.email}</div></div>
+                </div>
+              </td>
+              <td>
+                {posteVide
+                  ? <button
+                      onClick={()=>openEdit(c)}
+                      title="Cliquez pour renseigner le poste"
+                      style={{border:'none',background:'var(--bg-warning)',color:'var(--text-warning)',padding:'4px 10px',borderRadius:6,fontSize:'0.72rem',fontWeight:700,cursor:'pointer',fontFamily:'inherit'}}>
+                      ⚠ Poste à renseigner
+                    </button>
+                  : c.poste}
+              </td>
+              <td>{c.equipe || <span style={{color:'var(--muted)'}}>—</span>}</td>
+              <td>{c.manager_id ? getManagerName(c.manager_id) : <span style={{color:'var(--muted)'}}>—</span>}</td>
+              <td>
+                <div style={{fontSize:'0.82rem'}}>{fmtDate(c.date_entree)}</div>
+                {c.date_entree && <div style={{fontSize:'0.68rem',color:'var(--muted)'}}>{anciennete(c.date_entree)}</div>}
+              </td>
               {isSuperAdmin && <td style={{textAlign:'center'}}>
-                {isSA ? <span style={{fontSize:'0.6rem',color:'var(--muted)'}} title="Super Admin — non modifiable">🔒</span> :
-                <label style={toggleStyle(false)}>
-                  <input type="checkbox" checked={isAdm} onChange={async()=>{
-                    try {
-                      await api.updateCollaborateur(c.id, { is_admin: !isAdm });
-                      await reload(); await reloadCollabs();
-                      showToast(!isAdm ? `${c.prenom} est admin` : `${c.prenom} n'est plus admin`);
-                    } catch(e) { showToast('Erreur: '+e.message); }
-                  }} style={{opacity:0,width:0,height:0}} />
-                  <span style={trackStyle(isAdm)} /><span style={thumbStyle(isAdm)} />
-                </label>}
-              </td>}
-              {isSuperAdmin && <td style={{textAlign:'center'}}>
-                <label style={toggleStyle(false)}>
-                  <input type="checkbox" checked={hasMissions} onChange={async()=>{
-                    try {
-                      await api.updateCollaborateur(c.id, { missions_access: !hasMissions });
-                      await reload();
-                      showToast(!hasMissions ? `Missions activé pour ${c.prenom}` : `Missions désactivé pour ${c.prenom}`);
-                    } catch(e) { showToast('Erreur: '+e.message); }
-                  }} style={{opacity:0,width:0,height:0}} />
-                  <span style={trackStyle(hasMissions)} /><span style={thumbStyle(hasMissions)} />
-                </label>
-              </td>}
-              {isSuperAdmin && <td style={{textAlign:'center'}}>
-                <label style={toggleStyle(false)} title={hasObjectifs ? 'Onglet Objectifs visible' : 'Onglet Objectifs caché'}>
-                  <input type="checkbox" checked={hasObjectifs} onChange={async()=>{
-                    try {
-                      await api.updateCollaborateur(c.id, { objectifs_access: !hasObjectifs });
-                      await reload();
-                      showToast(!hasObjectifs ? `Objectifs activé pour ${c.prenom}` : `Objectifs désactivé pour ${c.prenom}`);
-                    } catch(e) { showToast('Erreur: '+e.message); }
-                  }} style={{opacity:0,width:0,height:0}} />
-                  <span style={trackStyle(hasObjectifs)} /><span style={thumbStyle(hasObjectifs)} />
-                </label>
+                <AccessPopover
+                  isSA={isSA}
+                  isAdm={isAdm}
+                  hasMissions={hasMissions}
+                  hasObjectifs={hasObjectifs}
+                  onToggle={toggle}
+                />
               </td>}
               <td><div style={{display:'flex',gap:6}}>
                 <button className="btn btn-ghost btn-sm" onClick={()=>navigate(`/admin/collaborateurs/${c.id}`)}>Voir</button>
@@ -241,6 +231,55 @@ export default function Collaborateurs() {
           <button className="btn btn-danger" onClick={del}>Confirmer la suppression</button>
         </div>
       </Modal>}
+    </div>
+  );
+}
+
+/**
+ * Pastille Accès + popover compact qui regroupe les 3 toggles (Admin, Missions, Objectifs).
+ * Évite d'exploser la table avec 3 colonnes de switches.
+ */
+function AccessPopover({ isSA, isAdm, hasMissions, hasObjectifs, onToggle }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  const count = (isAdm?1:0) + (hasMissions?1:0) + (hasObjectifs?1:0);
+  const Row = ({ label, on, field, locked }) => (
+    <label style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'8px 10px',borderRadius:8,cursor:locked?'not-allowed':'pointer',background: on ? 'var(--bg-info)' : 'transparent'}}>
+      <span style={{fontSize:'0.82rem',fontWeight:600,color:'var(--navy)'}}>{label}</span>
+      <span style={{position:'relative',display:'inline-block',width:38,height:20,opacity:locked?0.5:1}}>
+        <input type="checkbox" checked={on} disabled={locked} onChange={()=>{ if(!locked) onToggle(field, !on, label); }} style={{opacity:0,width:0,height:0}} />
+        <span style={{position:'absolute',inset:0,borderRadius:10,background:on?'var(--green)':'var(--lavender)',transition:'background 0.2s'}} />
+        <span style={{position:'absolute',top:2,left:on?20:2,width:16,height:16,borderRadius:8,background:'var(--white)',boxShadow:'0 1px 3px rgba(0,0,0,0.2)',transition:'left 0.2s'}} />
+      </span>
+    </label>
+  );
+  return (
+    <div ref={ref} style={{position:'relative',display:'inline-block'}}>
+      <button
+        onClick={() => setOpen(!open)}
+        style={{
+          padding:'4px 10px', borderRadius:16, border:'1.5px solid var(--lavender)', background: count>0 ? 'var(--bg-info)' : 'var(--white)',
+          color: count>0 ? 'var(--navy)' : 'var(--muted)', fontSize:'0.72rem', fontWeight:700, cursor:'pointer', fontFamily:'inherit'
+        }}
+        title="Modifier les accès"
+      >
+        {count === 0 ? 'Aucun' : `${count} activé${count>1?'s':''}`} ▾
+      </button>
+      {open && (
+        <div style={{position:'absolute',top:'calc(100% + 6px)',right:0,width:220,background:'var(--white)',border:'1.5px solid var(--lavender)',borderRadius:12,boxShadow:'var(--shadow-lg, 0 12px 32px rgba(5,5,109,0.18))',padding:8,zIndex:20}}>
+          <Row label="Admin" on={isAdm} field="is_admin" locked={isSA} />
+          <Row label="Missions" on={hasMissions} field="missions_access" />
+          <Row label="Objectifs" on={hasObjectifs} field="objectifs_access" />
+          {isSA && <div style={{fontSize:'0.68rem',color:'var(--muted)',padding:'4px 10px',fontStyle:'italic'}}>🔒 Super Admin — rôle verrouillé</div>}
+        </div>
+      )}
     </div>
   );
 }

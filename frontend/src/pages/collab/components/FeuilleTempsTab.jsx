@@ -185,10 +185,24 @@ export default function FeuilleTempsTab({ currentCollab }) {
       {assignments === null ? (
         <div className="card" style={{ padding: 20, textAlign: 'center', color: 'var(--muted)' }}>Chargement...</div>
       ) : assignments.length === 0 ? (
-        <div className="card" style={{ padding: 30, textAlign: 'center' }}>
-          <div style={{ fontSize: '2rem', marginBottom: 8 }}>📋</div>
-          <div style={{ color: 'var(--navy)', fontWeight: 700 }}>Aucun staffing sur cette semaine</div>
-          <div style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>Les projets sur lesquels tu es affecté apparaîtront ici.</div>
+        <div className="card" style={{ padding: '28px 24px', borderLeft: '4px solid var(--blue)' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+            <div style={{ fontSize: '1.8rem' }}>⏱️</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ color: 'var(--navy)', fontWeight: 700, fontSize: '0.95rem', marginBottom: 6 }}>Pas encore de staffing dans l'application</div>
+              <div style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: 12, lineHeight: 1.5 }}>
+                Tes missions sont pour le moment gérées dans Napta. Cette feuille de temps s'activera dès que les assignments auront migré dans l'app.
+                D'ici là, saisis ton temps directement dans Napta.
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <a href="https://app.napta.io" target="_blank" rel="noreferrer" className="btn btn-primary btn-sm" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  Ouvrir Napta ↗
+                </a>
+                <button className="btn btn-ghost btn-sm" onClick={() => shiftWeek(-1)}>← Semaine précédente</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => shiftWeek(1)}>Semaine suivante →</button>
+              </div>
+            </div>
+          </div>
         </div>
       ) : (
         <>

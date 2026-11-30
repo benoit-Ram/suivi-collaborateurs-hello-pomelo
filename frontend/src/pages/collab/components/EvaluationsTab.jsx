@@ -230,6 +230,30 @@ function EvalFormModal({ ev, collabs, onClose, onSaved }) {
         </div>
       </div>
 
+      {commentRequired && (
+        <div style={{ marginBottom: 16, padding: 14, borderRadius: 10, background: 'var(--bg-warning)', borderLeft: '4px solid var(--border-warning)' }}>
+          <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-warning)', marginBottom: 6 }}>
+            ⚠️ Justification requise
+          </div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-warning)', marginBottom: 10 }}>
+            Note extrême attribuée pour <strong>{extremes.map(c => c.label.toLowerCase()).join(', ')}</strong>.
+            Un commentaire d'au moins 10 caractères est obligatoire avant de valider.
+          </div>
+          <textarea
+            value={form.comment}
+            onChange={e => setForm({ ...form, comment: e.target.value })}
+            rows={3}
+            autoFocus
+            placeholder="Un exemple de livrable, un impact client, un moment précis qui illustre cette note…"
+            style={{ width: '100%', padding: 10, borderRadius: 8, border: `1.5px solid ${commentOk ? 'var(--border-warning)' : 'var(--border-danger)'}`, fontFamily: 'inherit', fontSize: '0.88rem', resize: 'vertical', background: 'var(--white)' }}
+          />
+          <div style={{ fontSize: '0.72rem', color: commentOk ? 'var(--text-success)' : 'var(--text-warning)', marginTop: 4, fontWeight: 600 }}>
+            {(form.comment || '').trim().length} / 10 caractères minimum
+            {commentOk && ' · ✓ ok'}
+          </div>
+        </div>
+      )}
+
       {CRITERES.map(crit => (
         <div key={crit.key} style={{ marginBottom: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
@@ -266,34 +290,29 @@ function EvalFormModal({ ev, collabs, onClose, onSaved }) {
         </div>
       ))}
 
-      <div className="form-field" style={{ marginBottom: 10 }}>
-        <label style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--navy)' }}>
-          Commentaire {commentRequired && <span style={{ color: 'var(--text-danger)' }}>*</span>}
-        </label>
-        {commentRequired && (
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-warning)', marginBottom: 6, fontWeight: 600 }}>
-            ⚠️ Note extrême attribuée ({extremes.map(c => `${c.label} = ${form[c.key]}/4`).join(', ')}) — une justification d'au moins 10 caractères est obligatoire.
-          </div>
-        )}
-        <textarea
-          value={form.comment}
-          onChange={e => setForm({ ...form, comment: e.target.value })}
-          rows={4}
-          placeholder={commentRequired ? "Justifiez la note extrême : contexte, exemples concrets..." : "Points forts, axes d'amélioration, moments marquants..."}
-          style={{ width: '100%', padding: 10, borderRadius: 8, border: `1.5px solid ${commentRequired && !commentOk ? 'var(--border-danger)' : 'var(--lavender)'}`, fontFamily: 'inherit', fontSize: '0.88rem', resize: 'vertical' }}
-        />
-        {commentRequired && (
-          <div style={{ fontSize: '0.72rem', color: commentOk ? 'var(--text-success)' : 'var(--muted)', marginTop: 4 }}>
-            {(form.comment || '').trim().length} / 10 caractères minimum
-          </div>
-        )}
-      </div>
+      {!commentRequired && (
+        <div className="form-field" style={{ marginBottom: 10 }}>
+          <label style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--navy)' }}>Commentaire</label>
+          <textarea
+            value={form.comment}
+            onChange={e => setForm({ ...form, comment: e.target.value })}
+            rows={4}
+            placeholder="Points forts, axes d'amélioration, moments marquants…"
+            style={{ width: '100%', padding: 10, borderRadius: 8, border: '1.5px solid var(--lavender)', fontFamily: 'inherit', fontSize: '0.88rem', resize: 'vertical' }}
+          />
+        </div>
+      )}
 
       {error && <div style={{ color: 'var(--text-danger)', fontSize: '0.82rem', marginBottom: 10 }}>⚠️ {error}</div>}
 
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 12 }}>
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 12, alignItems: 'center' }}>
+        {commentRequired && !commentOk && (
+          <span style={{ fontSize: '0.72rem', color: 'var(--text-warning)', fontWeight: 600 }}>
+            Complète la justification pour valider
+          </span>
+        )}
         <button className="btn btn-ghost" onClick={onClose} disabled={saving}>Annuler</button>
-        <button className="btn btn-primary" onClick={save} disabled={saving || (allRated && !commentOk)}>
+        <button className="btn btn-primary" onClick={save} disabled={saving || (commentRequired && !commentOk)}>
           {saving ? 'Enregistrement...' : canValidate ? '💾 Valider l\'évaluation' : '💾 Enregistrer brouillon'}
         </button>
       </div>

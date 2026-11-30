@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { api } from '../../services/api';
 import { useData } from '../../services/DataContext';
-import { PageHeader, Badge, Avatar, Modal } from '../../components/UI';
+import { PageHeader, Badge, Avatar, Modal, fmtDate } from '../../components/UI';
 
 /**
  * Admin — Inbox des demandes de staffing (Phase 4).
@@ -13,18 +13,47 @@ import { PageHeader, Badge, Avatar, Modal } from '../../components/UI';
 export default function StaffingRequests() {
   const { collabs, showToast } = useData();
   const [requests, setRequests] = useState(null);
+  const [allRequests, setAllRequests] = useState([]);
   const [filter, setFilter] = useState('en_attente');
   const [refusing, setRefusing] = useState(null);
   const [refusMotif, setRefusMotif] = useState('');
+  const [approveModal, setApproveModal] = useState(null); // request being approved
 
   const load = () => {
     setRequests(null);
-    api.getStaffingRequests(filter ? { statut: filter } : {}).then(setRequests).catch(() => setRequests([]));
+    // Charge toutes les demandes pour les compteurs par tab, et filtre côté affichage.
+    api.getStaffingRequests({}).then(rows => {
+      setAllRequests(rows || []);
+      setRequests((rows || []).filter(r => !filter || r.statut === filter));
+    }).catch(() => { setAllRequests([]); setRequests([]); });
   };
   useEffect(load, [filter]);
 
+  const counts = useMemo(() => {
+    const c = { '': allRequests.length, en_attente: 0, approuve: 0, refuse: 0, annule: 0 };
+    allRequests.forEach(r => { if (c[r.statut] !== undefined) c[r.statut] += 1; });
+    return c;
+  }, [allRequests]);
+
+  // Détection de conflit : le collab est-il déjà staffé à plus de 100% sur la période ?
+  const conflictFor = (req) => {
+    if (!req.collaborateur_id || !req.date_debut) return null;
+    const collab = collabs.find(c => c.id === req.collaborateur_id);
+    if (!collab) return null;
+    const overlaps = allRequests.filter(r =>
+      r.id !== req.id &&
+      r.statut === 'approuve' &&
+      r.collaborateur_id === req.collaborateur_id &&
+      (!r.date_fin || !req.date_debut || r.date_fin >= req.date_debut) &&
+      (!r.date_debut || !req.date_fin || r.date_debut <= req.date_fin)
+    );
+    const totalTaux = overlaps.reduce((s, r) => s + (Number(r.taux_demande) || 0), 0) + (Number(req.taux_demande) || 0);
+    if (totalTaux > 100) return { collab, total: totalTaux, overlaps };
+    return null;
+  };
+
   const approve = async (id) => {
-    try { await api.approveStaffingRequest(id); showToast('Demande approuvée · assignment créé'); load(); }
+    try { await api.approveStaffingRequest(id); showToast('Demande approuvée · assignment créé'); setApproveModal(null); load(); }
     catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); }
   };
 
@@ -43,18 +72,30 @@ export default function StaffingRequests() {
       <PageHeader title="Demandes de staffing" subtitle="Inbox — valider ou refuser les demandes des owners projet" />
 
       <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
-        {[['', 'Toutes'], ['en_attente', 'En attente'], ['approuve', 'Acceptées'], ['refuse', 'Rejetées'], ['annule', 'Annulées']].map(([v, l]) => (
-          <button
-            key={v}
-            onClick={() => setFilter(v)}
-            style={{
-              padding: '8px 14px', borderRadius: 8, border: 'none', fontFamily: 'inherit', cursor: 'pointer',
-              background: filter === v ? 'var(--pink)' : 'var(--offwhite)',
-              color: filter === v ? 'white' : 'var(--navy)',
-              fontWeight: 700, fontSize: '0.82rem',
-            }}
-          >{l}</button>
-        ))}
+        {[['', 'Toutes'], ['en_attente', 'En attente'], ['approuve', 'Acceptées'], ['refuse', 'Rejetées'], ['annule', 'Annulées']].map(([v, l]) => {
+          const n = counts[v] || 0;
+          const active = filter === v;
+          return (
+            <button
+              key={v}
+              onClick={() => setFilter(v)}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                padding: '8px 12px', borderRadius: 8, border: 'none', fontFamily: 'inherit', cursor: 'pointer',
+                background: active ? 'var(--pink)' : 'var(--offwhite)',
+                color: active ? 'white' : 'var(--navy)',
+                fontWeight: 700, fontSize: '0.82rem',
+              }}
+            >
+              {l}
+              <span style={{
+                minWidth: 20, padding: '1px 6px', borderRadius: 10, fontSize: '0.68rem', fontWeight: 800,
+                background: active ? 'rgba(255,255,255,0.25)' : (v === 'en_attente' && n > 0 ? 'var(--orange)' : 'var(--lavender)'),
+                color: active ? 'white' : (v === 'en_attente' && n > 0 ? 'white' : 'var(--navy)'),
+              }}>{n}</span>
+            </button>
+          );
+        })}
       </div>
 
       {requests === null ? <div className="card" style={{ padding: 20, textAlign: 'center', color: 'var(--muted)' }}>Chargement...</div>
@@ -65,9 +106,45 @@ export default function StaffingRequests() {
         </div>
        ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {requests.map(r => <RequestCard key={r.id} r={r} onApprove={() => approve(r.id)} onRefuse={() => setRefusing(r.id)} />)}
+          {requests.map(r => <RequestCard key={r.id} r={r} onApprove={() => setApproveModal(r)} onRefuse={() => setRefusing(r.id)} />)}
         </div>
        )}
+
+      {approveModal && (() => {
+        const conflict = conflictFor(approveModal);
+        const m = approveModal.missions;
+        const collab = approveModal.collaborateurs;
+        return (
+          <Modal open onClose={() => setApproveModal(null)} title="Confirmer l'approbation">
+            <div style={{display:'flex',flexDirection:'column',gap:12}}>
+              <div style={{padding:12,background:'var(--offwhite)',borderRadius:10,fontSize:'0.88rem',color:'var(--navy)'}}>
+                <div style={{fontWeight:700,marginBottom:4}}>{m?.nom || 'Projet'}</div>
+                <div style={{color:'var(--muted)',fontSize:'0.78rem'}}>{m?.clients?.nom || m?.client}</div>
+                <div style={{marginTop:8,fontSize:'0.82rem'}}>
+                  {approveModal.type === 'poste'
+                    ? <>🎯 Besoin : <strong>{approveModal.metier_demande || approveModal.role || '—'}</strong></>
+                    : <>👤 <strong>{collab ? `${collab.prenom} ${collab.nom}` : 'Personne'}</strong></>}
+                </div>
+                <div style={{marginTop:6,color:'var(--muted)',fontSize:'0.78rem'}}>
+                  📅 {fmtDate(approveModal.date_debut)} → {fmtDate(approveModal.date_fin)}
+                  {approveModal.taux_demande ? ` · ${Number(approveModal.taux_demande)}%` : ''}
+                </div>
+              </div>
+              {conflict && (
+                <div style={{padding:12,background:'var(--bg-danger)',color:'var(--text-danger)',borderRadius:10,borderLeft:'4px solid var(--border-danger)',fontSize:'0.85rem'}}>
+                  <div style={{fontWeight:700,marginBottom:4}}>⚠ Conflit de staffing</div>
+                  <div>{conflict.collab.prenom} {conflict.collab.nom} dépasserait <strong>{conflict.total}%</strong> sur la période ({conflict.overlaps.length} assignment{conflict.overlaps.length>1?'s':''} déjà approuvé{conflict.overlaps.length>1?'s':''}).</div>
+                </div>
+              )}
+              <div style={{fontSize:'0.78rem',color:'var(--muted)',fontStyle:'italic'}}>Un assignment sera créé dans la mission. Opération réversible depuis la fiche projet.</div>
+              <div style={{display:'flex',gap:8,justifyContent:'flex-end'}}>
+                <button className="btn btn-ghost" onClick={() => setApproveModal(null)}>Annuler</button>
+                <button className="btn btn-primary" onClick={() => approve(approveModal.id)}>{conflict ? 'Approuver malgré tout' : '✓ Confirmer'}</button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
 
       {refusing && (
         <Modal open onClose={() => { setRefusing(null); setRefusMotif(''); }} title="Refuser cette demande">

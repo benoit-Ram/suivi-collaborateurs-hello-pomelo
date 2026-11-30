@@ -177,6 +177,19 @@ function ProjetCard({ projet, onEdit }) {
   );
 }
 
+/**
+ * Wizard de création projet en 3 étapes :
+ *  1. Essentiels — nom, client, BU, catégorie, bureau, statut
+ *  2. Propriétaires — owner principal + co-propriétaires
+ *  3. Cadrage — dates, budget, TJM, enveloppe, description
+ * La soumission finale crée le projet puis attache les co-propriétaires.
+ */
+const WIZARD_STEPS = [
+  { key: 'essentials', label: 'Essentiels' },
+  { key: 'owners', label: 'Propriétaires' },
+  { key: 'scoping', label: 'Cadrage' },
+];
+
 function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, clients, collabs, showToast, existingProjects = [] }) {
   const [form, setForm] = useState({
     nom: '', client: '', client_id: '', bu_id: '', category_id: '', bureau_id: '',
@@ -185,6 +198,7 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
     projet_parent_id: '', id_externe: '', enveloppe_jours_hommes: '', frais: '',
     statut: 'en_cours', co_proprietaires_ids: [],
   });
+  const [stepIdx, setStepIdx] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -194,9 +208,28 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
     setForm({ ...form, co_proprietaires_ids: next });
   };
 
+  const validateStep = (idx) => {
+    if (idx === 0) {
+      if (!form.nom.trim()) return 'Nom de projet requis';
+      if (!form.client.trim() && !form.client_id) return 'Client requis';
+      if (!form.bu_id) return 'Business Unit requise';
+    }
+    return null;
+  };
+
+  const next = () => {
+    const err = validateStep(stepIdx);
+    if (err) { setError(err); return; }
+    setError(null);
+    setStepIdx(i => Math.min(WIZARD_STEPS.length - 1, i + 1));
+  };
+  const prev = () => { setError(null); setStepIdx(i => Math.max(0, i - 1)); };
+
   const save = async () => {
-    if (!form.nom.trim()) return setError('nom requis');
-    if (!form.client.trim() && !form.client_id) return setError('client requis');
+    for (let i = 0; i <= stepIdx; i++) {
+      const err = validateStep(i);
+      if (err) { setStepIdx(i); setError(err); return; }
+    }
     setSaving(true);
     setError(null);
     try {
@@ -204,7 +237,6 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
       const dto = { ...rest };
       Object.keys(dto).forEach(k => { if (dto[k] === '') delete dto[k]; });
       const created = await api.createProjet(dto);
-      // Ajoute les co-propriétaires (non-primary)
       for (const coId of (co_proprietaires_ids || [])) {
         if (coId !== form.responsable_id) {
           try { await api.addProprietaire(created.id, { collaborateur_id: coId, is_primary: false }); } catch {}
@@ -215,129 +247,182 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
     finally { setSaving(false); }
   };
 
+  const step = WIZARD_STEPS[stepIdx].key;
+  const isLast = stepIdx === WIZARD_STEPS.length - 1;
+  const ownerLabel = form.responsable_id ? collabs.find(c => c.id === form.responsable_id) : null;
+
   return (
     <Modal open={open} onClose={onClose} title="Nouveau projet">
-      <div style={{ display: 'grid', gap: 12 }}>
-        <Field label="Nom du projet *">
-          <input value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} />
-        </Field>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Field label="Client (nom libre) *">
-            <input value={form.client} onChange={e => setForm({ ...form, client: e.target.value })} placeholder="Ex: Acme Corp" />
-          </Field>
-          <Field label="Client référentiel (opt.)">
-            <select value={form.client_id} onChange={e => {
-              const c = clients.find(x => x.id === e.target.value);
-              setForm({ ...form, client_id: e.target.value, client: c?.nom || form.client });
+      {/* Barre de progression des étapes */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+        {WIZARD_STEPS.map((s, i) => (
+          <div key={s.key} style={{ flex: 1, textAlign: 'center' }}>
+            <div style={{
+              height: 4, borderRadius: 2,
+              background: i <= stepIdx ? 'var(--pink)' : 'var(--lavender)',
+              transition: 'background 0.2s',
+              marginBottom: 6,
+            }} />
+            <div style={{
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              color: i === stepIdx ? 'var(--pink)' : (i < stepIdx ? 'var(--navy)' : 'var(--muted)'),
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
             }}>
-              <option value="">—</option>
-              {(clients || []).map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
-            </select>
-          </Field>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-          <Field label="Business Unit *">
-            <select value={form.bu_id} onChange={e => setForm({ ...form, bu_id: e.target.value })}>
-              <option value="">—</option>
-              {bus.map(b => <option key={b.id} value={b.id}>{b.nom}</option>)}
-            </select>
-          </Field>
-          <Field label="Catégorie">
-            <select value={form.category_id} onChange={e => setForm({ ...form, category_id: e.target.value })}>
-              <option value="">—</option>
-              {categories.map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
-            </select>
-          </Field>
-          <Field label="Bureau">
-            <select value={form.bureau_id} onChange={e => setForm({ ...form, bureau_id: e.target.value })}>
-              <option value="">—</option>
-              {bureaux.map(b => <option key={b.id} value={b.id}>{b.nom}</option>)}
-            </select>
-          </Field>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Field label="Projet parent (opt.)">
-            <select value={form.projet_parent_id} onChange={e => setForm({ ...form, projet_parent_id: e.target.value })}>
-              <option value="">— aucun —</option>
-              {existingProjects.map(p => <option key={p.id} value={p.id}>{p.nom}</option>)}
-            </select>
-          </Field>
-          <Field label="Statut">
-            <select value={form.statut} onChange={e => setForm({ ...form, statut: e.target.value })}>
-              <option value="en_cours">En cours</option>
-              <option value="upsell">Upsell</option>
-              <option value="avant_vente">Avant-vente</option>
-              <option value="standby">Standby</option>
-              <option value="termine">Terminé</option>
-              <option value="perdu">Perdu</option>
-              <option value="archive">Archivé</option>
-            </select>
-          </Field>
-        </div>
-        <Field label="Propriétaire principal (owner)">
-          <select value={form.responsable_id} onChange={e => setForm({ ...form, responsable_id: e.target.value })}>
-            <option value="">— aucun pour l'instant —</option>
-            {collabs.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
-          </select>
-        </Field>
-        <Field label="Co-propriétaires du projet">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: 8, border: '1.5px solid var(--lavender)', borderRadius: 8, maxHeight: 100, overflowY: 'auto' }}>
-            {collabs.filter(c => c.id !== form.responsable_id).map(c => {
-              const sel = (form.co_proprietaires_ids || []).includes(c.id);
-              return (
-                <button type="button" key={c.id} onClick={() => toggleCoOwner(c.id)}
-                        style={{ padding: '3px 8px', borderRadius: 12, border: 'none', cursor: 'pointer',
-                                 fontSize: '0.72rem', fontWeight: 700,
-                                 background: sel ? 'var(--pink)' : 'var(--offwhite)',
-                                 color: sel ? 'white' : 'var(--navy)' }}>
-                  {sel && '✓ '}{c.prenom} {c.nom}
-                </button>
-              );
-            })}
+              {i + 1}. {s.label}
+            </div>
           </div>
-        </Field>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Field label="Date début">
-            <input type="date" value={form.date_debut} onChange={e => setForm({ ...form, date_debut: e.target.value })} />
+        ))}
+      </div>
+
+      <div style={{ display: 'grid', gap: 12, minHeight: 280 }}>
+        {step === 'essentials' && (<>
+          <Field label="Nom du projet *">
+            <input value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} placeholder="Ex: Refonte intranet Acme" autoFocus />
           </Field>
-          <Field label="Date fin">
-            <input type="date" value={form.date_fin} onChange={e => setForm({ ...form, date_fin: e.target.value })} />
-          </Field>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-          <Field label="TJM facturé (€)">
-            <input type="number" value={form.tjm} onChange={e => setForm({ ...form, tjm: e.target.value })} />
-          </Field>
-          <Field label="Budget vendu (€)">
-            <input type="number" value={form.budget_vendu} onChange={e => setForm({ ...form, budget_vendu: e.target.value })} />
-          </Field>
-          <Field label="Facturation">
-            <select value={form.methode_facturation} onChange={e => setForm({ ...form, methode_facturation: e.target.value })}>
-              <option value="regie">Régie</option>
-              <option value="forfait">Forfait</option>
-              <option value="success_fee">Success fee</option>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Field label="Client (nom libre) *">
+              <input value={form.client} onChange={e => setForm({ ...form, client: e.target.value })} placeholder="Ex: Acme Corp" />
+            </Field>
+            <Field label="Client référentiel (opt.)">
+              <select value={form.client_id} onChange={e => {
+                const c = clients.find(x => x.id === e.target.value);
+                setForm({ ...form, client_id: e.target.value, client: c?.nom || form.client });
+              }}>
+                <option value="">—</option>
+                {(clients || []).map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
+              </select>
+            </Field>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+            <Field label="Business Unit *">
+              <select value={form.bu_id} onChange={e => setForm({ ...form, bu_id: e.target.value })}>
+                <option value="">—</option>
+                {bus.map(b => <option key={b.id} value={b.id}>{b.nom}</option>)}
+              </select>
+            </Field>
+            <Field label="Catégorie">
+              <select value={form.category_id} onChange={e => setForm({ ...form, category_id: e.target.value })}>
+                <option value="">—</option>
+                {categories.map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
+              </select>
+            </Field>
+            <Field label="Bureau">
+              <select value={form.bureau_id} onChange={e => setForm({ ...form, bureau_id: e.target.value })}>
+                <option value="">—</option>
+                {bureaux.map(b => <option key={b.id} value={b.id}>{b.nom}</option>)}
+              </select>
+            </Field>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Field label="Projet parent (opt.)">
+              <select value={form.projet_parent_id} onChange={e => setForm({ ...form, projet_parent_id: e.target.value })}>
+                <option value="">— aucun —</option>
+                {existingProjects.map(p => <option key={p.id} value={p.id}>{p.nom}</option>)}
+              </select>
+            </Field>
+            <Field label="Statut">
+              <select value={form.statut} onChange={e => setForm({ ...form, statut: e.target.value })}>
+                <option value="en_cours">En cours</option>
+                <option value="upsell">Upsell</option>
+                <option value="avant_vente">Avant-vente</option>
+                <option value="standby">Standby</option>
+                <option value="termine">Terminé</option>
+                <option value="perdu">Perdu</option>
+                <option value="archive">Archivé</option>
+              </select>
+            </Field>
+          </div>
+        </>)}
+
+        {step === 'owners' && (<>
+          <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginBottom: 4 }}>
+            Le propriétaire principal porte la responsabilité opérationnelle du projet. Les co-propriétaires accèdent en écriture (budgets, staffing).
+          </div>
+          <Field label="Propriétaire principal (owner)">
+            <select value={form.responsable_id} onChange={e => setForm({ ...form, responsable_id: e.target.value })}>
+              <option value="">— à définir plus tard —</option>
+              {collabs.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
             </select>
           </Field>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-          <Field label="Enveloppe jours-hommes vendus">
-            <input type="number" step="0.5" value={form.enveloppe_jours_hommes} onChange={e => setForm({ ...form, enveloppe_jours_hommes: e.target.value })} placeholder="Ex: 42" />
+          {ownerLabel && (
+            <div style={{ padding: '8px 12px', background: 'var(--bg-info)', borderRadius: 8, fontSize: '0.82rem', color: 'var(--text-info)' }}>
+              ✓ {ownerLabel.prenom} {ownerLabel.nom} sera propriétaire principal
+            </div>
+          )}
+          <Field label="Co-propriétaires du projet">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: 8, border: '1.5px solid var(--lavender)', borderRadius: 8, maxHeight: 180, overflowY: 'auto' }}>
+              {collabs.filter(c => c.id !== form.responsable_id).map(c => {
+                const sel = (form.co_proprietaires_ids || []).includes(c.id);
+                return (
+                  <button type="button" key={c.id} onClick={() => toggleCoOwner(c.id)}
+                          style={{ padding: '3px 8px', borderRadius: 12, border: 'none', cursor: 'pointer',
+                                   fontSize: '0.72rem', fontWeight: 700,
+                                   background: sel ? 'var(--pink)' : 'var(--offwhite)',
+                                   color: sel ? 'white' : 'var(--navy)' }}>
+                    {sel && '✓ '}{c.prenom} {c.nom}
+                  </button>
+                );
+              })}
+            </div>
           </Field>
-          <Field label="Frais (€)">
-            <input type="number" value={form.frais} onChange={e => setForm({ ...form, frais: e.target.value })} placeholder="0" />
+        </>)}
+
+        {step === 'scoping' && (<>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Field label="Date début">
+              <input type="date" value={form.date_debut} onChange={e => setForm({ ...form, date_debut: e.target.value })} />
+            </Field>
+            <Field label="Date fin">
+              <input type="date" value={form.date_fin} onChange={e => setForm({ ...form, date_fin: e.target.value })} />
+            </Field>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            <Field label="TJM facturé (€)">
+              <input type="number" value={form.tjm} onChange={e => setForm({ ...form, tjm: e.target.value })} placeholder="Ex: 650" />
+            </Field>
+            <Field label="Budget vendu (€)">
+              <input type="number" value={form.budget_vendu} onChange={e => setForm({ ...form, budget_vendu: e.target.value })} />
+            </Field>
+            <Field label="Facturation">
+              <select value={form.methode_facturation} onChange={e => setForm({ ...form, methode_facturation: e.target.value })}>
+                <option value="regie">Régie</option>
+                <option value="forfait">Forfait</option>
+                <option value="success_fee">Success fee</option>
+              </select>
+            </Field>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            <Field label="Enveloppe jours-hommes">
+              <input type="number" step="0.5" value={form.enveloppe_jours_hommes} onChange={e => setForm({ ...form, enveloppe_jours_hommes: e.target.value })} placeholder="Ex: 42" />
+            </Field>
+            <Field label="Frais (€)">
+              <input type="number" value={form.frais} onChange={e => setForm({ ...form, frais: e.target.value })} placeholder="0" />
+            </Field>
+            <Field label="ID externe (Napta…)">
+              <input value={form.id_externe} onChange={e => setForm({ ...form, id_externe: e.target.value })} placeholder="ID mapping" />
+            </Field>
+          </div>
+          <Field label="Description">
+            <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} placeholder="Contexte, périmètre, livrables attendus…" />
           </Field>
-          <Field label="ID externe (Napta...)">
-            <input value={form.id_externe} onChange={e => setForm({ ...form, id_externe: e.target.value })} placeholder="ID mapping" />
-          </Field>
-        </div>
-        <Field label="Description">
-          <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} />
-        </Field>
+          <div style={{ fontSize: '0.78rem', color: 'var(--muted)', fontStyle: 'italic' }}>
+            Les postes attendus et le staffing initial se gèrent dans la fiche projet après création.
+          </div>
+        </>)}
       </div>
+
       {error && <div style={{ color: 'var(--text-danger)', fontSize: '0.82rem', marginTop: 10 }}>⚠️ {error}</div>}
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
+
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'space-between', marginTop: 18, alignItems: 'center' }}>
         <button className="btn btn-ghost" onClick={onClose} disabled={saving}>Annuler</button>
-        <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Création...' : '💾 Créer le projet'}</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {stepIdx > 0 && <button className="btn btn-ghost" onClick={prev} disabled={saving}>← Précédent</button>}
+          {!isLast
+            ? <button className="btn btn-primary" onClick={next} disabled={saving}>Suivant →</button>
+            : <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Création…' : '💾 Créer le projet'}</button>}
+        </div>
       </div>
     </Modal>
   );

@@ -25,9 +25,9 @@ export function Badge({ type, team, children }) {
 }
 
 // ── STAT CARD ──
-export function StatCard({ value, label, color }) {
+export function StatCard({ value, label, color, onClick }) {
   return (
-    <div className="stat-card" style={{ borderColor: `var(--${color})` }}>
+    <div className="stat-card" onClick={onClick} style={{ borderColor: `var(--${color})`, cursor: onClick ? 'pointer' : 'default' }}>
       <div className="stat-num" style={{ fontSize: 'clamp(1.4rem, 5vw, 2rem)', fontWeight: 700, color: 'var(--navy)', lineHeight: 1 }}>{value}</div>
       <div style={{ fontSize: 'clamp(0.65rem, 2vw, 0.75rem)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--muted)', marginTop: 4 }}>{label}</div>
     </div>
@@ -259,8 +259,28 @@ export function absenceDeductsSolde(type, settings) {
 // ── UTILS ──
 export function fmtDate(d) {
   if (!d) return '—';
-  const [y, m, day] = d.split('-');
+  // Garde uniquement YYYY-MM-DD même si on reçoit un ISO string (pg timestamp) ou un Date.
+  const s = d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10);
+  const [y, m, day] = s.split('-');
+  if (!y || !m || !day) return '—';
   return `${day}/${m}/${y}`;
+}
+
+/** Nombre d'années/mois depuis une date d'entrée. Retourne '' si invalide. */
+export function anciennete(dateEntree) {
+  if (!dateEntree) return '';
+  const s = dateEntree instanceof Date ? dateEntree.toISOString().slice(0, 10) : String(dateEntree).slice(0, 10);
+  const [y, m, day] = s.split('-').map(Number);
+  if (!y || !m || !day) return '';
+  const now = new Date();
+  let years = now.getFullYear() - y;
+  let months = now.getMonth() + 1 - m;
+  if (now.getDate() < day) months -= 1;
+  if (months < 0) { years -= 1; months += 12; }
+  if (years <= 0 && months <= 0) return '< 1 mois';
+  if (years === 0) return `${months} mois`;
+  if (months === 0) return `${years} an${years > 1 ? 's' : ''}`;
+  return `${years} an${years > 1 ? 's' : ''} ${months} mois`;
 }
 
 // ── WORK DAYS CALCULATION (excludes weekends + French holidays) ──

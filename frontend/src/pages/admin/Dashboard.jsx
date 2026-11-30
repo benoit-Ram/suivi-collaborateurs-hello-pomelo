@@ -9,10 +9,13 @@ export default function Dashboard() {
   const [search, setSearch] = useState('');
   const [filterEquipe, setFilterEquipe] = useState('');
   const [staffingMoyen, setStaffingMoyen] = useState(null);
+  const [staffingHasData, setStaffingHasData] = useState(false);
   const [missionAlerts, setMissionAlerts] = useState([]);
   const [missionStats, setMissionStats] = useState(null);
   const [activityLog, setActivityLog] = useState([]);
   const [objRequests, setObjRequests] = useState([]);
+  const [staffingReqCount, setStaffingReqCount] = useState(0);
+  const [businessUnits, setBusinessUnits] = useState([]);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -28,13 +31,16 @@ export default function Dashboard() {
       const activeMissions = (missions||[]).filter(m => (!m.date_fin || m.date_fin >= todayStr));
       const taux = {};
       collabs.forEach(c => { taux[c.id] = 0; });
+      let totalAssignments = 0;
       activeMissions.forEach(m => {
         (m.assignments||[]).filter(a=>a.statut==='actif').forEach(a => {
+          totalAssignments += 1;
           if (taux[a.collaborateur_id] !== undefined) taux[a.collaborateur_id] += getEffTaux(a);
         });
       });
       const vals = Object.values(taux);
       setStaffingMoyen(vals.length ? Math.round(vals.reduce((s,v)=>s+v,0)/vals.length) : 0);
+      setStaffingHasData(totalAssignments > 0);
 
       // Mission alerts
       const alerts = [];
@@ -50,7 +56,7 @@ export default function Dashboard() {
       });
       const nonStaffed = collabs.filter(c => !taux[c.id] || taux[c.id]===0);
       setMissionAlerts(alerts);
-      setMissionStats({ active: activeMissions.length, total: (missions||[]).length, nonStaffed: nonStaffed.length });
+      setMissionStats({ active: activeMissions.length, total: (missions||[]).length, nonStaffed: nonStaffed.length, hasData: totalAssignments > 0 });
     }).catch(e => console.error('Staffing load error:', e));
   }, [collabs]);
 
@@ -60,6 +66,8 @@ export default function Dashboard() {
       // Admin sees only requests without a manager (manager handles their own)
       setObjRequests((reqs||[]).filter(r => !r.manager_id));
     }).catch(e => console.warn('Objectif requests fetch failed:', e.message));
+    api.getStaffingRequests({ statut: 'en_attente' }).then(rows => setStaffingReqCount((rows||[]).length)).catch(() => {});
+    api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([]));
   }, []);
 
   if (loading) return <div style={{maxWidth:600,margin:'40px auto'}}><Skeleton lines={5} /></div>;
@@ -92,9 +100,18 @@ export default function Dashboard() {
   const maxObj = Math.max(...Object.values(objByStatus), 1);
   const objColors = { 'en-cours':'var(--blue)', 'atteint':'var(--green)', 'non-atteint':'var(--orange)', 'en-attente':'var(--lavender)' };
 
-  const teamCounts = {};
-  collabs.forEach(c => { (c.equipe||'Non assigné').split(',').forEach(e => { teamCounts[e.trim()] = (teamCounts[e.trim()]||0)+1; }); });
-  const maxTeam = Math.max(...Object.values(teamCounts), 1);
+  // Répartition par BU : utilise business_units (source structurée phase 1)
+  // avec fallback vers equipe texte quand le collab n'est pas rattaché à une BU.
+  const buIndex = Object.fromEntries((businessUnits||[]).map(b => [b.id, b]));
+  const buCounts = {};
+  const buDirectors = {};
+  collabs.forEach(c => {
+    const bu = c.bu_id && buIndex[c.bu_id];
+    const key = bu ? bu.nom : (c.equipe ? c.equipe.split(',')[0].trim() : 'Non rattaché');
+    buCounts[key] = (buCounts[key]||0)+1;
+    if (bu?.directeur_nom) buDirectors[key] = bu.directeur_nom;
+  });
+  const maxTeam = Math.max(...Object.values(buCounts), 1);
   const teamColors = ['var(--pink)','var(--blue)','var(--skyblue)','var(--green)','var(--orange)','var(--lilac)'];
 
   const equipes = [...new Set(collabs.map(c => c.equipe).filter(Boolean).flatMap(e => e.split(',')))];
@@ -112,7 +129,16 @@ export default function Dashboard() {
         <StatCard value={total} label="Collaborateurs" color="pink" />
         <StatCard value={thisMonth} label="Arrivées ce mois" color="blue" />
         <StatCard value={pendingAbs} label="Congés en attente" color="orange" />
-        {staffingMoyen !== null && <StatCard value={`${staffingMoyen}%`} label="Staffing moyen" color="blue" />}
+        <StatCard value={staffingReqCount} label="Demandes staffing" color="skyblue" onClick={() => navigate('/admin/staffing-requests')} />
+        {staffingHasData
+          ? <StatCard value={`${staffingMoyen}%`} label="Staffing moyen (app)" color="blue" />
+          : (
+            <div className="card" style={{ padding:'14px 18px', border:'1.5px dashed var(--lavender)', display:'flex', flexDirection:'column', justifyContent:'center', gap:4 }}>
+              <div style={{ fontSize:'0.72rem', fontWeight:700, textTransform:'uppercase', color:'var(--muted)' }}>Staffing</div>
+              <div style={{ fontSize:'0.82rem', color:'var(--navy)', fontWeight:600 }}>Source : Napta</div>
+              <div style={{ fontSize:'0.68rem', color:'var(--muted)' }}>Aucun assignment natif. Bascule prévue après go-live complet.</div>
+            </div>
+          )}
       </div>
 
       {/* Alerts — grouped by type */}
@@ -150,21 +176,24 @@ export default function Dashboard() {
       )}
 
       {/* Missions summary */}
-      {missionStats && (missionAlerts.length > 0 || missionStats.nonStaffed > 0) && (
+      {missionStats && (missionAlerts.length > 0 || (missionStats.nonStaffed > 0 && missionStats.hasData)) && (
         <div className="card" style={{marginBottom:24,borderLeft:'4px solid var(--blue)',padding:'20px 24px'}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}>
             <h3 style={{fontSize:'0.85rem',fontWeight:700,color:'var(--navy)',textTransform:'uppercase'}}>🚀 Missions ({missionStats.active} en cours)</h3>
-            <button className="btn btn-ghost btn-sm" onClick={()=>navigate('/admin/missions')}>Voir tout →</button>
+            <button className="btn btn-ghost btn-sm" onClick={()=>navigate('/admin/projets')}>Voir tout →</button>
           </div>
-          {missionStats.nonStaffed > 0 && (
-            <div style={{display:'flex',alignItems:'center',gap:8,padding:'8px 12px',borderRadius:10,marginBottom:6,background:'var(--bg-info)',cursor:'pointer'}} onClick={()=>navigate('/admin/missions')}>
+          {missionStats.nonStaffed > 0 && missionStats.hasData && (
+            <div style={{display:'flex',alignItems:'center',gap:8,padding:'10px 12px',borderRadius:10,marginBottom:6,background:'var(--bg-info)'}}>
               <span>👤</span>
               <span style={{flex:1,fontSize:'0.82rem',fontWeight:600,color:'var(--text-info)'}}>{missionStats.nonStaffed} collaborateur{missionStats.nonStaffed>1?'s':''} non staffé{missionStats.nonStaffed>1?'s':''}</span>
+              <button className="btn btn-primary btn-sm" onClick={()=>navigate('/admin/projets')}>+ Staffer</button>
+              <button className="btn btn-ghost btn-sm" onClick={()=>navigate('/admin/collaborateurs')}>Liste</button>
             </div>
           )}
           {missionAlerts.map((a,i) => (
-            <div key={i} onClick={()=>navigate('/admin/missions')} style={{display:'flex',alignItems:'center',gap:8,padding:'8px 12px',borderRadius:10,marginBottom:6,fontSize:'0.82rem',fontWeight:600,cursor:'pointer',background:a.type==='danger'?'var(--bg-danger)':'var(--bg-warning)',color:a.type==='danger'?'var(--text-danger)':'var(--text-warning)'}}>
-              <span>{a.icon}</span><span style={{flex:1}}>{a.text}</span><span style={{fontSize:'0.72rem',fontWeight:700}}>Voir →</span>
+            <div key={i} style={{display:'flex',alignItems:'center',gap:8,padding:'10px 12px',borderRadius:10,marginBottom:6,fontSize:'0.82rem',fontWeight:600,background:a.type==='danger'?'var(--bg-danger)':'var(--bg-warning)',color:a.type==='danger'?'var(--text-danger)':'var(--text-warning)'}}>
+              <span>{a.icon}</span><span style={{flex:1}}>{a.text}</span>
+              <button className="btn btn-ghost btn-sm" onClick={()=>navigate(`/admin/projets?id=${a.id}`)}>Ouvrir →</button>
             </div>
           ))}
         </div>
@@ -208,13 +237,17 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="card">
-          <div className="section-title" style={{marginTop:0}}>Répartition par équipe</div>
-          {Object.entries(teamCounts).sort((a,b)=>b[1]-a[1]).map(([k,v],i) => (
+          <div className="section-title" style={{marginTop:0, display:'flex', alignItems:'center', gap:8}}>
+            Répartition par BU
+            {businessUnits.length === 0 && <span style={{fontSize:'0.6rem',fontWeight:800,letterSpacing:'0.06em',textTransform:'uppercase',padding:'2px 6px',borderRadius:4,background:'var(--bg-warning)',color:'var(--text-warning)'}}>Via équipe</span>}
+          </div>
+          {Object.entries(buCounts).sort((a,b)=>b[1]-a[1]).map(([k,v],i) => (
             <div key={k} style={{ display:'flex', alignItems:'center', gap:10, marginBottom:8 }}>
-              <span style={{ fontSize:'0.75rem', fontWeight:600, color:'var(--navy)', minWidth:70, textAlign:'right' }}>{k}</span>
+              <span style={{ fontSize:'0.75rem', fontWeight:600, color:'var(--navy)', minWidth:90, textAlign:'right' }} title={buDirectors[k] ? `Directeur : ${buDirectors[k]}` : ''}>{k}</span>
               <div style={{ flex:1, height:22, background:'var(--offwhite)', borderRadius:6, overflow:'hidden' }}>
                 <div style={{ height:'100%', width:`${Math.round(v/maxTeam*100)}%`, background:teamColors[i%teamColors.length], borderRadius:6, display:'flex', alignItems:'center', paddingLeft:8, fontSize:'0.7rem', fontWeight:700, color:'white', minWidth:24 }}>{v}</div>
               </div>
+              {buDirectors[k] && <span style={{fontSize:'0.62rem', color:'var(--muted)', minWidth:80, fontWeight:600}}>{buDirectors[k]}</span>}
             </div>
           ))}
         </div>

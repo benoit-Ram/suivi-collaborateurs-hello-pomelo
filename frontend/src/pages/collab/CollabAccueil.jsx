@@ -128,6 +128,16 @@ export default function CollabAccueil() {
     api.getMissions().then(m => setIsReferent((m||[]).some(mi => mi.responsable_id === selectedId))).catch(e => console.error('Referent check error:', e));
   }, [selectedId]);
 
+  // "À faire aujourd'hui" : compte des évaluations à remplir
+  const [todoEvalCount, setTodoEvalCount] = useState(0);
+  useEffect(() => {
+    if (!selectedId) return;
+    const year = new Date().getFullYear();
+    api.naptaListEvaluations({ evaluator_id: selectedId, year })
+      .then(rows => setTodoEvalCount((rows || []).filter(e => !e.submitted_at && !e.comment && !e.rating_qualite).length))
+      .catch(() => setTodoEvalCount(0));
+  }, [selectedId]);
+
   // If the active tab was disabled by admin (or doesn't apply to this collab), reset to accueil.
   // Hook must be called unconditionally — kept BEFORE any early return.
   const _activeCollab = collabs.find(x => x.id === selectedId);
@@ -253,20 +263,41 @@ export default function CollabAccueil() {
       {tab==='accueil' && <FadeIn><div>
         <h3 style={{fontSize:'1.1rem',fontWeight:700,color:'var(--navy)',marginBottom:16}}>Bonjour {c.prenom} 👋</h3>
 
-        {/* Notification congés en attente */}
-        {pendingCount > 0 && (
-          <div onClick={()=>setTab('management')} style={{display:'flex',alignItems:'center',gap:12,padding:'14px 18px',background:'var(--bg-warning)',borderRadius:12,marginBottom:20,cursor:'pointer',border:'1.5px solid var(--border-warning)',transition:'all 0.15s'}}>
-            <span style={{fontSize:'1.4rem'}}>🔔</span>
-            <div style={{flex:1}}>
-              <div style={{fontWeight:700,color:'var(--text-warning)',fontSize:'0.88rem'}}>{pendingCount} demande{pendingCount>1?'s':''} de congés en attente</div>
-              <div style={{fontSize:'0.78rem',color:'var(--text-warning)',opacity:0.8}}>
-                {teamPendingAbs.slice(0,3).map(a => {
-                  const m = collabs.find(x=>x.id===a.collaborateur_id);
-                  return m ? `${m.prenom} ${m.nom}` : '';
-                }).filter(Boolean).join(', ')}{pendingCount > 3 ? ` et ${pendingCount-3} autre${pendingCount-3>1?'s':''}` : ''}
-              </div>
+        {/* À FAIRE — bloc agrégé des actions du jour */}
+        {(todoEvalCount > 0 || pendingCount > 0) && (
+          <div className="card" style={{marginBottom:20, padding:'16px 18px', borderLeft:'4px solid var(--pink)'}}>
+            <div style={{fontSize:'0.72rem',fontWeight:700,textTransform:'uppercase',color:'var(--pink)',marginBottom:10,letterSpacing:'0.06em'}}>À faire aujourd'hui</div>
+            <div style={{display:'flex',flexDirection:'column',gap:8}}>
+              {todoEvalCount > 0 && (
+                <button
+                  onClick={()=>setTab('evaluations')}
+                  style={{display:'flex',alignItems:'center',gap:12,padding:'10px 14px',background:'var(--bg-info)',borderRadius:10,cursor:'pointer',border:'none',textAlign:'left',fontFamily:'inherit',width:'100%'}}>
+                  <span style={{fontSize:'1.2rem'}}>⭐</span>
+                  <div style={{flex:1}}>
+                    <div style={{fontWeight:700,color:'var(--text-info)',fontSize:'0.88rem'}}>{todoEvalCount} évaluation{todoEvalCount>1?'s':''} à remplir</div>
+                    <div style={{fontSize:'0.72rem',color:'var(--text-info)',opacity:0.75}}>Note les collaborateurs avec qui tu as travaillé cette année.</div>
+                  </div>
+                  <span style={{fontWeight:700,color:'var(--text-info)',fontSize:'0.82rem'}}>Commencer →</span>
+                </button>
+              )}
+              {pendingCount > 0 && (
+                <button
+                  onClick={()=>setTab('management')}
+                  style={{display:'flex',alignItems:'center',gap:12,padding:'10px 14px',background:'var(--bg-warning)',borderRadius:10,cursor:'pointer',border:'none',textAlign:'left',fontFamily:'inherit',width:'100%'}}>
+                  <span style={{fontSize:'1.2rem'}}>🔔</span>
+                  <div style={{flex:1}}>
+                    <div style={{fontWeight:700,color:'var(--text-warning)',fontSize:'0.88rem'}}>{pendingCount} demande{pendingCount>1?'s':''} de congés en attente</div>
+                    <div style={{fontSize:'0.72rem',color:'var(--text-warning)',opacity:0.8}}>
+                      {teamPendingAbs.slice(0,3).map(a => {
+                        const m = collabs.find(x=>x.id===a.collaborateur_id);
+                        return m ? `${m.prenom} ${m.nom}` : '';
+                      }).filter(Boolean).join(', ')}{pendingCount > 3 ? ` et ${pendingCount-3} autre${pendingCount-3>1?'s':''}` : ''}
+                    </div>
+                  </div>
+                  <span style={{fontWeight:700,color:'var(--text-warning)',fontSize:'0.82rem'}}>Valider →</span>
+                </button>
+              )}
             </div>
-            <span style={{fontWeight:700,color:'var(--text-warning)',fontSize:'0.82rem'}}>Valider →</span>
           </div>
         )}
         <div className="mobile-grid-2" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))',gap:10,marginBottom:24}}>
