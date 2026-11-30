@@ -197,4 +197,83 @@ export class NaptaService {
       .execute();
     return rows.map(r => r.year);
   }
+
+  // ─── Agrégation par projet ───
+  // Pour l'onglet Missions : liste des projets avec total jours + nb collabs + liste collabs
+  async getProjects(year: number) {
+    const rows = await this.dbSvc.db
+      .selectFrom('napta_staffing')
+      .innerJoin('collaborateurs', 'collaborateurs.id', 'napta_staffing.collaborateur_id')
+      .select([
+        'napta_staffing.project',
+        'napta_staffing.client',
+        'napta_staffing.project_category',
+        'napta_staffing.business_unit_project',
+        'napta_staffing.util_rate',
+        'collaborateurs.id as collab_id',
+        'collaborateurs.prenom',
+        'collaborateurs.nom',
+        'collaborateurs.poste',
+      ])
+      .where('napta_staffing.period', 'like', `${year}-%`)
+      .where('napta_staffing.project', 'is not', null)
+      .execute();
+
+    // Agrège côté JS : project → { client, category, bu, collabs: Map(id → {name, days}), totalDays }
+    const byProject = new Map<string, any>();
+    for (const r of rows) {
+      const key = r.project!;
+      if (!byProject.has(key)) {
+        byProject.set(key, {
+          project: key,
+          client: r.client,
+          project_category: r.project_category,
+          business_unit_project: r.business_unit_project,
+          collabs: new Map(),
+          totalDays: 0,
+        });
+      }
+      const p = byProject.get(key);
+      const utilN = typeof r.util_rate === 'string' ? parseFloat(r.util_rate) : r.util_rate;
+      const days = Number.isFinite(utilN) ? utilN! * 5 : 0;
+      p.totalDays += days;
+      const existing = p.collabs.get(r.collab_id);
+      if (existing) {
+        existing.days += days;
+      } else {
+        p.collabs.set(r.collab_id, { id: r.collab_id, prenom: r.prenom, nom: r.nom, poste: r.poste, days });
+      }
+    }
+    return Array.from(byProject.values())
+      .map(p => ({
+        ...p,
+        totalDays: Math.round(p.totalDays * 10) / 10,
+        collabs: Array.from(p.collabs.values())
+          .map((c: any) => ({ ...c, days: Math.round(c.days * 10) / 10 }))
+          .sort((a: any, b: any) => b.days - a.days),
+      }))
+      .sort((a: any, b: any) => b.totalDays - a.totalDays);
+  }
+
+  // ─── Édition admin des lignes napta_staffing ───
+  async updateStaffingRow(id: number, patch: Record<string, any>) {
+    const allowed = ['project', 'client', 'util_rate', 'period', 'period_start_date', 'assignment_title', 'collaborateur_id', 'project_category'];
+    const data: Record<string, any> = {};
+    for (const k of allowed) if (k in patch) data[k] = patch[k];
+    if (!Object.keys(data).length) throw new BadRequestException('Aucun champ à mettre à jour');
+    const row = await this.dbSvc.db
+      .updateTable('napta_staffing')
+      .set(data as any)
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
+    if (!row) throw new NotFoundException('Ligne de staffing introuvable');
+    return row;
+  }
+
+  async deleteStaffingRow(id: number) {
+    const r = await this.dbSvc.db.deleteFrom('napta_staffing').where('id', '=', id).executeTakeFirst();
+    if (!r.numDeletedRows) throw new NotFoundException('Ligne de staffing introuvable');
+    return { deleted: true };
+  }
 }

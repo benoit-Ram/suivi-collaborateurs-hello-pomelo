@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Delete, Body, Param, Query, HttpCode, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Patch, Body, Param, Query, HttpCode, BadRequestException, ParseIntPipe } from '@nestjs/common';
 import { NaptaService } from './napta.service';
 
 @Controller('napta')
@@ -47,5 +47,24 @@ export class NaptaController {
   @Get('years')
   getYears() {
     return this.svc.getAvailableYears();
+  }
+
+  // ─── Projets (agrégation pour onglet Missions) ───
+  @Get('projects')
+  getProjects(@Query('year') yearStr: string) {
+    const year = parseInt(yearStr || '0', 10);
+    if (!year || year < 2020 || year > 2100) throw new BadRequestException('year invalide');
+    return this.svc.getProjects(year);
+  }
+
+  // ─── Édition lignes staffing (admin) ───
+  @Patch('staffing/:id')
+  updateStaffingRow(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, any>) {
+    return this.svc.updateStaffingRow(id, body || {});
+  }
+
+  @Delete('staffing/:id')
+  deleteStaffingRow(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.deleteStaffingRow(id);
   }
 }

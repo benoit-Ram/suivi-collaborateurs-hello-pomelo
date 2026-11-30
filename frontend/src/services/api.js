@@ -126,4 +126,7 @@ export const api = {
   naptaGetStaffing: (collabId, year) => request(`/napta/staffing?collab_id=${collabId}&year=${year}`),
   naptaGetCollabs: (year) => request(`/napta/collabs?year=${year}`),
   naptaGetYears: () => request('/napta/years'),
+  naptaGetProjects: (year) => request(`/napta/projects?year=${year}`),
+  naptaUpdateStaffingRow: (id, patch) => request(`/napta/staffing/${id}`, { method: 'PATCH', body: patch }),
+  naptaDeleteStaffingRow: (id) => request(`/napta/staffing/${id}`, { method: 'DELETE' }),
 };
