@@ -1,4 +1,5 @@
 import { Injectable, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { DatabaseService } from '../../config/database.service';
 
 type CsvRow = Record<string, string>;
@@ -603,6 +604,25 @@ export class NaptaService {
     }
 
     return { ...plan, dry_run: dryRun, year };
+  }
+
+  /**
+   * Cron de matérialisation Napta — tous les jours à 3h du matin heure Paris.
+   * Ré-exécute materializeToNative() pour l'année courante : les nouveaux
+   * imports CSV faits par l'admin la veille sont automatiquement convertis en
+   * missions + assignments natifs, prêts à être lus par le Rapport et la fiche
+   * projet, et éditables.
+   * Idempotent par construction (match (mission_id, collaborateur_id, date_debut)).
+   */
+  @Cron('0 0 3 * * *', { timeZone: 'Europe/Paris', name: 'napta-materialize-daily' })
+  async scheduledMaterialize(): Promise<void> {
+    const year = new Date().getFullYear();
+    try {
+      const res = await this.materializeToNative(year, false);
+      this.logger.log(`[cron] Napta matérialisation ${year} : ${res.missions_created} missions, ${res.assignments_created} assignments créés (${res.missions_existing + res.assignments_existing} déjà présents)`);
+    } catch (e: any) {
+      this.logger.error(`[cron] Napta matérialisation échouée : ${e?.message || e}`);
+    }
   }
 
   /**

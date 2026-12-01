@@ -1,96 +1,215 @@
 # Guide Administrateur — Suivi Collaborateurs Hello Pomelo
 
----
+URL : https://rh.pomelo-dev.fr/admin
 
-## Tableau de bord
-
-Votre page d'accueil affiche une vue d'ensemble de l'entreprise.
-
-**Ce que vous y trouvez :**
-- **Indicateurs clés** : nombre total de collaborateurs, arrivées du mois, entretiens mensuels complétés, demandes de congés en attente
-- **Alertes** : entretiens non remplis, objectifs expirés, fins de période d'essai proches — cliquez sur une alerte pour accéder au profil concerné
-- **Graphiques** : répartition des objectifs par statut, répartition par équipe, tendance de complétion des entretiens sur 6 mois
-- **Annuaire rapide** : recherche et filtrage par équipe, clic sur une fiche pour accéder au profil
+Vue réservée aux admins et super-admins. Benoit de Rambuteau est super-admin par défaut.
 
 ---
 
-## Collaborateurs
+## 🏠 Tableau de bord
 
-Gestion complète de l'équipe.
+Page d'accueil admin. Résume en un coup d'œil l'état de l'entreprise.
+
+**KPI en tête de page**
+- **Collaborateurs** — effectif total
+- **Arrivées ce mois** — nouveaux entrants
+- **Congés en attente** — demandes à traiter
+- **Demandes staffing** — cliquable, mène à l'inbox dédiée
+- **Staffing moyen** — pourcentage moyen de staffing sur les projets facturables (projets internes exclus). Affiche *« Source : Napta »* si aucun assignment natif n'existe encore
+
+**Alertes actionnables**
+- Congés en attente → bouton « Gérer »
+- Collabs non staffés → boutons « + Staffer » et « Liste »
+- Projets qui terminent dans ≤ 30 jours → bouton « Ouvrir »
+- Budget projet > 90 % consommé → alerte danger
+- Fins de période d'essai ≤ 30 jours → clic vers la fiche
+- Objectifs expirés → clic vers la fiche
+- Demandes de progression d'objectifs (manager → admin)
+
+**Graphiques**
+- **Objectifs par statut** — barres En cours / Atteint / Non atteint / En attente
+- **Répartition par BU** — basé sur `collaborateurs.bu_id` (structuré, phase 1). Les collabs sans BU rattachée utilisent leur champ `equipe` en fallback. Le directeur de BU est affiché à droite de chaque barre
+
+**Activité récente** — 10 dernières actions (création mission, modification, affectation collab…).
+
+---
+
+## 👥 Collaborateurs
+
+Liste de tous les collabs.
 
 | Action | Comment |
-|--------|---------|
-| **Ajouter** | Bouton "+ Ajouter", remplir prénom, nom, poste (obligatoires) + email, bureau, équipe, contrat, manager... |
-| **Modifier** | Clic sur ✏️ dans la liste |
-| **Supprimer** | Clic sur 🗑️ — si la personne est manager, une popup propose de réassigner ses managés |
-| **Rechercher** | Barre de recherche par nom, email ou poste |
-| **Trier** | Clic sur les en-têtes de colonnes (nom, poste, équipe, manager, date d'entrée) |
+|---|---|
+| **Ajouter** | Bouton « + Ajouter ». Prénom, nom, poste obligatoires. Peut définir bureau, équipe, contrat, type de poste, manager, CJM défaut |
+| **Modifier** | Clic sur ✏️ |
+| **Supprimer** | Clic sur 🗑️ — si la personne manage d'autres collabs, une popup propose de les réassigner |
+| **Rechercher** | Champ en haut (nom, email, poste) |
+| **Trier** | Clic sur les en-têtes (nom, poste, équipe, manager, entrée) |
+
+**Colonne spéciale « Accès »** — un popover regroupe 3 toggles par collab :
+- **Admin** — rôle administrateur (super-admin verrouillé)
+- **Missions** — active l'onglet *Mes missions* dans le portail collab
+- **Objectifs** — active l'onglet *Mes objectifs*
+
+**Indicateurs visuels**
+- Date d'entrée + ancienneté calculée (« 2 ans 4 mois »)
+- Badge jaune **⚠ Poste à renseigner** si le poste est vide — clic ouvre l'édition
 
 ---
 
-## Profil collaborateur
+## 🗂️ Organigramme
 
-Accessible en cliquant sur un nom. Affiche toutes les infos + 3 onglets.
+Deux vues disponibles via toggle :
+- **Vue visuelle** 🌳 — arbre horizontal interactif, zoom (±, molette Ctrl), pan (drag), bouton « Ajuster », surbrillance des ancêtres et descendants au hover
+- **Liste** 📄 — vue textuelle hiérarchique
 
-**Actions disponibles :**
-- ✏️ Modifier les informations
-- 👁 Voir comme (ouvre le portail collaborateur en tant que cette personne)
-- 📥 Export CSV de la fiche
-- 📄 Synthèse PDF (objectifs + entretiens + congés sur une période)
+**Garantie 100 %** : chaque collab apparaît, même ceux avec `manager_id` pointant vers un id inexistant ou vers eux-mêmes (self-managed) — ils sont promus en racines implicites.
 
-**Onglet Objectifs :** créer, modifier, supprimer des objectifs individuels. Chaque modification est historisée (date, auteur, ce qui a changé).
+**Modifier une relation manager** : champ à droite, recherche par 2 lettres, assigne un manager ou laisse vide = aucun.
 
-**Onglet Entretien RH :** voir et remplir les retours manager pour chaque mois. Les réponses du collaborateur sont visibles en lecture seule. Un entretien est verrouillé après le 5 du mois suivant.
-
-**Onglet Onboarding :** notes d'intégration, matériel fourni, accès créés + champs personnalisés libres.
+**Export PDF** : bouton « Exporter en PDF » — arbre complet + stats (managers, BU, racines).
 
 ---
 
-## Congés & Absences
+## 🎯 Objectifs
 
-4 sous-onglets pour gérer les demandes.
+**Individuels** — vue groupée par collaborateur. Créer, modifier, supprimer avec progression 0-100, dates début/fin, récurrence (hebdo / mensuelle). Historique complet des modifications.
 
-**En attente :** liste des demandes avec boutons Approuver / Refuser. Le refus ouvre une fenêtre pour saisir le motif.
-
-**Historique :** toutes les demandes passées, filtrables par collaborateur.
-
-**Calendrier :** vue mensuelle de toute l'équipe — vert = approuvé, orange = en attente, gris = weekend.
-
-**Soldes :** tableau des soldes de congés avec calcul automatique (solde initial + acquisition mensuelle − jours pris). Modifiable par collaborateur.
+**Équipe** — objectifs partagés par équipe, visibles côté portail collab dans l'onglet *Objectifs*.
 
 ---
 
-## Objectifs
+## 🚀 Missions (vue Napta)
 
-**Individuels :** vue groupée par collaborateur. Créer, modifier, supprimer des objectifs avec progression, dates, récurrence. Historique des modifications.
+Vue des **projets importés depuis Napta** (`napta_staffing`). Sert à la consultation pendant la phase de transition. **Golden data** = Napta jusqu'à bascule complète.
 
-**Équipe :** créer des objectifs partagés par équipe (ex: "Atteindre 100 clients", "Réduire le temps de réponse"). Visibles par tous les membres de l'équipe dans leur portail.
+- Liste des projets importés
+- Fiches avec staffing par consultant × semaine
+- Non éditable (les data viennent de Napta)
 
----
-
-## Organigramme
-
-**Vue arborescente** de la hiérarchie. Cliquez sur un nom pour accéder au profil.
-
-**Modifier une relation** : cherchez un collaborateur, assignez-lui un manager (ou aucun).
-
-**Export PDF** : bouton "Exporter en PDF" — génère un document horodaté avec l'arbre complet + statistiques (nombre de managers, équipes, etc.).
+Pour modifier un projet Napta : le **matérialiser** via l'auto-import quotidien (voir ci-dessous), puis le modifier dans l'onglet *Projets*.
 
 ---
 
-## Paramètres
+## 🎯 Projets (natifs)
 
-**Listes de référence :** personnalisez les équipes, bureaux, types de contrat et types de poste. Ces listes alimentent les menus déroulants dans les formulaires.
+Projets créés et gérés dans l'app. Après matérialisation Napta, les projets importés apparaissent ici aussi, éditables.
 
-**Questions d'entretien :** définissez les questions posées chaque mois au manager et au collaborateur. Deux types disponibles : texte libre ou notation 1-5. Réordonnez par priorité. Les modifications s'appliquent aux entretiens du mois suivant.
+**Toggle de vue**
+- **Groupé** 📁 (défaut) — Client → Projets. Les avant-ventes sont regroupées par référence AO
+- **Liste** 📄 — vue à plat historique
 
-**Périodes de fermeture :** déclarez les fermetures entreprise (Noël, été...) pour information.
+**Filtres multi-select** — BU, Bureau, Catégorie + statut (En cours / Avant-vente / Terminé / Archivé) + recherche nom/client/AO.
+
+**Création d'un projet** — wizard 3 étapes :
+1. **Essentiels** — nom, client, BU, catégorie, bureau, statut, projet parent
+2. **Propriétaires** — owner primaire + co-propriétaires
+3. **Cadrage** — dates, TJM, budget, facturation, enveloppe jours-hommes, frais, description
+
+**Catégories figées** (non modifiables en admin) :
+- **Projet clients** — facturable, suivi complet (TJM, budget, marge)
+- **Appel d'offre** — champ *Référence AO* obligatoire (nom prospect). Les lots d'un même AO sont regroupés dans la liste
+- **Projet interne** — pas de variables de prix, descriptif seul. **Exclu du staffing et du CA**
+
+**Auto-assigner les owners** — bouton 👥 en haut. Pour chaque projet sans propriétaire, assigne automatiquement :
+- Owner primaire = **directeur de la BU** du projet
+- Co-owners = **directeurs BU** des collabs déjà staffés sur le même client (couvre le cross-BU)
+
+Dry-run par défaut avec plan avant application. Idempotent.
+
+**Projets Napta sans owner** — badge discret *« NAPTA · SANS OWNER »* au lieu du vieux « Aucun owner ».
+
+**Fiche projet** (clic sur un projet) — 3 onglets :
+- **Propriétaires** — ajout/retrait, promotion primary
+- **Staffing** — assignments collab × période
+- **Postes** — définition des rôles attendus
+
+---
+
+## 📥 Demandes staffing
+
+Inbox pour l'admin. Les owners et directeurs BU créent des demandes, l'admin tranche.
+
+**Tabs avec compteurs** — Toutes / En attente (orange si > 0) / Acceptées / Rejetées / Annulées.
+
+**Types de demandes**
+- **Création** — nouvel assignment sur un projet
+- **Modification** — change une période ou un taux
+- **Suppression** — retire un assignment
+
+**Deux formats**
+- **Poste** — besoin métier (ex. Dev React senior)
+- **Personne** — collab précis à assigner
+
+**Approbation** — modal de confirmation avec récap + **détection de conflit** (> 100 % cumulé sur la période). Clic ✓ Confirmer → création automatique de l'assignment natif.
+
+**Refus** — motif obligatoire, collab notifié.
+
+---
+
+## 📊 Rapport
+
+Vue analytique du staffing et des finances. Accessible aussi aux non-admins ayant un scope (owner, directeur BU, responsable client) via leur portail collab.
+
+**Deux modes**
+- **Staffing individuel** — force le groupement par Consultant
+- **Suivi financier global** — switch Client / Consultant
+
+**Hiérarchie drill-down**
+- Mode Client : Client → Projets → Consultants de l'équipe
+- Mode Consultant : Consultant → Projets
+
+Boutons « Tout déplier / Tout replier » en haut du tableau.
+
+**Filtres**
+- **Période** — presets (Cette semaine / Ce mois / Ce trimestre / Depuis janvier / Cette année) + dates libres
+- **Granularité** — Jour / Semaine / Mois / Trimestre (recalcule les colonnes du pivot)
+- **Référentiels** — BU / Bureau / Catégorie en multi-select (tous cochés par défaut)
+- **Colonnes KPI** — Jours prévus, Jours validés, TJM moyen, CA, Coût, Marge (toggles)
+
+**Calcul**
+- Staffing = projets **facturables uniquement** (projets internes exclus)
+- Combine assignments natifs + lignes Napta synthétiques
+- Badges **NAPTA** / **MIXTE** par ligne selon l'origine
+- CA = jours × TJM assignment (fallback mission.tjm)
+- Coût = jours × CJM assignment (fallback collab.cjm_defaut)
+- Marge = CA − Coût ; TJM moyen pondéré par jours
+
+**Export CSV** — bouton en haut à droite. Séparateur `;` + BOM UTF-8 (compatible Excel FR).
+
+**Modal « 👥 Responsables »** (admin, mode Client, ligne client) — ajout/retrait de responsables de client. Devenir responsable ouvre automatiquement le scope rapport à **tous les projets** de ce client.
+
+---
+
+## ⚙️ Paramètres
+
+**Référentiels**
+- **Bureaux** — CRUD (Paris, Lyon, Lille, Remote…)
+- **Catégories de projet** — **🔒 figées** (Projet clients / Appel d'offre / Projet interne), non modifiables. Chaque ligne affiche sa définition
+- **Business Units** — CRUD avec désignation du directeur
+- **Clients** — CRUD référentiel
+
+**Divers**
+- Rôles missions, types d'absence
+- Périodes de fermeture entreprise
 
 ---
 
 ## Fonctionnalités transversales
 
-- **Recherche globale** (Ctrl+K) : trouvez un collaborateur depuis n'importe quelle page
-- **Mode sombre** : activable via le bouton 🌙 en bas de la sidebar
-- **Notifications** : badge sur "Congés" indiquant le nombre de demandes en attente
-- **Responsive** : utilisable sur mobile (menu hamburger)
+- **Recherche globale** (Ctrl+K) — collabs, missions, clients
+- **Mode sombre** — toggle 🌙 en bas de la sidebar
+- **Impersonation** — bouton « 👁 Voir comme » sur une fiche collab, ouvre le portail tel que ce collab le voit. L'URL `/collab?impersonate=<id>` passe tous les contextes (Ma BU, Rapport, scope) au collab visé
+- **Mobile** — menu hamburger, tabs scrollables
+
+---
+
+## Imports Napta (quotidien automatique)
+
+Un cron NestJS s'exécute **tous les jours à 3 h du matin (Europe/Paris)** et matérialise automatiquement les lignes `napta_staffing` de l'année courante en missions + assignments natifs.
+
+- Idempotent — les projets et assignments déjà créés ne sont pas dupliqués
+- Les nouveaux imports CSV faits la veille sont convertis durant la nuit, visibles le lendemain matin
+- Les projets matérialisés deviennent éditables dans `/admin/projets` et le staffing modifiable
+
+**Import manuel immédiat** — `POST /api/napta/materialize { year, dry_run }` pour forcer entre deux cycles de cron.

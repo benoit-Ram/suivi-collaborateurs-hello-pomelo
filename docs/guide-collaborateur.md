@@ -1,83 +1,155 @@
-# Guide Collaborateur — Mon Espace Hello Pomelo
+# Guide Collaborateur — Suivi Collaborateurs Hello Pomelo
+
+URL : https://rh.pomelo-dev.fr/collab
+
+Portail personnel. Connexion Google avec ton compte @hello-pomelo.com.
 
 ---
 
-## Accéder à mon espace
+## 🏠 Accueil
 
-Rendez-vous sur l'application et sélectionnez votre nom dans la liste des collaborateurs.
+Première page après connexion.
 
----
+**Carte profil** — ta photo, poste, équipe, compétences (ajoutables/retirables en direct).
 
-## Accueil
+**Bloc « À faire aujourd'hui »** (apparaît dès qu'il y a quelque chose) :
+- ⭐ **Évaluations à remplir** — cliquable, mène à l'onglet dédié
+- 🔔 **Demandes de congés en attente** (si tu es manager)
 
-Votre page d'accueil personnalisée affiche :
+**Stats** — staffing annuel, objectifs en cours / atteints, solde de congés.
 
-- **Vos objectifs en cours** et leur progression
-- **Votre solde de congés** restant
-- **Les objectifs de votre équipe**
-- Si vous êtes **manager** : une notification vous alerte quand des demandes de congés de votre équipe sont en attente de validation
+**Objectifs d'équipe** — ceux partagés par ton équipe (définis par l'admin).
 
----
-
-## Mes Objectifs
-
-Retrouvez tous vos objectifs individuels et d'équipe.
-
-- **Objectifs d'équipe** : fixés par l'administration, visibles par tous les membres de l'équipe. Titre, progression et dates.
-- **Objectifs individuels** : fixés par votre manager ou l'administration. Chaque objectif affiche son statut (En cours, Atteint, Non atteint), sa progression en %, et ses dates.
+**Objectifs individuels** — les 3 derniers en cours.
 
 ---
 
-## Entretien RH mensuel
+## 🚀 Mes missions
 
-Chaque mois, un entretien est automatiquement créé pour vous.
+Ton staffing projet par projet.
 
-**Ce que vous pouvez faire :**
-- **Lire les retours de votre manager** (section "Retours Manager")
-- **Remplir vos réponses** : cliquez sur "Remplir", répondez aux questions (texte libre ou notation 1-5), puis sauvegardez
-- **Ajouter un commentaire libre** si vous souhaitez aborder un sujet supplémentaire
-- **Exporter en PDF** un entretien verrouillé pour vos archives
+- **Matrice annuelle** — projets × semaines, intensité de couleur selon le taux
+- **Vue table** — détail par assignment : projet, client, TJM, période, taux
+- **Filtre année** — bascule entre 2024, 2025, 2026…
+- **Impersonation admin** — si tu es admin, tu peux voir le staffing d'un autre collab via le sélecteur
 
-**A savoir :**
-- Un entretien est **modifiable** jusqu'au 5 du mois suivant
-- Après cette date, il est **verrouillé** (lecture seule + export PDF)
-- Le badge de couleur indique l'état : 🟢 Complet, 🟡 Partiel, 🔴 À remplir
+Les données viennent d'abord de **Napta** (import quotidien automatique) puis sont enrichies de ce que l'app gère nativement.
 
 ---
 
-## Mes Congés
+## ⏱️ Feuille de temps
 
-**Faire une demande :**
-1. Choisissez le type (Congé, Sans solde)
-2. Sélectionnez les dates de début et de fin
-3. Le nombre de **jours ouvrés** et votre **solde restant** s'affichent automatiquement
-4. Ajoutez un commentaire si besoin
-5. Cliquez sur "Demander"
+Grille hebdomadaire à la Napta.
 
-**Suivre mes demandes :**
-- **En attente** : vos demandes non encore traitées (bordure orange)
-- **Historique** : demandes approuvées ou refusées. En cas de refus, le motif est affiché.
+**Mode à venir** — lorsqu'un assignment natif existe sur ta semaine. Pour chaque jour :
+- **Prévisionnel** (grisé) — ce qui était staffé
+- **Réel** (éditable) — ce que tu as fait
+- **Statut par ligne** — à compléter / enregistré / en attente / approuvé
 
-**Mon calendrier :** vue mensuelle de vos congés avec code couleur (vert = approuvé, orange = en attente, bleu = jour férié, rose = aujourd'hui).
+**Navigation** — Semaine précédente / Cette semaine / Semaine suivante.
 
-**Calendrier d'équipe :** voir les absences de vos collègues pour mieux planifier.
+**Si pas encore d'assignment natif** — message clair qui t'invite à saisir dans Napta en attendant la bascule complète.
 
 ---
 
-## Management (si vous êtes manager)
+## ⭐ Mes évaluations
 
-Cet onglet apparaît si vous avez des collaborateurs sous votre responsabilité.
+Noter les collègues avec qui tu as travaillé cette année.
 
-**Objectifs :** voir et modifier les objectifs de chaque membre de votre équipe. Vous pouvez créer, éditer et supprimer des objectifs, avec un historique complet des modifications.
+**Critères (notation sur 4)**
+- Qualité
+- Autonomie
+- Communication
+- Délais
 
-**Entretiens RH :** remplir vos retours manager pour chaque membre. Voir si le collaborateur a déjà rempli sa partie.
+**Règle importante** — une note extrême (1 ou 4) exige une **justification écrite** d'au moins 10 caractères (bloc en haut du modal, obligatoire pour valider). Un contre-exemple est proposé en placeholder pour aider à formuler.
 
-**Congés :** valider ou refuser les demandes de congés de votre équipe directement depuis cette vue, sans passer par l'administration.
+**Bouton Valider désactivé** tant que la justification n'est pas complète — plus de refus silencieux après clic.
 
 ---
 
-## Bon à savoir
+## 🏢 Ma BU *(si tu appartiens à une BU)*
 
-- **Mode sombre** : disponible si l'administrateur l'a activé dans la navigation
-- **Jours fériés** : les weekends et jours fériés français sont automatiquement exclus du calcul des congés
-- **Données sécurisées** : vos réponses d'entretien ne sont visibles que par vous et votre manager/administration
+Visible par **toute l'équipe** d'une BU (pas seulement le directeur).
+
+**4 KPI année** — Effectif, Projets actifs, Jours prévus, **CA piloté** *(directeur BU seulement)*.
+
+**Calendrier de staffing** — pivot consultant × 12 mois de l'année, avec coloration :
+- 🟡 Jaune < 50 % du mois
+- 🟢 Vert 50 – 120 %
+- 🔵 Bleu sur-staffing
+
+Seuls les **projets facturables** sont comptés (projets internes exclus).
+
+**Équipe** — cartes des collabs rattachés à ta BU.
+
+**Projets** — liste avec statut, dates. TJM et budget visibles uniquement pour le directeur.
+
+**Finances cachées pour les non-directeurs** — bandeau 🔒 explicite.
+
+---
+
+## 📊 Rapport *(si tu as un périmètre)*
+
+Apparaît si tu es **owner / co-owner d'un projet, directeur BU, ou responsable d'un client**.
+
+Vue analytique filtrée automatiquement sur **ton périmètre** (projets dont tu es responsable).
+
+**Mêmes fonctionnalités qu'en vue admin** : drill-down Client → Projets → Équipes, filtres multi-select, colonnes KPI personnalisables, export CSV.
+
+---
+
+## 🎯 Mes objectifs *(si l'admin l'a activé)*
+
+- Vue de tes objectifs individuels (statut, progression, échéance, historique)
+- **Demande de progression** — bouton pour proposer une mise à jour à ton manager / admin qui valide
+
+---
+
+## 🏖️ Mes congés
+
+- **Formulaire de demande** — type (congé payé / RTT / sans solde / formation / maladie), dates, commentaire
+- **Historique** — toutes tes demandes, statut en couleur
+- **Solde** — mis à jour en temps réel, acquis au 1er de chaque mois
+- **Calendrier équipe** — vue de l'équipe (si tu es manager, tu vois tes managés ; sinon toi + tes directs)
+
+**Notifications** — tes demandes approuvées/refusées apparaissent dans la cloche 🔔 en haut à droite.
+
+---
+
+## 👔 Management *(si tu as des managés)*
+
+Pour chaque managé :
+- **Objectifs** — créer, modifier, suivre la progression
+- **Congés** — approuver / refuser les demandes en attente (motif obligatoire pour refuser)
+
+**Validation en attente** — badge orange sur l'onglet avec le nombre.
+
+---
+
+## Fonctionnalités transversales
+
+- **Cloche notifications** 🔔 — demandes en attente, congés acceptés/refusés, objectifs modifiés
+- **Guide PDF** 📖 — bouton en haut, télécharge ce document
+- **Changement de collab** *(admin uniquement)* — sélecteur en haut pour voir le portail d'un autre collab sans impersonation réelle
+- **Mobile** — tous les onglets scrollables horizontalement, interface adaptée
+
+---
+
+## Qui voit quoi
+
+| Rôle | Ce que tu vois |
+|---|---|
+| Collab lambda | Mes missions, Feuille de temps, Mes évaluations, Ma BU, Mes congés |
+| Collab avec objectifs activés | + Mes objectifs |
+| Manager | + Management |
+| Directeur de BU | + Ma BU avec CA piloté + Rapport filtré |
+| Owner / co-owner de projet | + Rapport filtré sur ses projets |
+| Responsable d'un client | + Rapport filtré sur les projets du client |
+| Admin / Super-admin | + bouton 🛠️ Admin pour basculer sur `/admin`, + bouton « Voir comme » pour impersonner |
+
+---
+
+## En cas de question
+
+Message Slack #tech-rh ou email à Benoit de Rambuteau.
