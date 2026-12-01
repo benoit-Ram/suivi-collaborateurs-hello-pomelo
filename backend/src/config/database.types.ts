@@ -37,6 +37,15 @@ export interface Database {
   mission_proprietaires: MissionProprietairesTable;
   projet_proprietaire_requests: ProjetProprietaireRequestsTable;
   projet_postes: ProjetPostesTable;
+  client_responsables: ClientResponsablesTable;
+}
+
+export interface ClientResponsablesTable {
+  id: Generated<string>;
+  client_id: string;
+  collaborateur_id: string;
+  created_at: Generated<Date>;
+  created_by: string | null;
 }
 
 export interface CollaborateursTable {

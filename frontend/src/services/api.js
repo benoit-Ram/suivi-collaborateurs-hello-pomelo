@@ -79,6 +79,10 @@ export const api = {
   createClient: (data) => request('/clients', { method: 'POST', body: data }),
   updateClient: (id, data) => request(`/clients/${id}`, { method: 'PUT', body: data }),
   deleteClient: (id) => request(`/clients/${id}`, { method: 'DELETE' }),
+  listClientResponsables: (id) => request(`/clients/${id}/responsables`),
+  addClientResponsable: (id, collaborateurId) => request(`/clients/${id}/responsables`, { method: 'POST', body: { collaborateur_id: collaborateurId } }),
+  removeClientResponsable: (id, pairingId) => request(`/clients/${id}/responsables/${pairingId}`, { method: 'DELETE' }),
+  getRapportScope: () => request('/projets/scope'),
 
   // Missions
   getMissions: (filters) => request('/missions?' + new URLSearchParams(filters || {})),

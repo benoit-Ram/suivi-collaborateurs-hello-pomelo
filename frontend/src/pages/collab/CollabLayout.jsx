@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Outlet, useNavigate, useSearchParams } from 'react-router-dom';
+import { Outlet, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth } from '../../services/AuthContext';
 import { fmtDate } from '../../components/UI';
 import { generateGuideCollab } from '../../components/GuidePDF';
+import { api } from '../../services/api';
 
 /** Compute relative time label in French */
 function timeAgo(dateStr) {
@@ -60,10 +61,18 @@ function computeNotifications(data, collabId) {
 export default function CollabLayout() {
   const { user, logout, isAdmin, collabs } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const [notifs, setNotifs] = useState([]);
   const [showPanel, setShowPanel] = useState(false);
   const panelRef = useRef(null);
+  const [hasScope, setHasScope] = useState(false);
+
+  // Détecte si l'utilisateur est owner / co-owner / directeur BU / responsable client
+  // pour afficher le lien vers le rapport filtré.
+  useEffect(() => {
+    api.getRapportScope().then(sc => setHasScope(!!sc && (sc.is_admin || (sc.mission_ids && sc.mission_ids.length > 0)))).catch(() => setHasScope(false));
+  }, []);
 
   // Impersonate mode : réservé aux admins. Un non-admin qui bidouille l'URL
   // ne doit pas voir le nom/photo d'un autre collab dans le header (fuite UX,
@@ -131,6 +140,15 @@ export default function CollabLayout() {
                 onMouseOver={e => e.currentTarget.style.background = 'rgba(255,50,133,0.3)'}
                 onMouseOut={e => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}>
                 🛠️ Admin
+              </button>
+            )}
+            {hasScope && !isAdmin && (
+              <button
+                onClick={() => navigate(location.pathname === '/collab/rapport' ? '/collab' : '/collab/rapport')}
+                style={{ background: location.pathname === '/collab/rapport' ? 'rgba(255,50,133,0.35)' : 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', padding: '5px 10px', borderRadius: 8, fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0 }}
+                onMouseOver={e => e.currentTarget.style.background = 'rgba(255,50,133,0.3)'}
+                onMouseOut={e => e.currentTarget.style.background = location.pathname === '/collab/rapport' ? 'rgba(255,50,133,0.35)' : 'rgba(255,255,255,0.1)'}>
+                📊 Mon rapport
               </button>
             )}
             {/* Guide PDF */}

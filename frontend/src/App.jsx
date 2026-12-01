@@ -69,6 +69,7 @@ function AppContent() {
         </Route>
         <Route path="/collab" element={<RequireAuth><CollabLayout /></RequireAuth>}>
           <Route index element={<CollabAccueil />} />
+          <Route path="rapport" element={<Rapport />} />
         </Route>
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>

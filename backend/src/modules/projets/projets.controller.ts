@@ -11,6 +11,19 @@ export class ProjetsController {
   @Get('mine')
   mine(@Req() req: any) { return this.svc.mesProjetsOwnedOrBuManaged(req.user?.sub || req.user?.id); }
 
+  /**
+   * Scope de visibilité du rapport pour un collab non-admin : retourne la liste
+   * des mission_ids qu'il peut voir (owner / co-owner, responsable d'un client,
+   * directeur d'une BU). Les admins voient tout, mais l'endpoint retourne la liste
+   * complète pour cohérence côté UI.
+   */
+  @Get('scope')
+  scope(@Req() req: any) {
+    const u = req.user || {};
+    const isAdmin = !!(u.isAdmin || u.isSuperAdmin || u.is_admin);
+    return this.svc.getRapportScope(u.sub || u.id, isAdmin);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) { return this.svc.findOne(id); }
 

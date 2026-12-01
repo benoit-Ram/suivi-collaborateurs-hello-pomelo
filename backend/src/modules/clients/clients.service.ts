@@ -19,6 +19,12 @@ export class ClientsService {
               .select(['id', 'nom', 'statut', 'date_debut', 'date_fin'])
               .whereRef('missions.client_id', '=', 'clients.id'),
           ).as('missions'),
+          jsonArrayFrom(
+            eb.selectFrom('client_responsables as cr')
+              .innerJoin('collaborateurs as co', 'co.id', 'cr.collaborateur_id')
+              .select(['cr.id as pairing_id', 'cr.collaborateur_id', 'co.prenom', 'co.nom', 'co.photo_url', 'co.poste'])
+              .whereRef('cr.client_id', '=', 'clients.id'),
+          ).as('responsables'),
         ])
         .orderBy('clients.nom', 'asc');
 
@@ -105,6 +111,42 @@ export class ClientsService {
     if (res.numDeletedRows === 0n) {
       throw new HttpException(`Client ${id} introuvable`, HttpStatus.NOT_FOUND);
     }
+    return { success: true };
+  }
+
+  // ─── Responsables du client (m:n) ─────────────────────────────
+  listResponsables(clientId: string) {
+    return this.database.db
+      .selectFrom('client_responsables as cr')
+      .innerJoin('collaborateurs as co', 'co.id', 'cr.collaborateur_id')
+      .select(['cr.id as pairing_id', 'cr.collaborateur_id', 'co.prenom', 'co.nom', 'co.photo_url', 'co.poste', 'co.email'])
+      .where('cr.client_id', '=', clientId)
+      .orderBy('co.nom')
+      .execute();
+  }
+
+  async addResponsable(clientId: string, collabId: string, createdBy: string | null) {
+    if (!collabId) throw new HttpException('collaborateur_id requis', HttpStatus.BAD_REQUEST);
+    try {
+      return await this.database.db
+        .insertInto('client_responsables')
+        .values({ client_id: clientId, collaborateur_id: collabId, created_by: createdBy } as any)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+    } catch (e: any) {
+      // UNIQUE violation
+      if (e?.code === '23505') throw new HttpException('Ce collaborateur est déjà responsable de ce client', HttpStatus.CONFLICT);
+      throw new HttpException(e.message ?? 'Erreur add responsable', HttpStatus.BAD_REQUEST);
+    }
+  }
+
+  async removeResponsable(clientId: string, pairingId: string) {
+    const res = await this.database.db
+      .deleteFrom('client_responsables')
+      .where('id', '=', pairingId)
+      .where('client_id', '=', clientId)
+      .executeTakeFirst();
+    if (res.numDeletedRows === 0n) throw new HttpException('Lien introuvable', HttpStatus.NOT_FOUND);
     return { success: true };
   }
 }

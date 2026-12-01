@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { PageHeader, Badge, Avatar } from '../../components/UI';
+import { PageHeader, Badge, Avatar, Modal } from '../../components/UI';
 import { api } from '../../services/api';
 import { useData } from '../../services/DataContext';
+import { useAuth } from '../../services/AuthContext';
 
 /**
  * Rapport admin — deux vues :
@@ -294,7 +295,10 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
 
 export default function Rapport() {
   const { collabs } = useData();
+  const { isAdmin } = useAuth();
+  const [scope, setScope] = useState(null); // {is_admin, mission_ids|null, client_ids|null}
   const [view, setView] = useState('staffing');
+  const [manageClient, setManageClient] = useState(null); // {id, nom} pour modal responsables
   const [preset, setPreset] = useState('this_month');
   const [range, setRange] = useState(presetRange('this_month'));
   const [gran, setGran] = useState('month');
@@ -320,8 +324,9 @@ export default function Rapport() {
       api.listBusinessUnits().catch(() => []),
       api.listBureaux().catch(() => []),
       api.listCategories().catch(() => []),
-    ]).then(([b, bg, c]) => { setBus(b); setBureaux(bg); setCategories(c); });
-  }, []);
+      api.getRapportScope().catch(() => ({ is_admin: !!isAdmin, mission_ids: null, client_ids: null })),
+    ]).then(([b, bg, c, sc]) => { setBus(b); setBureaux(bg); setCategories(c); setScope(sc); });
+  }, [isAdmin]);
 
   useEffect(() => {
     setLoading(true);
@@ -361,10 +366,17 @@ export default function Rapport() {
 
   const buckets = useMemo(() => buildBuckets(range.from, range.to, gran), [range.from, range.to, gran]);
 
+  const scopedAssignments = useMemo(() => {
+    if (!assignments) return null;
+    if (!scope || scope.is_admin) return assignments;
+    const allowed = new Set(scope.mission_ids || []);
+    return assignments.filter(a => allowed.has(a.mission_id));
+  }, [assignments, scope]);
+
   const report = useMemo(() => {
-    if (!missions || !assignments) return null;
-    return computeReport({ mode, buckets, assignments, timeEntries, missions, collabs, filters });
-  }, [mode, buckets, assignments, timeEntries, missions, collabs, filters]);
+    if (!missions || !scopedAssignments) return null;
+    return computeReport({ mode, buckets, assignments: scopedAssignments, timeEntries, missions, collabs, filters });
+  }, [mode, buckets, scopedAssignments, timeEntries, missions, collabs, filters]);
 
   const applyPreset = (key) => { setPreset(key); setRange(presetRange(key)); };
 
@@ -524,7 +536,12 @@ export default function Rapport() {
       ) : !hasData ? (
         <EmptyStateWithImport year={new Date(range.from).getFullYear()} />
       ) : (
-        <ReportTable report={report} buckets={buckets} selectedCols={selectedCols} mode={mode} />
+        <ReportTable report={report} buckets={buckets} selectedCols={selectedCols} mode={mode} isAdmin={isAdmin}
+          onManageClient={(id, nom) => setManageClient({ id, nom })} />
+      )}
+
+      {manageClient && (
+        <ClientResponsablesModal client={manageClient} collabs={collabs} onClose={() => setManageClient(null)} />
       )}
     </div>
   );
@@ -612,6 +629,79 @@ function MultiSelectFilter({ label, selected, onChange, options }) {
  * Empty state — vu uniquement quand ni la data Napta ni les tables natives
  * ne retournent de ligne sur la période. Donne les bonnes pistes.
  */
+/**
+ * Modal de gestion des responsables d'un client. Un client peut en avoir
+ * un ou plusieurs ; un responsable voit le rapport filtré sur ses clients.
+ */
+function ClientResponsablesModal({ client, collabs, onClose }) {
+  const [items, setItems] = useState(null);
+  const [adding, setAdding] = useState('');
+  const [err, setErr] = useState(null);
+
+  const load = () => api.listClientResponsables(client.id).then(setItems).catch(() => setItems([]));
+  useEffect(() => { load(); }, [client.id]);
+
+  const add = async () => {
+    if (!adding) return;
+    setErr(null);
+    try { await api.addClientResponsable(client.id, adding); setAdding(''); load(); }
+    catch (e) { setErr(e?.message || 'Erreur'); }
+  };
+  const remove = async (pairingId) => {
+    setErr(null);
+    try { await api.removeClientResponsable(client.id, pairingId); load(); }
+    catch (e) { setErr(e?.message || 'Erreur'); }
+  };
+
+  const existingIds = new Set((items || []).map(r => r.collaborateur_id));
+  const available = (collabs || []).filter(c => !existingIds.has(c.id)).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
+
+  return (
+    <Modal open onClose={onClose} title={`Responsables · ${client.nom}`}>
+      <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginBottom: 12 }}>
+        Chaque responsable verra automatiquement le rapport filtré sur les projets de ce client.
+      </div>
+
+      {items === null ? (
+        <div style={{ color: 'var(--muted)', fontSize: '0.82rem' }}>Chargement…</div>
+      ) : items.length === 0 ? (
+        <div style={{ padding: 12, background: 'var(--bg-warning)', borderRadius: 8, fontSize: '0.82rem', color: 'var(--text-warning)', marginBottom: 12 }}>
+          ⚠️ Aucun responsable désigné. Ajoute au moins une personne pour que ce client ait un référent côté app.
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
+          {items.map(r => (
+            <div key={r.pairing_id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'var(--offwhite)', borderRadius: 8 }}>
+              <Avatar prenom={r.prenom} nom={r.nom} photoUrl={r.photo_url} size={30} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.88rem' }}>{r.prenom} {r.nom}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>{r.poste || '—'}{r.email ? ` · ${r.email}` : ''}</div>
+              </div>
+              <button className="btn btn-danger btn-sm" onClick={() => remove(r.pairing_id)}>Retirer</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>
+        <div style={{ flex: 1 }}>
+          <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--navy)', display: 'block', marginBottom: 4 }}>Ajouter un responsable</label>
+          <select value={adding} onChange={e => setAdding(e.target.value)} style={{ width: '100%', padding: '8px 10px', border: '1.5px solid var(--lavender)', borderRadius: 8, fontFamily: 'inherit' }}>
+            <option value="">— Choisir un collaborateur —</option>
+            {available.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom}{c.poste ? ` · ${c.poste}` : ''}</option>)}
+          </select>
+        </div>
+        <button className="btn btn-primary" onClick={add} disabled={!adding}>+ Ajouter</button>
+      </div>
+      {err && <div style={{ color: 'var(--text-danger)', fontSize: '0.82rem', marginTop: 10 }}>⚠️ {err}</div>}
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+        <button className="btn btn-ghost" onClick={onClose}>Fermer</button>
+      </div>
+    </Modal>
+  );
+}
+
 function EmptyStateWithImport({ year }) {
   return (
     <div className="card" style={{ padding: 24, borderLeft: '4px solid var(--blue)' }}>
@@ -633,7 +723,7 @@ function EmptyStateWithImport({ year }) {
   );
 }
 
-function ReportTable({ report, buckets, selectedCols, mode }) {
+function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageClient }) {
   const colList = [...selectedCols].map(k => COLS.find(c => c.key === k));
   // Niveaux dynamiques selon le mode
   const levels = mode === 'client' ? ['Client', 'Projet', 'Consultant'] : ['Consultant', 'Projet'];
@@ -686,6 +776,20 @@ function ReportTable({ report, buckets, selectedCols, mode }) {
                   {hasKids && (
                     <span style={{ fontSize: '0.6rem', color: 'var(--muted)', fontWeight: 600 }}>· {r.children.length} {levels[r.depth + 1]?.toLowerCase() || 'enfant'}{r.children.length > 1 ? 's' : ''}</span>
                   )}
+                  {(() => {
+                    if (!isAdmin || mode !== 'client' || r.depth !== 0 || !onManageClient) return null;
+                    const id = r.key.replace(/^c:/, '');
+                    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                    if (!uuidRe.test(id)) return null;
+                    return (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onManageClient(id, r.label); }}
+                        title="Gérer les responsables du client"
+                        style={{ marginLeft: 4, padding: '2px 6px', border: '1px solid var(--lavender)', background: 'var(--white)', color: 'var(--muted)', borderRadius: 4, fontSize: '0.62rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                        👥 Responsables
+                      </button>
+                    );
+                  })()}
                 </div>
                 {r.extra && <div style={{ fontSize: '0.66rem', color: 'var(--muted)' }}>{r.extra}</div>}
               </div>

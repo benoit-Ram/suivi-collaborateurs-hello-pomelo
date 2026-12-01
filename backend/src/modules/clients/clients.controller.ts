@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req } from '@nestjs/common';
 import { ClientsService } from './clients.service';
 import { Roles } from '../auth/auth.guard';
 
@@ -23,4 +23,20 @@ export class ClientsController {
   @Roles('admin')
   @Delete(':id')
   delete(@Param('id') id: string) { return this.service.delete(id); }
+
+  // ─── Responsables du client (m:n) ─────────────────────────────
+  @Get(':id/responsables')
+  listResponsables(@Param('id') id: string) { return this.service.listResponsables(id); }
+
+  @Roles('admin')
+  @Post(':id/responsables')
+  addResponsable(@Param('id') id: string, @Body() dto: { collaborateur_id: string }, @Req() req: any) {
+    return this.service.addResponsable(id, dto.collaborateur_id, req.user?.sub || req.user?.id || null);
+  }
+
+  @Roles('admin')
+  @Delete(':id/responsables/:pairingId')
+  removeResponsable(@Param('id') id: string, @Param('pairingId') pairingId: string) {
+    return this.service.removeResponsable(id, pairingId);
+  }
 }

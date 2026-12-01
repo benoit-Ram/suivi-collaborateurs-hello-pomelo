@@ -63,6 +63,58 @@ export class ProjetsService {
     return match;
   }
 
+  /**
+   * Retourne les ids de missions visibles pour un utilisateur donné :
+   * admin → toutes ; sinon, union des missions dont il est
+   * - propriétaire (mission_proprietaires)
+   * - directeur de la BU
+   * - responsable d'un client associé (client_responsables)
+   * Retourne également client_ids et is_admin pour que le frontend élargisse
+   * les filtres sans refaire de requête.
+   */
+  async getRapportScope(userId: string | undefined, isAdmin: boolean) {
+    if (isAdmin) {
+      return { is_admin: true, mission_ids: null as any, client_ids: null as any };
+    }
+    if (!userId) return { is_admin: false, mission_ids: [] as string[], client_ids: [] as string[] };
+
+    const ownedMissions = await this.dbSvc.db
+      .selectFrom('mission_proprietaires')
+      .select('mission_id')
+      .where('collaborateur_id', '=', userId)
+      .execute();
+
+    const buMissions = await this.dbSvc.db
+      .selectFrom('missions as m')
+      .innerJoin('business_units as bu', 'bu.id', 'm.bu_id')
+      .select('m.id')
+      .where('bu.directeur_id', '=', userId)
+      .execute();
+
+    const clientRows = await this.dbSvc.db
+      .selectFrom('client_responsables')
+      .select('client_id')
+      .where('collaborateur_id', '=', userId)
+      .execute();
+    const clientIds = [...new Set(clientRows.map(r => r.client_id))];
+
+    let clientMissions: { id: string }[] = [];
+    if (clientIds.length > 0) {
+      clientMissions = await this.dbSvc.db
+        .selectFrom('missions')
+        .select('id')
+        .where('client_id', 'in', clientIds as any)
+        .execute();
+    }
+
+    const missionIds = [...new Set([
+      ...ownedMissions.map(m => m.mission_id).filter((x): x is string => !!x),
+      ...buMissions.map(m => m.id),
+      ...clientMissions.map(m => m.id),
+    ])];
+    return { is_admin: false, mission_ids: missionIds, client_ids: clientIds };
+  }
+
   // ─── Création (vérifie droit directeur BU) ──────────────────────────────────
   async create(dto: any, userId?: string, isAdmin?: boolean) {
     if (!dto?.nom?.trim()) throw new BadRequestException('nom requis');
