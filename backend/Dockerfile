@@ -23,8 +23,11 @@ RUN npm prune --omit=dev
 FROM node:22-alpine AS runtime
 WORKDIR /app
 
-# Upgrade des paquets Alpine (CVE fixes) + tini comme PID 1 pour forwarder SIGTERM
-RUN apk upgrade --no-cache && apk add --no-cache tini
+# Upgrade des paquets Alpine (CVE fixes) + tini comme PID 1 pour forwarder SIGTERM.
+# Retire aussi npm global (cf. CVE-2026-137199 sur cross-spawn embarqué dans npm) :
+# l'app runtime n'a besoin que de `node`, pas de `npm`.
+RUN apk upgrade --no-cache && apk add --no-cache tini \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 # Copie des artefacts build + node_modules prod
 COPY --from=builder /app/node_modules ./node_modules
