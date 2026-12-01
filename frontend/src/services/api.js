@@ -82,8 +82,14 @@ export const api = {
   listClientResponsables: (id) => request(`/clients/${id}/responsables`),
   addClientResponsable: (id, collaborateurId) => request(`/clients/${id}/responsables`, { method: 'POST', body: { collaborateur_id: collaborateurId } }),
   removeClientResponsable: (id, pairingId) => request(`/clients/${id}/responsables/${pairingId}`, { method: 'DELETE' }),
-  getRapportScope: () => request('/projets/scope'),
-  getMyBu: (year) => request('/referentiels/business-units/mine' + (year ? `?year=${year}` : '')),
+  getRapportScope: (forCollab) => request('/projets/scope' + (forCollab ? `?for_collab=${forCollab}` : '')),
+  getMyBu: (year, forCollab) => {
+    const p = new URLSearchParams();
+    if (year) p.set('year', year);
+    if (forCollab) p.set('for_collab', forCollab);
+    const qs = p.toString();
+    return request('/referentiels/business-units/mine' + (qs ? `?${qs}` : ''));
+  },
 
   // Missions
   getMissions: (filters) => request('/missions?' + new URLSearchParams(filters || {})),

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader, Badge, Avatar, Modal } from '../../components/UI';
 import { api } from '../../services/api';
 import { useData } from '../../services/DataContext';
@@ -296,6 +297,8 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
 export default function Rapport() {
   const { collabs } = useData();
   const { isAdmin } = useAuth();
+  const [searchParams] = useSearchParams();
+  const impersonateId = isAdmin ? searchParams.get('impersonate') : null;
   const [scope, setScope] = useState(null); // {is_admin, mission_ids|null, client_ids|null}
   const [view, setView] = useState('staffing');
   const [manageClient, setManageClient] = useState(null); // {id, nom} pour modal responsables
@@ -324,9 +327,9 @@ export default function Rapport() {
       api.listBusinessUnits().catch(() => []),
       api.listBureaux().catch(() => []),
       api.listCategories().catch(() => []),
-      api.getRapportScope().catch(() => ({ is_admin: !!isAdmin, mission_ids: null, client_ids: null })),
+      api.getRapportScope(impersonateId).catch(() => ({ is_admin: !!isAdmin && !impersonateId, mission_ids: null, client_ids: null })),
     ]).then(([b, bg, c, sc]) => { setBus(b); setBureaux(bg); setCategories(c); setScope(sc); });
-  }, [isAdmin]);
+  }, [isAdmin, impersonateId]);
 
   useEffect(() => {
     setLoading(true);

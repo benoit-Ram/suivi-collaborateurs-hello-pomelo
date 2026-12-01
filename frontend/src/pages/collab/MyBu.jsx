@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader, Avatar, Badge, StatCard, EmptyState, fmtDate } from '../../components/UI';
 import { api } from '../../services/api';
+import { useAuth } from '../../services/AuthContext';
 
 /**
  * Vue "Ma BU" pour un directeur de BU.
@@ -15,14 +16,17 @@ import { api } from '../../services/api';
  */
 export default function MyBu() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { isAdmin } = useAuth();
+  const impersonateId = isAdmin ? searchParams.get('impersonate') : null;
   const [data, setData] = useState(null);
   const [year, setYear] = useState(new Date().getFullYear());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setLoading(true);
-    api.getMyBu(year).then(setData).catch(() => setData(null)).finally(() => setLoading(false));
-  }, [year]);
+    api.getMyBu(year, impersonateId).then(setData).catch(() => setData(null)).finally(() => setLoading(false));
+  }, [year, impersonateId]);
 
   if (loading) {
     return (
@@ -111,7 +115,7 @@ export default function MyBu() {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {projets.map(p => (
-              <div key={p.id} className="card" style={{ padding: 14, cursor: 'pointer' }} onClick={() => navigate(`/collab/rapport?projet=${p.id}`)}>
+              <div key={p.id} className="card" style={{ padding: 14, cursor: 'pointer' }} onClick={() => navigate(`/collab/rapport?projet=${p.id}${impersonateId ? `&impersonate=${impersonateId}` : ''}`)}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                   <div style={{ flex: 1, minWidth: 180 }}>
                     <div style={{ fontWeight: 500, color: 'var(--blue-900)', fontSize: '0.95rem', fontFamily: "'Fustat', sans-serif" }}>{p.nom}</div>
@@ -132,7 +136,7 @@ export default function MyBu() {
           </div>
         )}
         <div style={{ marginTop: 16, display: 'flex', justifyContent: 'center' }}>
-          <button className="btn btn-primary" onClick={() => navigate('/collab/rapport')}>Voir le rapport détaillé →</button>
+          <button className="btn btn-primary" onClick={() => navigate(`/collab/rapport${impersonateId ? `?impersonate=${impersonateId}` : ''}`)}>Voir le rapport détaillé →</button>
         </div>
       </div>
     </div>

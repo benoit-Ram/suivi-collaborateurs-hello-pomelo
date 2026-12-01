@@ -68,13 +68,14 @@ export default function CollabLayout() {
   const panelRef = useRef(null);
   const [hasScope, setHasScope] = useState(false);
   const [isBuDirector, setIsBuDirector] = useState(false);
+  // Impersonation : un admin qui visite /collab?impersonate=<id> doit voir le scope
+  // du collab impersonné, pas le sien. Déclaré en haut pour partager avec les hooks.
+  const impersonateQueryId = isAdmin ? (searchParams.get('impersonate') || null) : null;
 
-  // Détecte si l'utilisateur est owner / co-owner / directeur BU / responsable client
-  // pour afficher le lien vers le rapport filtré, et s'il dirige une BU pour "Ma BU".
   useEffect(() => {
-    api.getRapportScope().then(sc => setHasScope(!!sc && (sc.is_admin || (sc.mission_ids && sc.mission_ids.length > 0)))).catch(() => setHasScope(false));
-    api.getMyBu().then(bu => setIsBuDirector(!!bu)).catch(() => setIsBuDirector(false));
-  }, []);
+    api.getRapportScope(impersonateQueryId).then(sc => setHasScope(!!sc && (sc.is_admin || (sc.mission_ids && sc.mission_ids.length > 0)))).catch(() => setHasScope(false));
+    api.getMyBu(null, impersonateQueryId).then(bu => setIsBuDirector(!!bu)).catch(() => setIsBuDirector(false));
+  }, [isAdmin, impersonateQueryId]);
 
   // Impersonate mode : réservé aux admins. Un non-admin qui bidouille l'URL
   // ne doit pas voir le nom/photo d'un autre collab dans le header (fuite UX,

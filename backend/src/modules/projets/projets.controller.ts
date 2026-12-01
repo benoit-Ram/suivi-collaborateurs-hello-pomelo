@@ -18,9 +18,15 @@ export class ProjetsController {
    * complète pour cohérence côté UI.
    */
   @Get('scope')
-  scope(@Req() req: any) {
+  scope(@Req() req: any, @Query('for_collab') forCollab?: string) {
     const u = req.user || {};
     const isAdmin = !!(u.isAdmin || u.isSuperAdmin || u.is_admin);
+    // Admin peut demander le scope d'un autre collab via ?for_collab=<id> (impersonation).
+    // Si forCollab est fourni par un admin, on calcule le scope de ce collab comme s'il
+    // n'était pas admin — pour refléter ce qu'il verrait vraiment.
+    if (isAdmin && forCollab) {
+      return this.svc.getRapportScope(forCollab, false);
+    }
     return this.svc.getRapportScope(u.sub || u.id, isAdmin);
   }
 

@@ -49,9 +49,13 @@ export class ReferentielsController {
    * Retourne null si l'utilisateur ne dirige aucune BU.
    */
   @Get('business-units/mine')
-  mine(@Req() req: any, @Query('year') yearStr?: string) {
+  mine(@Req() req: any, @Query('year') yearStr?: string, @Query('for_collab') forCollab?: string) {
     const year = parseInt(yearStr || '0', 10) || new Date().getFullYear();
-    return this.svc.getMyBu(req.user?.sub || req.user?.id, year);
+    const u = req.user || {};
+    const isAdmin = !!(u.isAdmin || u.isSuperAdmin || u.is_admin);
+    // Admin peut impersonner un collab via ?for_collab=<id> (utile en vue admin).
+    const targetId = isAdmin && forCollab ? forCollab : (u.sub || u.id);
+    return this.svc.getMyBu(targetId, year);
   }
 
   @Post('business-units')
