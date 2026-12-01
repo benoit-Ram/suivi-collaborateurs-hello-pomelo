@@ -477,4 +477,131 @@ export class NaptaService {
     await this.dbSvc.db.deleteFrom('project_managers').where('project_name', '=', projectName).execute();
     return { deleted: true };
   }
+
+  /**
+   * Matérialise les lignes napta_staffing d'une année en missions + assignments natifs.
+   * Pour chaque projet Napta rencontré :
+   *   - crée la mission si absente (match par nom, fallback par id_externe = napta_project_id)
+   *   - lie à une BU si le nom business_unit_project matche un business_units.nom
+   *   - lie à la catégorie "Projet clients" par défaut
+   * Pour chaque staffing (collab × projet × fenêtre temps) :
+   *   - crée un assignment si absent (unique sur (mission_id, collaborateur_id, date_debut))
+   *   - taux_staffing dérivé du util_rate max sur la période
+   *   - TJM = daily_fee de la ligne Napta
+   * dry_run = true : calcule et retourne le plan sans écrire.
+   */
+  async materializeToNative(year: number, dryRun: boolean): Promise<any> {
+    const db = this.dbSvc.db;
+
+    // 1. Charger toutes les lignes napta_staffing de l'année (projets uniquement, pas Empty)
+    const naptaRows: any[] = await db
+      .selectFrom('napta_staffing')
+      .selectAll()
+      .where('period_start_date', '>=', (`${year}-01-01`) as any)
+      .where('period_start_date', '<=', (`${year}-12-31`) as any)
+      .where('project', 'is not', null)
+      .execute();
+
+    // 2. Référentiels utiles
+    const bus: any[] = await db.selectFrom('business_units').select(['id', 'nom']).execute();
+    const cats: any[] = await db.selectFrom('project_categories').select(['id', 'nom']).execute();
+    const catClientId = cats.find(c => c.nom === 'Projet clients')?.id || null;
+    const buByName: Record<string, string> = Object.fromEntries(bus.map(b => [b.nom.toLowerCase(), b.id]));
+
+    const existingMissions: any[] = await db.selectFrom('missions').select(['id', 'nom', 'id_externe']).execute();
+    const missionByKey = new Map<string, string>();
+    existingMissions.forEach(m => {
+      if (m.nom) missionByKey.set(('n:' + m.nom.toLowerCase().trim()), m.id);
+      if (m.id_externe) missionByKey.set(('e:' + m.id_externe), m.id);
+    });
+
+    // 3. Regrouper par (projet) pour créer/retrouver la mission
+    const projectsIndex = new Map<string, any>();
+    for (const r of naptaRows) {
+      if (!r.collaborateur_id) continue; // ignorer les lignes non matchées à un collab local
+      const key = r.napta_project_id ? 'e:' + r.napta_project_id : 'n:' + (r.project || '').toLowerCase().trim();
+      if (!projectsIndex.has(key)) {
+        projectsIndex.set(key, {
+          key,
+          nom: r.project,
+          id_externe: r.napta_project_id || null,
+          client: r.client || null,
+          bu_id: r.business_unit_project ? buByName[r.business_unit_project.toLowerCase()] || null : null,
+          rows: [],
+        });
+      }
+      projectsIndex.get(key).rows.push(r);
+    }
+
+    const plan: { missions_created: number; missions_existing: number; assignments_created: number; assignments_existing: number; details: any[] } = {
+      missions_created: 0, missions_existing: 0, assignments_created: 0, assignments_existing: 0, details: [],
+    };
+
+    for (const [key, p] of projectsIndex.entries()) {
+      // Mission : retrouve ou crée
+      let missionId = missionByKey.get(key);
+      if (!missionId) {
+        if (!dryRun) {
+          const created: any = await db.insertInto('missions').values({
+            nom: p.nom || 'Projet Napta sans nom',
+            client: p.client || 'Napta',
+            id_externe: p.id_externe,
+            bu_id: p.bu_id,
+            category_id: catClientId,
+            statut: 'en_cours',
+          } as any).returningAll().executeTakeFirstOrThrow();
+          missionId = created.id;
+          missionByKey.set(key, missionId!);
+        }
+        plan.missions_created++;
+      } else {
+        plan.missions_existing++;
+      }
+
+      // Assignments : un par collab × plage {min(staffing_start) → max(staffing_end)}
+      const byCollab = new Map<string, any[]>();
+      for (const r of p.rows) {
+        if (!byCollab.has(r.collaborateur_id)) byCollab.set(r.collaborateur_id, []);
+        byCollab.get(r.collaborateur_id)!.push(r);
+      }
+
+      for (const [collabId, rows] of byCollab.entries()) {
+        const starts = rows.map(r => r.staffing_start_date).filter(Boolean).sort();
+        const ends = rows.map(r => r.staffing_end_date).filter(Boolean).sort();
+        const dateDebut = starts[0] || rows[0].period_start_date;
+        const dateFin = ends[ends.length - 1] || null;
+        const maxUtil = rows.reduce((m, r) => Math.max(m, Number(r.util_rate || 0)), 0);
+        const taux = Math.round(Math.min(maxUtil, 1) * 100);
+        const dailyFee = rows.map(r => Number(r.daily_fee || 0)).filter(x => x > 0)[0] || null;
+
+        // Idempotence : match sur (mission_id, collaborateur_id, date_debut)
+        const existing = missionId ? await db
+          .selectFrom('assignments')
+          .select(['id'])
+          .where('mission_id', '=', missionId)
+          .where('collaborateur_id', '=', collabId)
+          .where('date_debut', '=', dateDebut as any)
+          .executeTakeFirst() : null;
+
+        if (!existing) {
+          if (!dryRun && missionId) {
+            await db.insertInto('assignments').values({
+              mission_id: missionId,
+              collaborateur_id: collabId,
+              date_debut: dateDebut,
+              date_fin: dateFin,
+              taux_staffing: taux,
+              tjm: dailyFee,
+              statut: 'actif',
+            } as any).execute();
+          }
+          plan.assignments_created++;
+        } else {
+          plan.assignments_existing++;
+        }
+      }
+    }
+
+    return { ...plan, dry_run: dryRun, year };
+  }
 }

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, ForbiddenException } from '@nestjs/common';
 import { ReferentielsService } from './referentiels.service';
 
 @Controller('referentiels')
@@ -19,17 +19,25 @@ export class ReferentielsController {
   deleteBureau(@Param('id') id: string) { return this.svc.deleteBureau(id); }
 
   // ── Catégories projet ───────────────
+  // Figées en base (migration 12_categories_fixes.sql) : Projet clients / Appel d'offre /
+  // Projet interne. On expose uniquement GET ; create/update/delete sont refusés.
   @Get('categories')
   listCategories() { return this.svc.listCategories(); }
 
   @Post('categories')
-  createCategorie(@Body() dto: any) { return this.svc.createCategorie(dto); }
+  createCategorie() {
+    throw new ForbiddenException('Les catégories sont figées et ne peuvent pas être modifiées.');
+  }
 
   @Patch('categories/:id')
-  updateCategorie(@Param('id') id: string, @Body() dto: any) { return this.svc.updateCategorie(id, dto); }
+  updateCategorie() {
+    throw new ForbiddenException('Les catégories sont figées et ne peuvent pas être modifiées.');
+  }
 
   @Delete('categories/:id')
-  deleteCategorie(@Param('id') id: string) { return this.svc.deleteCategorie(id); }
+  deleteCategorie() {
+    throw new ForbiddenException('Les catégories sont figées et ne peuvent pas être modifiées.');
+  }
 
   // ── Business Units ──────────────────
   @Get('business-units')

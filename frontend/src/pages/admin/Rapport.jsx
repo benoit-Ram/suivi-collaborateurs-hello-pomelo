@@ -467,13 +467,7 @@ export default function Rapport() {
       {loading && (!report || report.rows.length === 0) ? (
         <div className="card" style={{ padding: 30, textAlign: 'center', color: 'var(--muted)' }}>Chargement…</div>
       ) : !hasData ? (
-        <div className="card" style={{ padding: 30, textAlign: 'center', borderLeft: '4px solid var(--blue)' }}>
-          <div style={{ fontSize: '1.8rem', marginBottom: 8 }}>📊</div>
-          <div style={{ color: 'var(--navy)', fontWeight: 700, marginBottom: 4 }}>Aucune donnée pour cette période et ces filtres</div>
-          <div style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
-            Les rapports s'appuient sur les assignments et time_entries natifs de l'app. La golden data vit encore dans Napta — bascule prévue après go-live complet.
-          </div>
-        </div>
+        <EmptyStateWithImport year={new Date(range.from).getFullYear()} onImported={() => { setRange(r => ({ ...r })); }} />
       ) : (
         <ReportTable report={report} buckets={buckets} selectedCols={selectedCols} mode={mode} />
       )}
@@ -555,6 +549,93 @@ function MultiSelectFilter({ label, selected, onChange, options }) {
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Empty state qui propose d'importer les data Napta en missions + assignments natifs.
+ * Une fois importé, les lignes deviennent éditables dans la fiche projet et visibles ici.
+ */
+function EmptyStateWithImport({ year, onImported }) {
+  const [plan, setPlan] = React.useState(null);
+  const [loading, setLoading] = React.useState(false);
+  const [err, setErr] = React.useState(null);
+  const [done, setDone] = React.useState(null);
+
+  const preview = async () => {
+    setLoading(true); setErr(null);
+    try {
+      const p = await api.naptaMaterialize(year, true);
+      setPlan(p);
+    } catch (e) { setErr(e?.message || 'Erreur'); }
+    finally { setLoading(false); }
+  };
+  const apply = async () => {
+    setLoading(true); setErr(null);
+    try {
+      const p = await api.naptaMaterialize(year, false);
+      setDone(p);
+      onImported?.();
+    } catch (e) { setErr(e?.message || 'Erreur'); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <div className="card" style={{ padding: 24, borderLeft: '4px solid var(--blue)' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+        <div style={{ fontSize: '1.8rem' }}>📊</div>
+        <div style={{ flex: 1 }}>
+          <div style={{ color: 'var(--navy)', fontWeight: 700, fontSize: '1rem', marginBottom: 6 }}>Aucune donnée native pour cette période</div>
+          <div style={{ color: 'var(--muted)', fontSize: '0.88rem', marginBottom: 14, lineHeight: 1.5 }}>
+            Les rapports s'appuient sur les <strong>assignments</strong> et <strong>time_entries</strong> natifs de l'app.
+            La data Napta importée en CSV reste dans <code>napta_staffing</code>, mais n'est pas lue par ce module.
+            Tu peux la matérialiser en missions + assignments natifs — ils deviennent alors modifiables dans la fiche projet
+            et les nouveaux assignments peuvent être ajoutés manuellement.
+          </div>
+
+          {!plan && !done && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn btn-primary btn-sm" onClick={preview} disabled={loading}>
+                {loading ? 'Analyse…' : `🔍 Prévisualiser l'import Napta ${year}`}
+              </button>
+              <a href="https://app.napta.io" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none' }}>
+                Ouvrir Napta ↗
+              </a>
+            </div>
+          )}
+
+          {plan && !done && (
+            <div style={{ marginTop: 6 }}>
+              <div style={{ padding: 14, background: 'var(--bg-info)', borderRadius: 10, fontSize: '0.85rem', color: 'var(--text-info)', marginBottom: 12 }}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>Plan d'import pour {plan.year} :</div>
+                <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
+                  <li><strong>{plan.missions_created}</strong> missions à créer · <strong>{plan.missions_existing}</strong> déjà présentes</li>
+                  <li><strong>{plan.assignments_created}</strong> assignments à créer · <strong>{plan.assignments_existing}</strong> déjà présents</li>
+                </ul>
+                <div style={{ marginTop: 10, fontSize: '0.78rem', opacity: 0.85 }}>
+                  Idempotent : relancer l'opération ne duplique rien. Les missions créées sont rangées en catégorie <em>Projet clients</em>.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button className="btn btn-primary btn-sm" onClick={apply} disabled={loading}>
+                  {loading ? 'Import…' : '✓ Confirmer l\'import'}
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={() => setPlan(null)}>Annuler</button>
+              </div>
+            </div>
+          )}
+
+          {done && (
+            <div style={{ padding: 14, background: 'var(--bg-good, #E6F7F0)', borderRadius: 10, fontSize: '0.88rem', color: 'var(--good, #0E9F6E)' }}>
+              ✓ Import terminé : <strong>{done.missions_created}</strong> missions et <strong>{done.assignments_created}</strong> assignments créés.
+              Les données apparaîtront dans le rapport au prochain chargement.
+            </div>
+          )}
+
+          {err && <div style={{ color: 'var(--text-danger)', fontSize: '0.82rem', marginTop: 10 }}>⚠️ {err}</div>}
+        </div>
+      </div>
     </div>
   );
 }

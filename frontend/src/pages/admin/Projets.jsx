@@ -349,8 +349,16 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
   const validateStep = (idx) => {
     if (idx === 0) {
       if (!form.nom.trim()) return 'Nom de projet requis';
-      if (!form.client.trim() && !form.client_id) return 'Client requis';
+      if (!form.category_id) return 'Catégorie requise';
       if (!form.bu_id) return 'Business Unit requise';
+      const cat = (categories || []).find(c => c.id === form.category_id);
+      const catName = cat?.nom;
+      if (catName !== 'Projet interne' && !form.client.trim() && !form.client_id) {
+        return catName === "Appel d'offre" ? 'Nom du prospect requis' : 'Client requis';
+      }
+      if (catName === "Appel d'offre" && !form.ao_reference.trim()) {
+        return "Référence AO requise";
+      }
     }
     return null;
   };
@@ -373,6 +381,12 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
     try {
       const { co_proprietaires_ids, ...rest } = form;
       const dto = { ...rest };
+      // Nettoyage selon la catégorie : Projet interne n'a pas de variables de prix ni de client.
+      if (isInterne) {
+        dto.tjm = null; dto.budget_vendu = null; dto.enveloppe_jours_hommes = null; dto.frais = null;
+        dto.methode_facturation = null; dto.client = 'Hello Pomelo (interne)'; dto.client_id = null;
+      }
+      if (!isAO) dto.ao_reference = null;
       Object.keys(dto).forEach(k => { if (dto[k] === '') delete dto[k]; });
       const created = await api.createProjet(dto);
       for (const coId of (co_proprietaires_ids || [])) {
@@ -388,6 +402,10 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
   const step = WIZARD_STEPS[stepIdx].key;
   const isLast = stepIdx === WIZARD_STEPS.length - 1;
   const ownerLabel = form.responsable_id ? collabs.find(c => c.id === form.responsable_id) : null;
+  const selectedCat = (categories || []).find(c => c.id === form.category_id);
+  const catName = selectedCat?.nom || '';
+  const isAO = catName === "Appel d'offre";
+  const isInterne = catName === 'Projet interne';
 
   return (
     <Modal open={open} onClose={onClose} title="Nouveau projet">
@@ -419,20 +437,22 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
           <Field label="Nom du projet *">
             <input value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} placeholder="Ex: Refonte intranet Acme" autoFocus />
           </Field>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Field label="Client (nom libre) *">
-              <input value={form.client} onChange={e => setForm({ ...form, client: e.target.value })} placeholder="Ex: Acme Corp" />
-            </Field>
-            <Field label="Client référentiel (opt.)">
-              <select value={form.client_id} onChange={e => {
-                const c = clients.find(x => x.id === e.target.value);
-                setForm({ ...form, client_id: e.target.value, client: c?.nom || form.client });
-              }}>
-                <option value="">—</option>
-                {(clients || []).map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
-              </select>
-            </Field>
-          </div>
+          {!isInterne && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <Field label={isAO ? 'Prospect *' : 'Client (nom libre) *'}>
+                <input value={form.client} onChange={e => setForm({ ...form, client: e.target.value })} placeholder={isAO ? 'Nom du prospect — ex : Acme Corp' : 'Ex: Acme Corp'} />
+              </Field>
+              <Field label={isAO ? 'Prospect référentiel (opt.)' : 'Client référentiel (opt.)'}>
+                <select value={form.client_id} onChange={e => {
+                  const c = clients.find(x => x.id === e.target.value);
+                  setForm({ ...form, client_id: e.target.value, client: c?.nom || form.client });
+                }}>
+                  <option value="">—</option>
+                  {(clients || []).map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
+                </select>
+              </Field>
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
             <Field label="Business Unit *">
               <select value={form.bu_id} onChange={e => setForm({ ...form, bu_id: e.target.value })}>
@@ -440,7 +460,7 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
                 {bus.map(b => <option key={b.id} value={b.id}>{b.nom}</option>)}
               </select>
             </Field>
-            <Field label="Catégorie">
+            <Field label="Catégorie *">
               <select value={form.category_id} onChange={e => setForm({ ...form, category_id: e.target.value })}>
                 <option value="">—</option>
                 {categories.map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
@@ -472,13 +492,18 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
               </select>
             </Field>
           </div>
-          {form.statut === 'avant_vente' && (
-            <Field label="Référence AO (appel d'offres)">
+          {isAO && (
+            <Field label="Référence AO (nom du prospect / de l'appel d'offres) *">
               <input value={form.ao_reference} onChange={e => setForm({ ...form, ao_reference: e.target.value })} placeholder="Ex: AO-2026-12 / Acme Transformation" />
               <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 4 }}>
-                Toutes les avant-ventes qui partagent cette référence seront regroupées sous le même AO dans la liste.
+                Tous les lots d'un même AO seront regroupés sous cette référence dans la liste des projets.
               </div>
             </Field>
+          )}
+          {isInterne && (
+            <div style={{ padding: 10, background: 'var(--bg-info)', borderRadius: 8, fontSize: '0.78rem', color: 'var(--text-info)' }}>
+              💡 Projet interne : pas de variables de prix (TJM, budget, marge) ni de client à saisir. Seul un descriptif est demandé à l'étape Cadrage.
+            </div>
           )}
         </>)}
 
@@ -524,38 +549,42 @@ function ProjetFormModal({ open, onClose, onSaved, bus, bureaux, categories, cli
               <input type="date" value={form.date_fin} onChange={e => setForm({ ...form, date_fin: e.target.value })} />
             </Field>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-            <Field label="TJM facturé (€)">
-              <input type="number" value={form.tjm} onChange={e => setForm({ ...form, tjm: e.target.value })} placeholder="Ex: 650" />
-            </Field>
-            <Field label="Budget vendu (€)">
-              <input type="number" value={form.budget_vendu} onChange={e => setForm({ ...form, budget_vendu: e.target.value })} />
-            </Field>
-            <Field label="Facturation">
-              <select value={form.methode_facturation} onChange={e => setForm({ ...form, methode_facturation: e.target.value })}>
-                <option value="regie">Régie</option>
-                <option value="forfait">Forfait</option>
-                <option value="success_fee">Success fee</option>
-              </select>
-            </Field>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-            <Field label="Enveloppe jours-hommes">
-              <input type="number" step="0.5" value={form.enveloppe_jours_hommes} onChange={e => setForm({ ...form, enveloppe_jours_hommes: e.target.value })} placeholder="Ex: 42" />
-            </Field>
-            <Field label="Frais (€)">
-              <input type="number" value={form.frais} onChange={e => setForm({ ...form, frais: e.target.value })} placeholder="0" />
-            </Field>
-            <Field label="ID externe (Napta…)">
-              <input value={form.id_externe} onChange={e => setForm({ ...form, id_externe: e.target.value })} placeholder="ID mapping" />
-            </Field>
-          </div>
-          <Field label="Description">
-            <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} placeholder="Contexte, périmètre, livrables attendus…" />
+          {!isInterne && (<>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+              <Field label="TJM facturé (€)">
+                <input type="number" value={form.tjm} onChange={e => setForm({ ...form, tjm: e.target.value })} placeholder="Ex: 650" />
+              </Field>
+              <Field label="Budget vendu (€)">
+                <input type="number" value={form.budget_vendu} onChange={e => setForm({ ...form, budget_vendu: e.target.value })} />
+              </Field>
+              <Field label="Facturation">
+                <select value={form.methode_facturation} onChange={e => setForm({ ...form, methode_facturation: e.target.value })}>
+                  <option value="regie">Régie</option>
+                  <option value="forfait">Forfait</option>
+                  <option value="success_fee">Success fee</option>
+                </select>
+              </Field>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+              <Field label="Enveloppe jours-hommes">
+                <input type="number" step="0.5" value={form.enveloppe_jours_hommes} onChange={e => setForm({ ...form, enveloppe_jours_hommes: e.target.value })} placeholder="Ex: 42" />
+              </Field>
+              <Field label="Frais (€)">
+                <input type="number" value={form.frais} onChange={e => setForm({ ...form, frais: e.target.value })} placeholder="0" />
+              </Field>
+              <Field label="ID externe (Napta…)">
+                <input value={form.id_externe} onChange={e => setForm({ ...form, id_externe: e.target.value })} placeholder="ID mapping" />
+              </Field>
+            </div>
+          </>)}
+          <Field label={isInterne ? 'Descriptif *' : 'Description'}>
+            <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows={isInterne ? 6 : 3} placeholder={isInterne ? 'Objectif du projet interne, périmètre, livrables attendus…' : 'Contexte, périmètre, livrables attendus…'} />
           </Field>
-          <div style={{ fontSize: '0.78rem', color: 'var(--muted)', fontStyle: 'italic' }}>
-            Les postes attendus et le staffing initial se gèrent dans la fiche projet après création.
-          </div>
+          {!isInterne && (
+            <div style={{ fontSize: '0.78rem', color: 'var(--muted)', fontStyle: 'italic' }}>
+              Les postes attendus et le staffing initial se gèrent dans la fiche projet après création.
+            </div>
+          )}
         </>)}
       </div>
 

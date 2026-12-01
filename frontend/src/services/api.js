@@ -118,6 +118,7 @@ export const api = {
   // Napta staffing
   naptaImport: (filename, csv_text, uploaded_by, notes) => request('/napta/imports', { method: 'POST', body: { filename, csv_text, uploaded_by, notes } }),
   naptaListImports: () => request('/napta/imports'),
+  naptaMaterialize: (year, dryRun = false) => request('/napta/materialize', { method: 'POST', body: { year, dry_run: dryRun } }),
   naptaDeleteImport: (id) => request(`/napta/imports/${id}`, { method: 'DELETE' }),
   naptaGetStaffing: (collabId, year) => request(`/napta/staffing?collab_id=${collabId}&year=${year}`),
   naptaGetCollabs: (year) => request(`/napta/collabs?year=${year}`),

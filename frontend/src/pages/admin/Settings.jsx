@@ -664,24 +664,38 @@ function BureauxAdmin({ showToast }) {
   />;
 }
 
-function CategoriesAdmin({ showToast }) {
+function CategoriesAdmin() {
   const [items, setItems] = useState(null);
-  const load = () => api.listCategories().then(setItems).catch(() => setItems([]));
-  useEffect(() => { load(); }, []);
-  return <SimpleListAdmin
-    title="🏷️ Catégories de projet"
-    items={items}
-    placeholder="Nom (Conseil, Build...)"
-    extraField={{ key: 'couleur', placeholder: '#4F46E5' }}
-    renderItem={it => (
-      <span>
-        <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: it.couleur || 'var(--muted)', marginRight: 6, verticalAlign: 'middle' }} />
-        <strong>{it.nom}</strong>
-      </span>
-    )}
-    onCreate={async dto => { try { await api.createCategorie(dto); load(); showToast('Catégorie créée'); } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); throw e; } }}
-    onDelete={async id => { try { await api.deleteCategorie(id); load(); showToast('Catégorie supprimée'); } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); } }}
-  />;
+  useEffect(() => { api.listCategories().then(setItems).catch(() => setItems([])); }, []);
+  return (
+    <div className="card" style={{ padding: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+        <div className="section-title" style={{ margin: 0, flex: 1 }}>🏷️ Catégories de projet</div>
+        <span style={{ fontSize: '0.65rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '3px 8px', borderRadius: 6, background: 'var(--bg-info)', color: 'var(--text-info)' }}>Figées</span>
+      </div>
+      <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 12 }}>
+        Les catégories sont figées et non modifiables. Elles conditionnent le formulaire de création d'un projet.
+      </div>
+      {items === null ? <div style={{ color: 'var(--muted)', fontSize: '0.82rem' }}>Chargement…</div> : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {items.map(it => (
+            <div key={it.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'var(--offwhite)', borderRadius: 8 }}>
+              <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: it.couleur || 'var(--muted)' }} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.88rem' }}>{it.nom}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+                  {it.nom === 'Projet clients' && 'Projet facturable — TJM, budget, marge suivis'}
+                  {it.nom === "Appel d'offre" && "Avant-vente, caractérisée par le nom du prospect (champ AO)"}
+                  {it.nom === 'Projet interne' && 'Descriptif seul — pas de variables de prix'}
+                </div>
+              </div>
+              <span style={{ fontSize: '0.65rem', color: 'var(--muted)' }}>🔒</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function BusinessUnitsAdmin({ showToast, collabs }) {

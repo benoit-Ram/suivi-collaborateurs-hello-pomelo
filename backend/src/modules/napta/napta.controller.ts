@@ -28,6 +28,16 @@ export class NaptaController {
     return this.svc.deleteImport(id);
   }
 
+  // ─── Matérialisation Napta → tables natives (missions + assignments) ───
+  // Prend toutes les lignes napta_staffing d'une ou plusieurs années et crée
+  // les missions et assignments correspondants. Idempotent sur (project, year).
+  @Post('materialize')
+  @HttpCode(200)
+  materialize(@Body() body: { year?: number; dry_run?: boolean }) {
+    const year = Number(body?.year) || new Date().getFullYear();
+    return this.svc.materializeToNative(year, !!body?.dry_run);
+  }
+
   // ─── Staffing (lecture, tous rôles) ───
   @Get('staffing')
   async getStaffing(@Query('collab_id') collabId: string, @Query('year') yearStr: string) {
