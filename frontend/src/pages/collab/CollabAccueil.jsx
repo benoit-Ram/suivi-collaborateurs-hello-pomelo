@@ -25,12 +25,13 @@ export default function CollabAccueil() {
   const [selectedId, setSelectedId] = useState('');
   const [tab, setTab] = useState('accueil');
   const [hasScope, setHasScope] = useState(false);
-  const [isBuDirector, setIsBuDirector] = useState(false);
+  const [hasBu, setHasBu] = useState(false);
 
-  // Détecte si l'utilisateur (ou l'impersonné) dirige une BU / a un scope rapport.
+  // Détecte si l'utilisateur (ou l'impersonné) est rattaché à une BU (membre ou
+  // directeur) et s'il a un scope rapport (owner / responsable client / BU).
   useEffect(() => {
     api.getRapportScope(impersonateId).then(sc => setHasScope(!!sc && (sc.is_admin || (sc.mission_ids && sc.mission_ids.length > 0)))).catch(() => setHasScope(false));
-    api.getMyBu(null, impersonateId).then(bu => setIsBuDirector(!!bu)).catch(() => setIsBuDirector(false));
+    api.getMyBu(null, impersonateId).then(bu => setHasBu(!!bu)).catch(() => setHasBu(false));
   }, [impersonateId]);
   useEffect(() => {
     const goHome = () => setTab('accueil');
@@ -163,10 +164,10 @@ export default function CollabAccueil() {
     const visible = new Set(['missions', 'feuille-temps', 'evaluations', 'conges']);
     if (_hasObjectifsAccess) visible.add('objectifs');
     if (_isManagerEarly) visible.add('management');
-    if (isBuDirector) visible.add('ma-bu');
+    if (hasBu) visible.add('ma-bu');
     if (hasScope) visible.add('rapport');
     if (!visible.has(tab)) setTab('accueil');
-  }, [tab, _activeCollab, _hasObjectifsAccess, _hasMissionsAccess, _isManagerEarly, isBuDirector, hasScope]);
+  }, [tab, _activeCollab, _hasObjectifsAccess, _hasMissionsAccess, _isManagerEarly, hasBu, hasScope]);
 
   if (loading) return <div style={{maxWidth:600,margin:'40px auto'}}><Skeleton lines={5} /></div>;
 
@@ -222,7 +223,7 @@ export default function CollabAccueil() {
   tabs.push(['missions', '🚀 Mes missions']);
   tabs.push(['feuille-temps', '⏱️ Feuille de temps']);
   tabs.push(['evaluations', '⭐ Mes évaluations']);
-  if (isBuDirector) tabs.push(['ma-bu', '🏢 Ma BU']);
+  if (hasBu) tabs.push(['ma-bu', '🏢 Ma BU']);
   if (hasScope) tabs.push(['rapport', '📊 Rapport']);
   if (hasObjectifsAccess) tabs.push(['objectifs', isManager ? '🎯 Mes objectifs' : '🎯 Objectifs']);
   tabs.push(['conges', isManager ? '🏖️ Mes congés' : '🏖️ Congés']);

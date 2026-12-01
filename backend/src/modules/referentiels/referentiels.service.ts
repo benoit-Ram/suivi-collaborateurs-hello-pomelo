@@ -97,7 +97,8 @@ export class ReferentielsService {
    */
   async getMyBu(userId: string | undefined, year: number): Promise<any> {
     if (!userId) return null;
-    const bu: any = await this.dbSvc.db
+    // 1) Essaie d'abord : user est DIRECTEUR de la BU
+    let bu: any = await this.dbSvc.db
       .selectFrom('business_units as bu')
       .leftJoin('collaborateurs as d', 'd.id', 'bu.directeur_id')
       .select([
@@ -106,6 +107,27 @@ export class ReferentielsService {
       ])
       .where('bu.directeur_id', '=', userId)
       .executeTakeFirst();
+    let isDirector = !!bu;
+
+    // 2) Sinon : BU rattachée via le champ texte `equipe` du collaborateur.
+    if (!bu) {
+      const me: any = await this.dbSvc.db
+        .selectFrom('collaborateurs')
+        .select(['id', 'equipe'])
+        .where('id', '=', userId)
+        .executeTakeFirst();
+      const eq = (me?.equipe || '').split(',').map((s: string) => s.trim()).filter(Boolean);
+      if (eq.length === 0) return null;
+      bu = await this.dbSvc.db
+        .selectFrom('business_units as bu')
+        .leftJoin('collaborateurs as d', 'd.id', 'bu.directeur_id')
+        .select([
+          'bu.id', 'bu.nom', 'bu.code', 'bu.directeur_id', 'bu.actif',
+          sql<string>`concat(d.prenom, ' ', d.nom)`.as('directeur_nom'),
+        ])
+        .where((eb) => eb.or(eq.map((name: string) => eb('bu.nom', 'ilike', name))))
+        .executeTakeFirst();
+    }
     if (!bu) return null;
 
     // Équipe rattachée par matching equipe (texte) ~= bu.nom
@@ -168,20 +190,31 @@ export class ReferentielsService {
       caNapta += j * Number(r.daily_fee || 0);
     }
 
+    const kpi: any = {
+      year,
+      effectif: team.length,
+      projets_actifs: projets.filter(p => p.statut === 'en_cours').length,
+      projets_total: projets.length,
+      jours_prevus: Math.round(joursNatifs + joursNapta),
+    };
+    // Finances réservées au directeur de la BU.
+    if (isDirector) {
+      kpi.ca_total = Math.round(caNatif + caNapta);
+      kpi.ca_natif = Math.round(caNatif);
+      kpi.ca_napta = Math.round(caNapta);
+    }
+
+    // Finances masquées côté projet pour les non-directeurs (TJM, budget_vendu).
+    const projetsScrubbed = isDirector
+      ? projets
+      : projets.map(({ tjm, budget_vendu, ...rest }) => rest);
+
     return {
       bu,
+      is_director: isDirector,
       team,
-      projets,
-      kpi: {
-        year,
-        effectif: team.length,
-        projets_actifs: projets.filter(p => p.statut === 'en_cours').length,
-        projets_total: projets.length,
-        jours_prevus: Math.round(joursNatifs + joursNapta),
-        ca_total: Math.round(caNatif + caNapta),
-        ca_natif: Math.round(caNatif),
-        ca_napta: Math.round(caNapta),
-      },
+      projets: projetsScrubbed,
+      kpi,
     };
   }
 }
