@@ -83,6 +83,7 @@ export const api = {
   addClientResponsable: (id, collaborateurId) => request(`/clients/${id}/responsables`, { method: 'POST', body: { collaborateur_id: collaborateurId } }),
   removeClientResponsable: (id, pairingId) => request(`/clients/${id}/responsables/${pairingId}`, { method: 'DELETE' }),
   getRapportScope: (forCollab) => request('/projets/scope' + (forCollab ? `?for_collab=${forCollab}` : '')),
+  autoAssignOwners: (apply = false) => request('/projets/auto-assign-owners', { method: 'POST', body: { apply } }),
   getMyBu: (year, forCollab) => {
     const p = new URLSearchParams();
     if (year) p.set('year', year);

@@ -79,6 +79,7 @@ export interface CollaborateursTable {
   objectifs_access: Generated<boolean>;
   bureau_id: string | null;
   cjm_defaut: NumericIn | null;
+  bu_id: string | null;
 }
 
 export interface ClientsTable {

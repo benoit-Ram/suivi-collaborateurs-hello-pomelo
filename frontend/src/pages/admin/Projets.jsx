@@ -27,6 +27,7 @@ export default function Projets() {
   const [categories, setCategories] = useState([]);
   const [clients, setClients] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
+  const [showAutoAssign, setShowAutoAssign] = useState(false);
   const [editProjet, setEditProjet] = useState(null);
 
   const sortedCollabs = useMemo(
@@ -98,7 +99,10 @@ export default function Projets() {
       <PageHeader
         title="Projets"
         subtitle="Projets natifs — crées et gérés directement dans l'app"
-        actions={<button className="btn btn-primary" onClick={() => setShowCreate(true)}>+ Nouveau projet</button>}
+        actions={<>
+          <button className="btn btn-ghost" onClick={() => setShowAutoAssign(true)} title="Assigne automatiquement les directeurs BU aux projets sans propriétaire">👥 Auto-assigner les owners</button>
+          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>+ Nouveau projet</button>
+        </>}
       />
 
       {/* Filtres transverses (Phase 7) */}
@@ -171,7 +175,67 @@ export default function Projets() {
           showToast={showToast}
         />
       )}
+
+      {showAutoAssign && (
+        <AutoAssignOwnersModal onClose={() => setShowAutoAssign(false)} onApplied={() => { load(); showToast('Owners auto-assignés'); setShowAutoAssign(false); }} />
+      )}
     </div>
+  );
+}
+
+/**
+ * Modal admin : auto-assigne les directeurs BU comme owners des projets natifs
+ * sans propriétaire. Mode dry-run par défaut : affiche le plan avant d'écrire.
+ */
+function AutoAssignOwnersModal({ onClose, onApplied }) {
+  const [plan, setPlan] = React.useState(null);
+  const [loading, setLoading] = React.useState(false);
+  const [err, setErr] = React.useState(null);
+
+  const preview = async () => {
+    setLoading(true); setErr(null);
+    try { setPlan(await api.autoAssignOwners(false)); } catch (e) { setErr(e?.message || 'Erreur'); }
+    finally { setLoading(false); }
+  };
+  const apply = async () => {
+    setLoading(true); setErr(null);
+    try { await api.autoAssignOwners(true); onApplied(); } catch (e) { setErr(e?.message || 'Erreur'); setLoading(false); }
+  };
+
+  React.useEffect(() => { preview(); }, []);
+
+  return (
+    <Modal open onClose={onClose} title="Auto-assigner les owners">
+      <div style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: 14, lineHeight: 1.5 }}>
+        Pour chaque projet sans propriétaire :
+        <ul style={{ margin: '8px 0 0 18px', color: 'var(--navy)' }}>
+          <li><strong>Owner primaire</strong> : directeur de la BU du projet</li>
+          <li><strong>Co-owners</strong> : directeurs BU des collabs déjà staffés sur le même client (couvre le cross-BU)</li>
+        </ul>
+        <div style={{ marginTop: 8, fontStyle: 'italic', fontSize: '0.8rem' }}>Idempotent : ignore les projets qui ont déjà un propriétaire.</div>
+      </div>
+
+      {loading && !plan && <div style={{ padding: 20, textAlign: 'center', color: 'var(--muted)' }}>Analyse en cours…</div>}
+      {plan && (
+        <div style={{ padding: 14, background: 'var(--bg-info)', borderRadius: 10, color: 'var(--text-info)', marginBottom: 14 }}>
+          <div style={{ fontWeight: 700, marginBottom: 6 }}>Plan</div>
+          <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6, fontSize: '0.85rem' }}>
+            <li><strong>{plan.summary.projets_sans_owner}</strong> projets sans owner trouvés</li>
+            <li><strong>{plan.summary.avec_primary}</strong> recevront un owner primaire (directeur BU)</li>
+            <li><strong>{plan.summary.sans_primary}</strong> ne pourront pas avoir d'owner primaire (BU manquante ou sans directeur)</li>
+            <li><strong>{plan.summary.total_co_owners}</strong> co-owners seront ajoutés au total</li>
+          </ul>
+        </div>
+      )}
+      {err && <div style={{ color: 'var(--text-danger)', fontSize: '0.82rem', marginBottom: 10 }}>⚠️ {err}</div>}
+
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
+        <button className="btn btn-ghost" onClick={onClose} disabled={loading}>Annuler</button>
+        <button className="btn btn-primary" onClick={apply} disabled={loading || !plan || plan.summary.avec_primary + plan.summary.total_co_owners === 0}>
+          {loading ? 'Application…' : '✓ Appliquer'}
+        </button>
+      </div>
+    </Modal>
   );
 }
 
@@ -301,7 +365,7 @@ function ProjetCard({ projet, onEdit, compact }) {
               {!compact && <span style={{ fontSize: '0.65rem', color: 'var(--pink)', fontWeight: 800 }}>★ owner</span>}
             </div>
           ) : (
-            <span style={{ fontSize: '0.78rem', color: 'var(--muted)', fontStyle: 'italic' }}>Aucun owner</span>
+            <span style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '3px 8px', borderRadius: 6, background: 'var(--bg-info)', color: 'var(--text-info)' }} title="Projet importé depuis Napta sans propriétaire désigné. Un admin peut auto-assigner les directeurs BU via le bouton en haut de page.">Napta · sans owner</span>
           )}
           {secondary.length > 0 && !compact && (
             <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>

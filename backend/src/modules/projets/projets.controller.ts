@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Req } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Req, ForbiddenException } from '@nestjs/common';
 import { ProjetsService } from './projets.service';
 
 @Controller('projets')
@@ -17,6 +17,21 @@ export class ProjetsController {
    * directeur d'une BU). Les admins voient tout, mais l'endpoint retourne la liste
    * complète pour cohérence côté UI.
    */
+  /**
+   * Auto-assigne les owners manquants des projets natifs.
+   *   - owner primaire : directeur de la BU du projet
+   *   - co-owner       : directeur BU des collabs les plus staffés sur le même client
+   *                      (hors directeur déjà primary), pour couvrir le cross-BU
+   * Dry-run par défaut : passe { apply: true } pour écrire.
+   */
+  @Post('auto-assign-owners')
+  autoAssignOwners(@Req() req: any, @Body() body: { apply?: boolean }) {
+    const u = req.user || {};
+    const isAdmin = !!(u.isAdmin || u.isSuperAdmin || u.is_admin);
+    if (!isAdmin) throw new ForbiddenException('Admin requis');
+    return this.svc.autoAssignOwners(!!body?.apply, u.sub || u.id);
+  }
+
   @Get('scope')
   scope(@Req() req: any, @Query('for_collab') forCollab?: string) {
     const u = req.user || {};

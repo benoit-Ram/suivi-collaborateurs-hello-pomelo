@@ -64,6 +64,102 @@ export class ProjetsService {
   }
 
   /**
+   * Assigne automatiquement les owners manquants sur les projets natifs.
+   *
+   * Règle :
+   *  - owner primaire = directeur de la BU du projet (si projet.bu_id est set)
+   *  - co-owner       = directeur BU de collabs staffés sur le même client (hors primary)
+   * Idempotent : ignore les projets qui ont déjà un propriétaire.
+   * Si apply=false, retourne seulement le plan.
+   */
+  async autoAssignOwners(apply: boolean, performedBy: string | undefined) {
+    const db = this.dbSvc.db;
+
+    // 1) Projets sans propriétaire
+    const projets: any[] = await db
+      .selectFrom('missions as m')
+      .leftJoin('business_units as bu', 'bu.id', 'm.bu_id')
+      .select(['m.id', 'm.nom', 'm.client_id', 'm.client', 'm.bu_id', 'bu.directeur_id as bu_directeur_id'])
+      .where((eb) => eb.not(eb.exists(
+        eb.selectFrom('mission_proprietaires as mp').select('mp.id').whereRef('mp.mission_id', '=', 'm.id'),
+      )))
+      .execute();
+
+    // 2) Collabs et BU directeurs pour inférer les co-owners
+    const collabs: any[] = await db.selectFrom('collaborateurs').select(['id', 'bu_id']).execute();
+    const bus: any[] = await db.selectFrom('business_units').select(['id', 'directeur_id']).execute();
+    const buDirByBuId = new Map(bus.map(b => [b.id, b.directeur_id]));
+    const buIdByCollab = new Map(collabs.map(c => [c.id, c.bu_id]));
+
+    // 3) Pour chaque projet : trouver les collabs staffés sur le MÊME client
+    //    (via missions.client_id partagé) et déduire les BU directeurs cross-BU.
+    //    Les lignes napta_staffing partagent également le même project.client.
+    const plan: { mission_id: string; nom: string; primary: string | null; co_owners: string[] }[] = [];
+    for (const p of projets) {
+      const primary = p.bu_directeur_id || null;
+      const coOwners = new Set<string>();
+
+      // Autres missions du même client
+      if (p.client_id) {
+        const otherAssignments: any[] = await db
+          .selectFrom('assignments as a')
+          .innerJoin('missions as m2', 'm2.id', 'a.mission_id')
+          .select(['a.collaborateur_id'])
+          .where('m2.client_id', '=', p.client_id)
+          .where('a.statut', '=', 'actif')
+          .execute();
+        for (const row of otherAssignments) {
+          const bu = buIdByCollab.get(row.collaborateur_id);
+          const dir = bu ? buDirByBuId.get(bu) : null;
+          if (dir && dir !== primary) coOwners.add(dir);
+        }
+      }
+
+      plan.push({
+        mission_id: p.id,
+        nom: p.nom,
+        primary,
+        co_owners: [...coOwners],
+      });
+    }
+
+    const summary = {
+      projets_sans_owner: projets.length,
+      avec_primary: plan.filter(p => p.primary).length,
+      sans_primary: plan.filter(p => !p.primary).length,
+      total_co_owners: plan.reduce((s, p) => s + p.co_owners.length, 0),
+      apply,
+    };
+
+    if (apply) {
+      for (const p of plan) {
+        if (p.primary) {
+          try {
+            await db.insertInto('mission_proprietaires').values({
+              mission_id: p.mission_id,
+              collaborateur_id: p.primary,
+              is_primary: true,
+              created_by: performedBy || null,
+            } as any).execute();
+          } catch {}
+        }
+        for (const co of p.co_owners) {
+          try {
+            await db.insertInto('mission_proprietaires').values({
+              mission_id: p.mission_id,
+              collaborateur_id: co,
+              is_primary: false,
+              created_by: performedBy || null,
+            } as any).execute();
+          } catch {}
+        }
+      }
+    }
+
+    return { summary, plan };
+  }
+
+  /**
    * Retourne les ids de missions visibles pour un utilisateur donné :
    * admin → toutes ; sinon, union des missions dont il est
    * - propriétaire (mission_proprietaires)

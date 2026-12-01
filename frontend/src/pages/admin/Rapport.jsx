@@ -45,13 +45,22 @@ const MODES = [
   { key: 'consultant', label: 'Consultant', icon: '👤' },
 ];
 
+// Format monétaire compact pour les cellules de pivot (où la largeur est limitée).
+// Les totaux au-dessus gardent le format long, plus lisible.
+const fmtEur = (v) => {
+  const n = Math.round(v);
+  if (Math.abs(n) >= 1000) return (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace('.', ',') + ' k€';
+  return n + ' €';
+};
+const fmtEurLong = (v) => Math.round(v).toLocaleString('fr-FR') + ' €';
+
 const COLS = [
-  { key: 'jours_prevus', label: 'Jours prévus', fmt: (v) => v.toFixed(1) + 'j', default: true },
-  { key: 'jours_valides', label: 'Jours validés', fmt: (v) => v.toFixed(1) + 'j', default: true },
-  { key: 'tjm', label: 'TJM moyen', fmt: (v) => Math.round(v) + '€', default: false },
-  { key: 'ca', label: 'CA', fmt: (v) => Math.round(v).toLocaleString('fr-FR') + ' €', default: true },
-  { key: 'cout', label: 'Coût', fmt: (v) => Math.round(v).toLocaleString('fr-FR') + ' €', default: false },
-  { key: 'marge', label: 'Marge', fmt: (v) => Math.round(v).toLocaleString('fr-FR') + ' €', default: true },
+  { key: 'jours_prevus', label: 'Jours prévus', fmt: (v) => v.toFixed(1) + 'j', fmtTotal: (v) => v.toFixed(1) + 'j', default: true },
+  { key: 'jours_valides', label: 'Jours validés', fmt: (v) => v.toFixed(1) + 'j', fmtTotal: (v) => v.toFixed(1) + 'j', default: true },
+  { key: 'tjm', label: 'TJM moyen', fmt: (v) => Math.round(v) + '€', fmtTotal: (v) => Math.round(v) + ' €', default: false },
+  { key: 'ca', label: 'CA', fmt: fmtEur, fmtTotal: fmtEurLong, default: true },
+  { key: 'cout', label: 'Coût', fmt: fmtEur, fmtTotal: fmtEurLong, default: false },
+  { key: 'marge', label: 'Marge', fmt: fmtEur, fmtTotal: fmtEurLong, default: true },
 ];
 
 const PRESETS = [
@@ -526,7 +535,7 @@ export default function Rapport() {
             return (
               <div key={k} className="card" style={{ padding: 14, borderLeft: '3px solid var(--pink)' }}>
                 <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.06em' }}>Total {col.label}</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--navy)', marginTop: 4 }}>{col.fmt(report.totals[k] || 0)}</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--navy)', marginTop: 4, whiteSpace: 'nowrap' }}>{(col.fmtTotal || col.fmt)(report.totals[k] || 0)}</div>
               </div>
             );
           })}
@@ -803,7 +812,7 @@ function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageCli
             const isEmpty = v === 0;
             return (
               <td key={b.key + c.key} style={{
-                padding: '8px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums',
+                padding: '8px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
                 background: bg,
                 color: isEmpty ? 'var(--muted)' : (c.key === 'marge' && v < 0 ? 'var(--text-danger)' : 'var(--navy)'),
                 opacity: isEmpty ? 0.3 : 1,
@@ -819,7 +828,7 @@ function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageCli
             const v = r.totals[c.key] || 0;
             return (
               <td key={'rt-' + c.key} style={{
-                padding: '8px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums',
+                padding: '8px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
                 fontWeight: r.depth === 0 ? 700 : 600,
                 color: c.key === 'marge' && v < 0 ? 'var(--text-danger)' : 'var(--navy)',
                 background: r.depth === 0 ? 'var(--offwhite)' : bg,
@@ -827,7 +836,7 @@ function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageCli
                 borderBottom: '1px solid var(--rule, var(--offwhite))',
                 fontSize: r.depth === 0 ? '0.78rem' : '0.74rem',
               }}>
-                {c.fmt(v)}
+                {(c.fmtTotal || c.fmt)(v)}
               </td>
             );
           })}
