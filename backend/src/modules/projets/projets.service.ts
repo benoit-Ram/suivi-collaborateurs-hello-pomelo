@@ -79,27 +79,82 @@ export class ProjetsService {
     const projets: any[] = await db
       .selectFrom('missions as m')
       .leftJoin('business_units as bu', 'bu.id', 'm.bu_id')
-      .select(['m.id', 'm.nom', 'm.client_id', 'm.client', 'm.bu_id', 'bu.directeur_id as bu_directeur_id'])
+      .select(['m.id', 'm.nom', 'm.client_id', 'm.client', 'm.bu_id', 'm.id_externe', 'bu.directeur_id as bu_directeur_id'])
       .where((eb) => eb.not(eb.exists(
         eb.selectFrom('mission_proprietaires as mp').select('mp.id').whereRef('mp.mission_id', '=', 'm.id'),
       )))
       .execute();
 
-    // 2) Collabs et BU directeurs pour inférer les co-owners
+    // 2) Référentiels : collabs + BU directeurs
     const collabs: any[] = await db.selectFrom('collaborateurs').select(['id', 'bu_id']).execute();
-    const bus: any[] = await db.selectFrom('business_units').select(['id', 'directeur_id']).execute();
+    const bus: any[] = await db.selectFrom('business_units').select(['id', 'nom', 'directeur_id']).execute();
     const buDirByBuId = new Map(bus.map(b => [b.id, b.directeur_id]));
     const buIdByCollab = new Map(collabs.map(c => [c.id, c.bu_id]));
+    const buIdByName = new Map(bus.map(b => [b.nom.toLowerCase(), b.id]));
 
-    // 3) Pour chaque projet : trouver les collabs staffés sur le MÊME client
-    //    (via missions.client_id partagé) et déduire les BU directeurs cross-BU.
-    //    Les lignes napta_staffing partagent également le même project.client.
-    const plan: { mission_id: string; nom: string; primary: string | null; co_owners: string[] }[] = [];
+    // 3) Assignments natifs par mission (pour déduire la BU dominante)
+    const allAssignments: any[] = await db
+      .selectFrom('assignments')
+      .select(['mission_id', 'collaborateur_id'])
+      .where('statut', '=', 'actif')
+      .execute();
+    const assignByMission = new Map<string, string[]>();
+    for (const a of allAssignments) {
+      if (!a.mission_id) continue;
+      const list = assignByMission.get(a.mission_id) || [];
+      list.push(a.collaborateur_id);
+      assignByMission.set(a.mission_id, list);
+    }
+
+    // 4) Lignes Napta par projet (pour fallback BU via business_unit_project)
+    const naptaRows: any[] = await db
+      .selectFrom('napta_staffing')
+      .select(['napta_project_id', 'business_unit_project'])
+      .where('business_unit_project', 'is not', null)
+      .execute();
+    const naptaBuByProjectId = new Map<string, string>();
+    for (const r of naptaRows) {
+      if (r.napta_project_id && !naptaBuByProjectId.has(r.napta_project_id)) {
+        naptaBuByProjectId.set(r.napta_project_id, r.business_unit_project);
+      }
+    }
+
+    /** Déduit la BU d'un projet quand mission.bu_id est null :
+     *  1) via le napta_project_id (business_unit_project)
+     *  2) via la BU la plus fréquente des collabs staffés
+     */
+    const inferBuId = (p: any): string | null => {
+      if (p.bu_id) return p.bu_id;
+      // Fallback 1 : Napta
+      if (p.id_externe && naptaBuByProjectId.has(p.id_externe)) {
+        const bname = naptaBuByProjectId.get(p.id_externe)!;
+        const bid = buIdByName.get(bname.toLowerCase());
+        if (bid) return bid;
+      }
+      // Fallback 2 : BU dominante des collabs staffés
+      const collabIds = assignByMission.get(p.id) || [];
+      const counts = new Map<string, number>();
+      for (const cid of collabIds) {
+        const bid = buIdByCollab.get(cid);
+        if (bid) counts.set(bid, (counts.get(bid) || 0) + 1);
+      }
+      if (counts.size > 0) {
+        return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      }
+      return null;
+    };
+
+    const plan: { mission_id: string; nom: string; primary: string | null; co_owners: string[]; inferred_bu: string | null }[] = [];
+    const missionsToUpdateBu: { id: string; bu_id: string }[] = [];
+
     for (const p of projets) {
-      const primary = p.bu_directeur_id || null;
+      const effectiveBuId = inferBuId(p);
+      if (!p.bu_id && effectiveBuId) missionsToUpdateBu.push({ id: p.id, bu_id: effectiveBuId });
+
+      const primary = effectiveBuId ? buDirByBuId.get(effectiveBuId) || null : null;
       const coOwners = new Set<string>();
 
-      // Autres missions du même client
+      // Co-owners : directeurs BU des collabs staffés sur le même client
       if (p.client_id) {
         const otherAssignments: any[] = await db
           .selectFrom('assignments as a')
@@ -120,6 +175,7 @@ export class ProjetsService {
         nom: p.nom,
         primary,
         co_owners: [...coOwners],
+        inferred_bu: !p.bu_id && effectiveBuId ? effectiveBuId : null,
       });
     }
 
@@ -128,10 +184,15 @@ export class ProjetsService {
       avec_primary: plan.filter(p => p.primary).length,
       sans_primary: plan.filter(p => !p.primary).length,
       total_co_owners: plan.reduce((s, p) => s + p.co_owners.length, 0),
+      bu_backfilled: missionsToUpdateBu.length,
       apply,
     };
 
     if (apply) {
+      // Backfill bu_id d'abord (évite d'écraser un primary pertinent par mission)
+      for (const upd of missionsToUpdateBu) {
+        try { await db.updateTable('missions').set({ bu_id: upd.bu_id } as any).where('id', '=', upd.id).execute(); } catch {}
+      }
       for (const p of plan) {
         if (p.primary) {
           try {
