@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useAuth } from '../../services/AuthContext';
 import { Avatar, Badge, ProgressBar, EmptyState, FadeIn, Skeleton, fmtDate, calculateSolde, getAbsenceDays, STATUS_LABELS, STATUS_COLORS } from '../../components/UI';
@@ -9,16 +10,28 @@ import ManagementTab from './components/ManagementTab';
 import MissionsTab from './components/MissionsTab';
 import EvaluationsTab from './components/EvaluationsTab';
 import FeuilleTempsTab from './components/FeuilleTempsTab';
+import MyBu from './MyBu';
+import Rapport from '../admin/Rapport';
 
 // ── MAIN COMPONENT ──
 
 export default function CollabAccueil() {
-  const { user: authUser, collabs: authCollabs } = useAuth();
+  const { user: authUser, collabs: authCollabs, isAdmin } = useAuth();
+  const [searchParams] = useSearchParams();
+  const impersonateId = isAdmin ? (searchParams.get('impersonate') || null) : null;
   const [collabs, setCollabs] = useState([]);
   const [absences, setAbsences] = useState([]);
   const [settings, setSettings] = useState({});
   const [selectedId, setSelectedId] = useState('');
   const [tab, setTab] = useState('accueil');
+  const [hasScope, setHasScope] = useState(false);
+  const [isBuDirector, setIsBuDirector] = useState(false);
+
+  // Détecte si l'utilisateur (ou l'impersonné) dirige une BU / a un scope rapport.
+  useEffect(() => {
+    api.getRapportScope(impersonateId).then(sc => setHasScope(!!sc && (sc.is_admin || (sc.mission_ids && sc.mission_ids.length > 0)))).catch(() => setHasScope(false));
+    api.getMyBu(null, impersonateId).then(bu => setIsBuDirector(!!bu)).catch(() => setIsBuDirector(false));
+  }, [impersonateId]);
   useEffect(() => {
     const goHome = () => setTab('accueil');
     window.addEventListener('collab-go-home', goHome);
@@ -150,8 +163,10 @@ export default function CollabAccueil() {
     const visible = new Set(['missions', 'feuille-temps', 'evaluations', 'conges']);
     if (_hasObjectifsAccess) visible.add('objectifs');
     if (_isManagerEarly) visible.add('management');
+    if (isBuDirector) visible.add('ma-bu');
+    if (hasScope) visible.add('rapport');
     if (!visible.has(tab)) setTab('accueil');
-  }, [tab, _activeCollab, _hasObjectifsAccess, _hasMissionsAccess, _isManagerEarly]);
+  }, [tab, _activeCollab, _hasObjectifsAccess, _hasMissionsAccess, _isManagerEarly, isBuDirector, hasScope]);
 
   if (loading) return <div style={{maxWidth:600,margin:'40px auto'}}><Skeleton lines={5} /></div>;
 
@@ -207,6 +222,8 @@ export default function CollabAccueil() {
   tabs.push(['missions', '🚀 Mes missions']);
   tabs.push(['feuille-temps', '⏱️ Feuille de temps']);
   tabs.push(['evaluations', '⭐ Mes évaluations']);
+  if (isBuDirector) tabs.push(['ma-bu', '🏢 Ma BU']);
+  if (hasScope) tabs.push(['rapport', '📊 Rapport']);
   if (hasObjectifsAccess) tabs.push(['objectifs', isManager ? '🎯 Mes objectifs' : '🎯 Objectifs']);
   tabs.push(['conges', isManager ? '🏖️ Mes congés' : '🏖️ Congés']);
   if (isManager) tabs.push(['management', pendingCount > 0 ? `👔 Management (${pendingCount})` : '👔 Management']);
@@ -367,6 +384,12 @@ export default function CollabAccueil() {
 
       {/* MANAGEMENT */}
       {tab==='management' && <FadeIn><ManagementTab manager={c} team={myTeam} collabs={collabs} settings={settings} teamPendingAbs={teamPendingAbs} onAbsenceUpdate={()=>loadTeamPendingAbs(c.id)} /></FadeIn>}
+
+      {/* MA BU — réservé aux directeurs de BU. La page MyBu lit elle-même l'impersonate dans les query params. */}
+      {tab==='ma-bu' && <FadeIn><div style={{margin:'0 -12px'}}><MyBu /></div></FadeIn>}
+
+      {/* RAPPORT — staffing et CA des projets scopés (owner, co-owner, directeur BU, responsable client). */}
+      {tab==='rapport' && <FadeIn><div style={{margin:'0 -12px'}}><Rapport /></div></FadeIn>}
     </div>
   );
 }

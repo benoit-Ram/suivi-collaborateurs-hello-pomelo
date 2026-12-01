@@ -145,24 +145,7 @@ export default function CollabLayout() {
                 🛠️ Admin
               </button>
             )}
-            {isBuDirector && (
-              <button
-                onClick={() => navigate(location.pathname === '/collab/ma-bu' ? '/collab' : '/collab/ma-bu')}
-                style={{ background: location.pathname === '/collab/ma-bu' ? 'rgba(217,48,107,0.35)' : 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', padding: '5px 10px', borderRadius: 8, fontSize: '0.7rem', fontWeight: 500, cursor: 'pointer', transition: 'all 0.15s', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0 }}
-                onMouseOver={e => e.currentTarget.style.background = 'rgba(217,48,107,0.3)'}
-                onMouseOut={e => e.currentTarget.style.background = location.pathname === '/collab/ma-bu' ? 'rgba(217,48,107,0.35)' : 'rgba(255,255,255,0.1)'}>
-                🏢 Ma BU
-              </button>
-            )}
-            {hasScope && !isAdmin && (
-              <button
-                onClick={() => navigate(location.pathname === '/collab/rapport' ? '/collab' : '/collab/rapport')}
-                style={{ background: location.pathname === '/collab/rapport' ? 'rgba(217,48,107,0.35)' : 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', padding: '5px 10px', borderRadius: 8, fontSize: '0.7rem', fontWeight: 500, cursor: 'pointer', transition: 'all 0.15s', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0 }}
-                onMouseOver={e => e.currentTarget.style.background = 'rgba(217,48,107,0.3)'}
-                onMouseOut={e => e.currentTarget.style.background = location.pathname === '/collab/rapport' ? 'rgba(217,48,107,0.35)' : 'rgba(255,255,255,0.1)'}>
-                📊 Mon rapport
-              </button>
-            )}
+            {/* Ma BU et Mon rapport sont désormais des onglets dans CollabAccueil, pas des boutons header */}
             {/* Guide PDF */}
             <button onClick={generateGuideCollab} title="Guide utilisateur" aria-label="Guide utilisateur"
               style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', width: 32, height: 32, borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.85rem', flexShrink: 0, transition: 'all 0.15s' }}
