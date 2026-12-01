@@ -38,6 +38,15 @@ export class NaptaController {
     return this.svc.materializeToNative(year, !!body?.dry_run);
   }
 
+  // Lecture agrégée de napta_staffing au format "pseudo-assignment + mission".
+  // Utilisé par le module Rapport pour afficher la data Napta sans l'avoir
+  // matérialisée. Chaque ligne a `source: 'napta'`.
+  @Get('synthetic-assignments')
+  syntheticAssignments(@Query('year') yearStr: string) {
+    const year = parseInt(yearStr || '0', 10) || new Date().getFullYear();
+    return this.svc.getSyntheticAssignments(year);
+  }
+
   // ─── Staffing (lecture, tous rôles) ───
   @Get('staffing')
   async getStaffing(@Query('collab_id') collabId: string, @Query('year') yearStr: string) {

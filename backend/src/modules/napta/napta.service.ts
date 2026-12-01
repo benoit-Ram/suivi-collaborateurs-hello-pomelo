@@ -604,4 +604,103 @@ export class NaptaService {
 
     return { ...plan, dry_run: dryRun, year };
   }
+
+  /**
+   * Agrège napta_staffing en pseudo-assignments pour l'affichage dans le Rapport.
+   * Chaque pseudo-assignment est groupé par (napta_project_id, collaborateur_id, year)
+   * et porte `source: 'napta'` + un pseudo mission dérivé des champs CSV.
+   * Les lignes sans collaborateur_id local sont ignorées (pas de match possible).
+   */
+  async getSyntheticAssignments(year: number): Promise<any[]> {
+    const db = this.dbSvc.db;
+    const rows: any[] = await db
+      .selectFrom('napta_staffing')
+      .selectAll()
+      .where('period_start_date', '>=', (`${year}-01-01`) as any)
+      .where('period_start_date', '<=', (`${year}-12-31`) as any)
+      .where('collaborateur_id', 'is not', null)
+      .where('project', 'is not', null)
+      .execute();
+
+    // Index BU pour résoudre business_unit_project → bu_id
+    const bus: any[] = await db.selectFrom('business_units').select(['id', 'nom']).execute();
+    const buByName: Record<string, string> = Object.fromEntries(bus.map(b => [b.nom.toLowerCase(), b.id]));
+
+    const grouped = new Map<string, any>();
+    for (const r of rows) {
+      const projectKey = r.napta_project_id || (r.project || '').toLowerCase().trim();
+      const key = `${projectKey}|${r.collaborateur_id}`;
+      if (!grouped.has(key)) {
+        grouped.set(key, {
+          project_key: projectKey,
+          project: r.project,
+          client: r.client,
+          napta_project_id: r.napta_project_id,
+          business_unit_project: r.business_unit_project,
+          collaborateur_id: r.collaborateur_id,
+          daily_fees: [] as number[],
+          weeks: [] as { start: string; util: number }[],
+        });
+      }
+      const g = grouped.get(key);
+      const fee = Number(r.daily_fee || 0);
+      if (fee > 0) g.daily_fees.push(fee);
+      g.weeks.push({ start: r.period_start_date, util: Number(r.util_rate || 0) });
+    }
+
+    // Construit des assignments et missions synthétiques
+    const missionByKey = new Map<string, any>();
+    const assignments: any[] = [];
+    for (const g of grouped.values()) {
+      // Mission synthétique : identifiée par project_key
+      if (!missionByKey.has(g.project_key)) {
+        missionByKey.set(g.project_key, {
+          id: 'napta:' + g.project_key,
+          nom: g.project,
+          client: g.client,
+          client_nom: g.client,
+          bu_id: g.business_unit_project ? buByName[g.business_unit_project.toLowerCase()] || null : null,
+          bu_nom: g.business_unit_project,
+          bureau_id: null,
+          category_id: null,
+          category_nom: null,
+          source: 'napta',
+        });
+      }
+      const mission = missionByKey.get(g.project_key);
+      // Assignment : plage = min/max period, util moyen, TJM = premier daily_fee non nul
+      const starts = g.weeks.map(w => w.start).sort();
+      const ends = g.weeks.map(w => {
+        const d = new Date(w.start);
+        d.setDate(d.getDate() + 4);
+        return d.toISOString().slice(0, 10);
+      }).sort();
+      const dateDebut = starts[0] || null;
+      const dateFin = ends[ends.length - 1] || null;
+      // Sous-forme d'overrides hebdo : {weekKey: util% 0..100}
+      const overrides: Record<string, number> = {};
+      g.weeks.forEach(w => {
+        const d = new Date(w.start);
+        const wn = Math.ceil(((+d - +new Date(d.getFullYear(), 0, 1)) / 86400000 + 1) / 7);
+        overrides[`${d.getFullYear()}-W${String(wn).padStart(2, '0')}`] = Math.min(100, Math.round(w.util * 100));
+      });
+      const avgUtil = g.weeks.reduce((s: number, w: { util: number }) => s + w.util, 0) / Math.max(1, g.weeks.length);
+      assignments.push({
+        id: 'napta:' + g.project_key + ':' + g.collaborateur_id,
+        mission_id: mission.id,
+        collaborateur_id: g.collaborateur_id,
+        date_debut: dateDebut,
+        date_fin: dateFin,
+        taux_staffing: Math.round(Math.min(1, avgUtil) * 100),
+        jours_par_semaine: Math.round(avgUtil * 5 * 10) / 10,
+        tjm: g.daily_fees[0] || null,
+        statut: 'actif',
+        staffing_overrides: overrides,
+        source: 'napta',
+        mission,
+      });
+    }
+
+    return assignments;
+  }
 }

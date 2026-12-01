@@ -185,8 +185,9 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
     else if (mode === 'client') { key = m.client_id || m.client || 'na'; label = m.client_nom || m.client || '—'; }
     else { key = c.id; label = `${c.prenom} ${c.nom}`; extra = c.poste || ''; }
 
-    if (!byKey.has(key)) byKey.set(key, { key, label, extra, cells: emptyCells(), totals: { jours_prevus: 0, jours_valides: 0, ca: 0, cout: 0, marge: 0, _ca_days: 0, _tjm_sum: 0 } });
+    if (!byKey.has(key)) byKey.set(key, { key, label, extra, sources: new Set(), cells: emptyCells(), totals: { jours_prevus: 0, jours_valides: 0, ca: 0, cout: 0, marge: 0, _ca_days: 0, _tjm_sum: 0 } });
     const row = byKey.get(key);
+    row.sources.add(a.source || 'native');
 
     // Pour chaque bucket, calcule l'overlap avec la plage de l'assignment
     buckets.forEach(b => {
@@ -286,19 +287,36 @@ export default function Rapport() {
 
   useEffect(() => {
     setLoading(true);
+    const year = new Date(range.from).getFullYear();
     Promise.all([
       api.getMissions().catch(() => []),
       api.getAssignments().catch(() => []),
       api.getTimeEntries({ date_from: range.from, date_to: range.to }).catch(() => []),
-    ]).then(([m, a, te]) => {
-      setMissions(m);
-      // Garde les assignments qui recouvrent la plage sélectionnée
-      const filtered = (a || []).filter(x => {
+      api.naptaSyntheticAssignments(year).catch(() => []),
+    ]).then(([m, a, te, synth]) => {
+      // Fusionne les missions natives et les missions synthétiques Napta.
+      // Les synthétiques ont des ids préfixés "napta:" donc pas de collision.
+      const nativeMissions = (m || []).map(x => ({ ...x, source: 'native' }));
+      const synthMissions = [];
+      const seen = new Set(nativeMissions.map(x => x.id));
+      (synth || []).forEach(s => {
+        if (s.mission && !seen.has(s.mission.id)) { synthMissions.push(s.mission); seen.add(s.mission.id); }
+      });
+      setMissions([...nativeMissions, ...synthMissions]);
+
+      // Garde les assignments natifs qui recouvrent la plage
+      const nativeAssignments = (a || []).filter(x => {
+        const d0 = x.date_debut || '0000-01-01';
+        const d1 = x.date_fin || '9999-12-31';
+        return d0 <= range.to && d1 >= range.from;
+      }).map(x => ({ ...x, source: 'native' }));
+      // Les synthétiques Napta recouvrant la plage (déjà filtrés par année côté backend)
+      const synthAssignments = (synth || []).filter(x => {
         const d0 = x.date_debut || '0000-01-01';
         const d1 = x.date_fin || '9999-12-31';
         return d0 <= range.to && d1 >= range.from;
       });
-      setAssignments(filtered);
+      setAssignments([...nativeAssignments, ...synthAssignments]);
       setTimeEntries(te || []);
     }).finally(() => setLoading(false));
   }, [range.from, range.to]);
@@ -467,7 +485,7 @@ export default function Rapport() {
       {loading && (!report || report.rows.length === 0) ? (
         <div className="card" style={{ padding: 30, textAlign: 'center', color: 'var(--muted)' }}>Chargement…</div>
       ) : !hasData ? (
-        <EmptyStateWithImport year={new Date(range.from).getFullYear()} onImported={() => { setRange(r => ({ ...r })); }} />
+        <EmptyStateWithImport year={new Date(range.from).getFullYear()} />
       ) : (
         <ReportTable report={report} buckets={buckets} selectedCols={selectedCols} mode={mode} />
       )}
@@ -554,86 +572,24 @@ function MultiSelectFilter({ label, selected, onChange, options }) {
 }
 
 /**
- * Empty state qui propose d'importer les data Napta en missions + assignments natifs.
- * Une fois importé, les lignes deviennent éditables dans la fiche projet et visibles ici.
+ * Empty state — vu uniquement quand ni la data Napta ni les tables natives
+ * ne retournent de ligne sur la période. Donne les bonnes pistes.
  */
-function EmptyStateWithImport({ year, onImported }) {
-  const [plan, setPlan] = React.useState(null);
-  const [loading, setLoading] = React.useState(false);
-  const [err, setErr] = React.useState(null);
-  const [done, setDone] = React.useState(null);
-
-  const preview = async () => {
-    setLoading(true); setErr(null);
-    try {
-      const p = await api.naptaMaterialize(year, true);
-      setPlan(p);
-    } catch (e) { setErr(e?.message || 'Erreur'); }
-    finally { setLoading(false); }
-  };
-  const apply = async () => {
-    setLoading(true); setErr(null);
-    try {
-      const p = await api.naptaMaterialize(year, false);
-      setDone(p);
-      onImported?.();
-    } catch (e) { setErr(e?.message || 'Erreur'); }
-    finally { setLoading(false); }
-  };
-
+function EmptyStateWithImport({ year }) {
   return (
     <div className="card" style={{ padding: 24, borderLeft: '4px solid var(--blue)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
         <div style={{ fontSize: '1.8rem' }}>📊</div>
         <div style={{ flex: 1 }}>
-          <div style={{ color: 'var(--navy)', fontWeight: 700, fontSize: '1rem', marginBottom: 6 }}>Aucune donnée native pour cette période</div>
+          <div style={{ color: 'var(--navy)', fontWeight: 700, fontSize: '1rem', marginBottom: 6 }}>Aucune donnée pour cette période et ces filtres</div>
           <div style={{ color: 'var(--muted)', fontSize: '0.88rem', marginBottom: 14, lineHeight: 1.5 }}>
-            Les rapports s'appuient sur les <strong>assignments</strong> et <strong>time_entries</strong> natifs de l'app.
-            La data Napta importée en CSV reste dans <code>napta_staffing</code>, mais n'est pas lue par ce module.
-            Tu peux la matérialiser en missions + assignments natifs — ils deviennent alors modifiables dans la fiche projet
-            et les nouveaux assignments peuvent être ajoutés manuellement.
+            Le rapport combine la data Napta importée (<code>napta_staffing</code>) et les assignments créés dans l'app.
+            Si tu vois cet écran : soit les imports Napta ne couvrent pas {year}, soit les filtres sont trop restrictifs.
           </div>
-
-          {!plan && !done && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="btn btn-primary btn-sm" onClick={preview} disabled={loading}>
-                {loading ? 'Analyse…' : `🔍 Prévisualiser l'import Napta ${year}`}
-              </button>
-              <a href="https://app.napta.io" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none' }}>
-                Ouvrir Napta ↗
-              </a>
-            </div>
-          )}
-
-          {plan && !done && (
-            <div style={{ marginTop: 6 }}>
-              <div style={{ padding: 14, background: 'var(--bg-info)', borderRadius: 10, fontSize: '0.85rem', color: 'var(--text-info)', marginBottom: 12 }}>
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>Plan d'import pour {plan.year} :</div>
-                <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
-                  <li><strong>{plan.missions_created}</strong> missions à créer · <strong>{plan.missions_existing}</strong> déjà présentes</li>
-                  <li><strong>{plan.assignments_created}</strong> assignments à créer · <strong>{plan.assignments_existing}</strong> déjà présents</li>
-                </ul>
-                <div style={{ marginTop: 10, fontSize: '0.78rem', opacity: 0.85 }}>
-                  Idempotent : relancer l'opération ne duplique rien. Les missions créées sont rangées en catégorie <em>Projet clients</em>.
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button className="btn btn-primary btn-sm" onClick={apply} disabled={loading}>
-                  {loading ? 'Import…' : '✓ Confirmer l\'import'}
-                </button>
-                <button className="btn btn-ghost btn-sm" onClick={() => setPlan(null)}>Annuler</button>
-              </div>
-            </div>
-          )}
-
-          {done && (
-            <div style={{ padding: 14, background: 'var(--bg-good, #E6F7F0)', borderRadius: 10, fontSize: '0.88rem', color: 'var(--good, #0E9F6E)' }}>
-              ✓ Import terminé : <strong>{done.missions_created}</strong> missions et <strong>{done.assignments_created}</strong> assignments créés.
-              Les données apparaîtront dans le rapport au prochain chargement.
-            </div>
-          )}
-
-          {err && <div style={{ color: 'var(--text-danger)', fontSize: '0.82rem', marginTop: 10 }}>⚠️ {err}</div>}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <a href="/admin/missions" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none' }}>📥 Importer un CSV Napta</a>
+            <a href="/admin/projets" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none' }}>+ Créer un projet natif</a>
+          </div>
         </div>
       </div>
     </div>
@@ -678,7 +634,15 @@ function ReportTable({ report, buckets, selectedCols, mode }) {
             {report.rows.map(r => (
               <tr key={r.key}>
                 <td style={{ padding: '8px 14px', position: 'sticky', left: 0, background: 'var(--white)', boxShadow: '1px 0 0 var(--lavender)' }}>
-                  <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.82rem' }}>{r.label}</div>
+                  <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {r.label}
+                    {r.sources && r.sources.has('napta') && !r.sources.has('native') && (
+                      <span style={{ fontSize: '0.58rem', fontWeight: 800, letterSpacing: '0.05em', padding: '2px 5px', borderRadius: 4, background: 'var(--bg-info)', color: 'var(--text-info)', textTransform: 'uppercase' }}>Napta</span>
+                    )}
+                    {r.sources && r.sources.has('napta') && r.sources.has('native') && (
+                      <span style={{ fontSize: '0.58rem', fontWeight: 800, letterSpacing: '0.05em', padding: '2px 5px', borderRadius: 4, background: 'var(--bg-warning)', color: 'var(--text-warning)', textTransform: 'uppercase' }}>Mixte</span>
+                    )}
+                  </div>
                   {r.extra && <div style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>{r.extra}</div>}
                 </td>
                 {buckets.map(b => colList.map((c, i) => {
