@@ -30,17 +30,19 @@ export default function Organigramme() {
   const [searchCollab, setSearchCollab] = useState('');
   const [searchManager, setSearchManager] = useState('');
 
-  // Construit l'arbre : si un collab a un manager_id qui pointe vers un id inexistant
-  // (import partiel, manager archivé…), on le promeut en racine implicite pour qu'il
-  // apparaisse malgré tout dans l'arbre. Garantit que 100% des collabs sont visibles.
+  // Construit l'arbre. Trois cas font qu'un collab devient racine implicite :
+  //  - pas de manager_id (ex: PDG)
+  //  - manager_id pointe vers un id inconnu (import partiel, archivé…)
+  //  - manager_id === id (self-managed, pattern Lucca pour les top-managers)
+  // Garantit que 100 % des collabs apparaissent.
   const existingIds = new Set(collabs.map(c => c.id));
+  const isValidParent = (c) => c.manager_id && c.manager_id !== c.id && existingIds.has(c.manager_id);
   const childrenMap = {};
   collabs.forEach(c => {
-    const mgrOk = c.manager_id && existingIds.has(c.manager_id);
-    if (mgrOk) { (childrenMap[c.manager_id] = childrenMap[c.manager_id]||[]).push(c); }
+    if (isValidParent(c)) { (childrenMap[c.manager_id] = childrenMap[c.manager_id]||[]).push(c); }
   });
   const roots = collabs
-    .filter(c => !c.manager_id || !existingIds.has(c.manager_id))
+    .filter(c => !isValidParent(c))
     .sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
 
   const filteredCollab = searchCollab.length >= 2 ? collabs.filter(c => (c.prenom+' '+c.nom).toLowerCase().includes(searchCollab.toLowerCase())) : [];

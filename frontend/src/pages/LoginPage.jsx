@@ -130,7 +130,7 @@ export default function LoginPage() {
               <span style={{ fontSize: '1.8rem' }}>👤</span>
               <div>
                 <div style={{ fontWeight: 700, fontSize: '1rem', color: '#111821' }}>Mon Espace Collaborateur</div>
-                <div style={{ fontSize: '0.8rem', color: '#747472', marginTop: 2 }}>Mes objectifs, entretiens, congés...</div>
+                <div style={{ fontSize: '0.8rem', color: '#747472', marginTop: 2 }}>Mes missions, évaluations, congés…</div>
               </div>
             </button>
           </div>

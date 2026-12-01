@@ -39,7 +39,8 @@ export default function Dashboard() {
         });
       });
       const vals = Object.values(taux);
-      setStaffingMoyen(vals.length ? Math.round(vals.reduce((s,v)=>s+v,0)/vals.length) : 0);
+      // Plafonne par collab à 100 % (un collab sur-staffé compte pour 100 dans la moyenne).
+      setStaffingMoyen(vals.length ? Math.round(vals.reduce((s,v)=>s+Math.min(v,100),0)/vals.length) : 0);
       setStaffingHasData(totalAssignments > 0);
 
       // Mission alerts
