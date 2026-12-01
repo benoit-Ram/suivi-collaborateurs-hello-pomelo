@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
@@ -31,8 +31,10 @@ export default function Absences() {
   // Action loading
   const [approving, setApproving] = useState(null);
   // Calendar filters
-  const [calFilterEquipe, setCalFilterEquipe] = useState('');
+  const [calFilterBu, setCalFilterBu] = useState('');
   const [calFilterType, setCalFilterType] = useState('');
+  const [businessUnits, setBusinessUnits] = useState([]);
+  useEffect(() => { api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([])); }, []);
   // Soldes search
   const [soldeSearch, setSoldeSearch] = useState('');
 
@@ -136,9 +138,10 @@ export default function Absences() {
             const BOM = '\uFEFF';
             const rows = filteredHist.map(a => {
               const c = collabs.find(x=>x.id===a.collaborateur_id);
-              return [c?c.nom:'',c?c.prenom:'',c?.equipe||'',absTypes[a.type]||a.type,a.date_debut,a.date_fin,absenceDays(a),a.demi_journee||'',ABS_STATUTS[a.statut]||a.statut,a.commentaire||'',a.motif_refus||'',a.approved_by||'',a.approved_at?fmtDate(a.approved_at.split('T')[0]):''].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(';');
+              const buNom = (businessUnits.find(b=>b.id===c?.bu_id)||{}).nom||'';
+              return [c?c.nom:'',c?c.prenom:'',buNom,absTypes[a.type]||a.type,a.date_debut,a.date_fin,absenceDays(a),a.demi_journee||'',ABS_STATUTS[a.statut]||a.statut,a.commentaire||'',a.motif_refus||'',a.approved_by||'',a.approved_at?fmtDate(a.approved_at.split('T')[0]):''].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(';');
             });
-            const csv = BOM + ['Nom;Prenom;Equipe;Type;Du;Au;Jours;Demi-journee;Statut;Commentaire;Motif refus;Traite par;Date traitement',...rows].join('\n');
+            const csv = BOM + ['Nom;Prenom;BU;Type;Du;Au;Jours;Demi-journee;Statut;Commentaire;Motif refus;Traite par;Date traitement',...rows].join('\n');
             const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a'); a.href=url; a.download=`absences_export_${new Date().toISOString().split('T')[0]}.csv`; a.click();
@@ -173,15 +176,15 @@ export default function Absences() {
           <button className="btn btn-ghost btn-sm" onClick={calNext}>→</button>
         </div>
         <div style={{display:'flex',gap:8,marginBottom:12,flexWrap:'wrap'}}>
-          <select value={calFilterEquipe} onChange={e=>setCalFilterEquipe(e.target.value)} style={{border:'1.5px solid var(--lavender)',borderRadius:8,padding:'6px 10px',fontFamily:'inherit',fontSize:'0.78rem',background:'var(--offwhite)',color:'var(--navy)'}}>
-            <option value="">Toutes equipes</option>
-            {[...new Set(collabs.flatMap(c=>(c.equipe||'').split(',').map(s=>s.trim())).filter(Boolean))].map(e=><option key={e} value={e}>{e}</option>)}
+          <select value={calFilterBu} onChange={e=>setCalFilterBu(e.target.value)} style={{border:'1.5px solid var(--lavender)',borderRadius:8,padding:'6px 10px',fontFamily:'inherit',fontSize:'0.78rem',background:'var(--offwhite)',color:'var(--navy)'}}>
+            <option value="">Toutes BU</option>
+            {businessUnits.map(b=><option key={b.id} value={b.id}>{b.nom}</option>)}
           </select>
         </div>
         {(()=>{
           const fermetures = settings?.periodes_fermeture || [];
           const feries = getFeriesSet(calYear);
-          const filteredCollabs = calFilterEquipe ? collabs.filter(c=>(c.equipe||'').includes(calFilterEquipe)) : collabs;
+          const filteredCollabs = calFilterBu ? collabs.filter(c=>c.bu_id===calFilterBu) : collabs;
           return <>
           <div style={{overflowX:'auto'}}>
             <table style={{fontSize:'0.72rem',width:'100%'}}>

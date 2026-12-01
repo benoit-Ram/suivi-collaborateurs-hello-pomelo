@@ -26,7 +26,7 @@ export class StaffingRequestsService {
           ).as('missions'),
           jsonObjectFrom(
             eb.selectFrom('collaborateurs')
-              .select(['id', 'prenom', 'nom', 'photo_url', 'poste', 'equipe', 'bureau', 'competences'])
+              .select(['id', 'prenom', 'nom', 'photo_url', 'poste', 'bu_id', 'bureau', 'competences'])
               .whereRef('collaborateurs.id', '=', 'staffing_requests.collaborateur_id'),
           ).as('collaborateurs'),
           jsonObjectFrom(

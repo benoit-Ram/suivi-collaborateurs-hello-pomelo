@@ -134,7 +134,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
                 <Avatar prenom={m.prenom} nom={m.nom} photoUrl={m.photo_url} size={44} />
                 <div style={{flex:1}}>
                   <div style={{fontWeight:700,color:'var(--blue)',fontSize:'0.95rem'}}>{m.prenom} {m.nom}</div>
-                  <div style={{fontSize:'0.75rem',color:'var(--muted)'}}>{m.poste}{m.equipe ? ` · ${m.equipe}` : ''}</div>
+                  <div style={{fontSize:'0.75rem',color:'var(--muted)'}}>{m.poste}</div>
                 </div>
                 <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
                   {mHasObjectifs && mObjs > 0 && <Badge type="pink">{mObjs} obj.</Badge>}

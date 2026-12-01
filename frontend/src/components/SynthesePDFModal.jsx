@@ -3,7 +3,7 @@ import { Modal, fmtDate, countWorkDays, escapeHtml, STATUS_LABELS, ABS_TYPES, AB
 
 const e = (v) => escapeHtml(v);
 
-export default function SynthesePDFModal({ open, onClose, collab, absences, getManagerName }) {
+export default function SynthesePDFModal({ open, onClose, collab, absences, getManagerName, buNom = '' }) {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [inclObjectifs, setInclObjectifs] = useState(true);
@@ -38,7 +38,7 @@ export default function SynthesePDFModal({ open, onClose, collab, absences, getM
 
     // Header
     win.document.write(`<h1>${e(c.prenom)} ${e(c.nom)}</h1>`);
-    win.document.write(`<div class="meta">${e(c.poste)} · Manager : ${e(manager)} · ${e(c.equipe||'')} · ${e(c.bureau||'')}</div>`);
+    win.document.write(`<div class="meta">${e(c.poste)} · Manager : ${e(manager)} · ${e(buNom||'')} · ${e(c.bureau||'')}</div>`);
     if (dateFrom || dateTo) win.document.write(`<div class="meta">Période : ${dateFrom?fmtDate(dateFrom):'début'} → ${dateTo?fmtDate(dateTo):'aujourd\'hui'}</div>`);
 
     // Objectifs
@@ -109,7 +109,7 @@ export default function SynthesePDFModal({ open, onClose, collab, absences, getM
     <Modal open={true} onClose={onClose} title="📄 Générer une synthèse PDF" wide>
       <div style={{marginBottom:16}}>
         <div style={{fontWeight:700,color:'var(--navy)',marginBottom:4}}>Collaborateur : {c.prenom} {c.nom}</div>
-        <div style={{fontSize:'0.82rem',color:'var(--muted)'}}>{c.poste} · {c.equipe}</div>
+        <div style={{fontSize:'0.82rem',color:'var(--muted)'}}>{c.poste}{buNom ? ` · ${buNom}` : ''}</div>
       </div>
 
       <div className="section-title">Période</div>

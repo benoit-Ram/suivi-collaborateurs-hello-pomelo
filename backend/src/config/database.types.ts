@@ -60,7 +60,6 @@ export interface CollaborateursTable {
   onboarding: Generated<any>;
   created_at: Generated<Date>;
   bureau: string | null;
-  equipe: string | null;
   contrat: string | null;
   type_poste: string | null;
   notes: string | null;

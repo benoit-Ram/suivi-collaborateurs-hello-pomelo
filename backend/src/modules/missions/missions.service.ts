@@ -63,7 +63,7 @@ export class MissionsService {
             .select((eb2) => [
               jsonObjectFrom(
                 eb2.selectFrom('collaborateurs')
-                  .select(['id', 'prenom', 'nom', 'photo_url', 'poste', 'equipe'])
+                  .select(['id', 'prenom', 'nom', 'photo_url', 'poste', 'bu_id'])
                   .whereRef('collaborateurs.id', '=', 'assignments.collaborateur_id'),
               ).as('collaborateurs'),
             ])

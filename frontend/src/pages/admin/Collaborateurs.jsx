@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { useAuth } from '../../services/AuthContext';
@@ -16,8 +16,12 @@ export default function Collaborateurs() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
+  const [businessUnits, setBusinessUnits] = useState([]);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+
+  useEffect(() => { api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([])); }, []);
+  const buById = useMemo(() => Object.fromEntries((businessUnits||[]).map(b => [b.id, b])), [businessUnits]);
 
   // Auto-open edit modal from URL param
   useEffect(() => {
@@ -36,18 +40,18 @@ export default function Collaborateurs() {
     let va, vb;
     if (sortKey === 'nom') { va = (a.nom||'').toLowerCase(); vb = (b.nom||'').toLowerCase(); }
     else if (sortKey === 'poste') { va = (a.poste||''); vb = (b.poste||''); }
-    else if (sortKey === 'equipe') { va = (a.equipe||'zzz'); vb = (b.equipe||'zzz'); }
+    else if (sortKey === 'bu') { va = (buById[a.bu_id]?.nom || 'zzz').toLowerCase(); vb = (buById[b.bu_id]?.nom || 'zzz').toLowerCase(); }
     else if (sortKey === 'manager') { va = a.manager_id ? getManagerName(a.manager_id) : 'zzz'; vb = b.manager_id ? getManagerName(b.manager_id) : 'zzz'; }
     else if (sortKey === 'dateEntree') { va = a.date_entree||'9999'; vb = b.date_entree||'9999'; }
     return (va < vb ? -1 : va > vb ? 1 : 0) * (sortAsc ? 1 : -1);
   });
 
-  const openAdd = () => { setEditing(null); setForm({ prenom:'',nom:'',poste:'',email:'',telephone:'',date_entree:'',bureau:'',equipe:'',contrat:'',type_poste:'',manager_id:'',cjm_defaut:'' }); setModalOpen(true); };
+  const openAdd = () => { setEditing(null); setForm({ prenom:'',nom:'',poste:'',email:'',telephone:'',date_entree:'',bureau:'',bu_id:'',contrat:'',type_poste:'',manager_id:'',cjm_defaut:'' }); setModalOpen(true); };
   const openEdit = (c) => { setEditing(c.id); setForm({ ...c, manager_id: c.manager_id||'' }); setModalOpen(true); };
 
   const save = async () => {
     if (!form.prenom || !form.nom || !form.poste) { showToast('Prénom, nom et poste obligatoires'); return; }
-    const row = { prenom:form.prenom, nom:form.nom, poste:form.poste, email:form.email||null, telephone:form.telephone||null, date_entree:form.date_entree||null, bureau:form.bureau||null, equipe:form.equipe||null, contrat:form.contrat||null, type_poste:form.type_poste||null, manager_id:form.manager_id||null, cjm_defaut: form.cjm_defaut === '' || form.cjm_defaut == null ? null : Number(form.cjm_defaut) };
+    const row = { prenom:form.prenom, nom:form.nom, poste:form.poste, email:form.email||null, telephone:form.telephone||null, date_entree:form.date_entree||null, bureau:form.bureau||null, bu_id:form.bu_id||null, contrat:form.contrat||null, type_poste:form.type_poste||null, manager_id:form.manager_id||null, cjm_defaut: form.cjm_defaut === '' || form.cjm_defaut == null ? null : Number(form.cjm_defaut) };
     const openedFromProfile = !!(editing && searchParams.get('edit'));
     try {
       if (editing) await api.updateCollaborateur(editing, row);
@@ -86,7 +90,7 @@ export default function Collaborateurs() {
           <thead style={{ position:'sticky', top:0, zIndex:3, background:'var(--white)', boxShadow:'0 1px 0 var(--lavender)' }}><tr>
             <th style={{cursor:'pointer',background:'var(--white)', position:'sticky', left:0, zIndex:2, boxShadow:'1px 0 0 var(--lavender)'}} onClick={()=>sort('nom')}>Collaborateur{sortIcon('nom')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('poste')}>Poste{sortIcon('poste')}</th>
-            <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('equipe')}>Équipe{sortIcon('equipe')}</th>
+            <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('bu')}>BU{sortIcon('bu')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('manager')}>Manager{sortIcon('manager')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('dateEntree')}>Entrée{sortIcon('dateEntree')}</th>
             {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}} title="Admin · Missions · Objectifs">Accès</th>}
@@ -123,7 +127,7 @@ export default function Collaborateurs() {
                     </button>
                   : c.poste}
               </td>
-              <td>{c.equipe || <span style={{color:'var(--muted)'}}>—</span>}</td>
+              <td>{buById[c.bu_id]?.nom || <span style={{color:'var(--muted)'}}>—</span>}</td>
               <td>{c.manager_id ? getManagerName(c.manager_id) : <span style={{color:'var(--muted)'}}>—</span>}</td>
               <td>
                 <div style={{fontSize:'0.82rem'}}>{fmtDate(c.date_entree)}</div>
@@ -170,20 +174,12 @@ export default function Collaborateurs() {
               {(settings.typePostes||[]).map(v=><option key={v} value={v}>{v}</option>)}
             </select>
           </div>
-          <div className="form-field full"><label>Équipe(s)</label>
-            <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
-              {(settings.equipes||[]).map(eq=>{
-                const selected = (form.equipe||'').split(',').map(s=>s.trim()).filter(Boolean);
-                const checked = selected.includes(eq);
-                return <label key={eq} style={{display:'flex',alignItems:'center',gap:6,padding:'6px 10px',borderRadius:8,border:'1.5px solid var(--lavender)',cursor:'pointer',fontSize:'0.82rem',background:checked?'var(--bg-accent)':'var(--white)'}}>
-                  <input type="checkbox" checked={checked} onChange={()=>{
-                    const next = checked ? selected.filter(s=>s!==eq) : [...selected,eq];
-                    setForm({...form, equipe: next.join(',')});
-                  }} style={{accentColor:'var(--pink)',width:16,height:16}} />
-                  {eq}
-                </label>;
-              })}
-            </div>
+          <div className="form-field full"><label>Business Unit</label>
+            <select value={form.bu_id||''} onChange={e=>setForm({...form,bu_id:e.target.value})}>
+              <option value="">— Aucune —</option>
+              {businessUnits.map(b=><option key={b.id} value={b.id}>{b.nom}</option>)}
+            </select>
+            <div style={{fontSize:'0.72rem',color:'var(--muted)',marginTop:4}}>Rattachement unique. Les BU se gèrent dans Paramètres.</div>
           </div>
           <div className="form-field full"><label>Manager</label>
             <select value={form.manager_id||''} onChange={e=>setForm({...form,manager_id:e.target.value})}>

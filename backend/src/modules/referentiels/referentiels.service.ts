@@ -6,7 +6,7 @@ import { DatabaseService } from '../../config/database.service';
  * Service transverse pour les référentiels Phase 1 :
  * - Bureaux géographiques
  * - Catégories de projet
- * - Business Units (table maître ; equipe text côté collaborateurs reste la clé fonctionnelle)
+ * - Business Units (table maître ; collaborateurs.bu_id est la source de vérité unique)
  *
  * Toute opération d'écriture est réservée aux admins (vérifié dans le controller).
  */
@@ -89,8 +89,9 @@ export class ReferentielsService {
   }
 
   /**
-   * BU dirigée par l'utilisateur + équipe + projets + CA agrégé.
-   * Équipe = collabs avec bu_id matching, union collabs dont equipe (texte) matche bu.nom.
+   * BU rattachée à l'utilisateur + équipe + projets + CA agrégé.
+   * Rattachement = directeur de la BU en priorité, sinon collaborateurs.bu_id.
+   * Équipe = collabs avec bu_id matching.
    * Projets = missions avec bu_id matching.
    * CA piloté = somme des (assignments.tjm × jours effectifs année) + lignes Napta
    *   agrégées avec business_unit_project = bu.nom.
@@ -109,11 +110,11 @@ export class ReferentielsService {
       .executeTakeFirst();
     let isDirector = !!bu;
 
-    // 2) Sinon : BU rattachée via collaborateurs.bu_id ; dernier recours = texte equipe.
+    // 2) Sinon : BU rattachée via collaborateurs.bu_id.
     if (!bu) {
       const me: any = await this.dbSvc.db
         .selectFrom('collaborateurs')
-        .select(['id', 'bu_id', 'equipe'])
+        .select(['id', 'bu_id'])
         .where('id', '=', userId)
         .executeTakeFirst();
       if (me?.bu_id) {
@@ -126,31 +127,14 @@ export class ReferentielsService {
           ])
           .where('bu.id', '=', me.bu_id)
           .executeTakeFirst();
-      } else if (me?.equipe) {
-        const eq = me.equipe.split(',').map((s: string) => s.trim()).filter(Boolean);
-        if (eq.length > 0) {
-          bu = await this.dbSvc.db
-            .selectFrom('business_units as bu')
-            .leftJoin('collaborateurs as d', 'd.id', 'bu.directeur_id')
-            .select([
-              'bu.id', 'bu.nom', 'bu.code', 'bu.directeur_id', 'bu.actif',
-              sql<string>`concat(d.prenom, ' ', d.nom)`.as('directeur_nom'),
-            ])
-            .where((eb) => eb.or(eq.map((name: string) => eb('bu.nom', 'ilike', name))))
-            .executeTakeFirst();
-        }
       }
     }
     if (!bu) return null;
 
-    // Équipe rattachée : bu_id prioritaire, fallback equipe texte matching nom.
     const team: any[] = await this.dbSvc.db
       .selectFrom('collaborateurs')
-      .select(['id', 'prenom', 'nom', 'poste', 'email', 'photo_url', 'bureau', 'equipe', 'cjm_defaut', 'date_entree', 'bu_id'])
-      .where((eb) => eb.or([
-        eb('bu_id', '=', bu.id),
-        eb.and([eb('bu_id', 'is', null), eb('equipe', 'ilike', `%${bu.nom}%`)]),
-      ]))
+      .select(['id', 'prenom', 'nom', 'poste', 'email', 'photo_url', 'bureau', 'cjm_defaut', 'date_entree', 'bu_id'])
+      .where('bu_id', '=', bu.id)
       .orderBy('nom')
       .execute();
 

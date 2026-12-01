@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
@@ -6,11 +6,11 @@ import { Avatar, Badge, ProgressBar, EmptyState, Modal, FadeIn, Tabs, fmtDate, S
 import SynthesePDFModal from '../../components/SynthesePDFModal';
 import { StaffingTimeline } from '../../components/StaffingTimeline';
 
-function exportCollabCSV(c, getManagerName) {
+function exportCollabCSV(c, getManagerName, buNom) {
   const BOM = '\uFEFF';
   const lines = [
-    ['Prénom','Nom','Poste','Email','Bureau','Équipe','Contrat','Manager','Date entrée'].join(';'),
-    [c.prenom,c.nom,c.poste,c.email,c.bureau,c.equipe,c.contrat,c.manager_id?getManagerName(c.manager_id):'',c.date_entree].map(v=>`"${(v||'').replace(/"/g,'""')}"`).join(';')
+    ['Prénom','Nom','Poste','Email','Bureau','BU','Contrat','Manager','Date entrée'].join(';'),
+    [c.prenom,c.nom,c.poste,c.email,c.bureau,buNom,c.contrat,c.manager_id?getManagerName(c.manager_id):'',c.date_entree].map(v=>`"${(v||'').replace(/"/g,'""')}"`).join(';')
   ];
   const blob = new Blob([BOM+lines.join('\n')], {type:'text/csv;charset=utf-8;'});
   const url = URL.createObjectURL(blob);
@@ -26,9 +26,12 @@ export default function CollabProfile() {
   const [objModal, setObjModal] = useState(false);
   const [objForm, setObjForm] = useState({});
   const [editingObj, setEditingObj] = useState(null);
+  const [businessUnits, setBusinessUnits] = useState([]);
+  useEffect(() => { api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([])); }, []);
   const navigate = useNavigate();
   const c = collabs.find(x => x.id === id);
   if (!c) return <EmptyState icon="👤" text="Collaborateur non trouvé" />;
+  const buNom = (businessUnits.find(b => b.id === c.bu_id) || {}).nom || '';
 
   const objs = c.objectifs || [];
   const objsEnCours = objs.filter(o => o.statut !== 'atteint');
@@ -91,7 +94,7 @@ export default function CollabProfile() {
             {c.email && <span>✉️ {c.email}</span>}
             {c.date_entree && <span>📅 {fmtDate(c.date_entree)}</span>}
             {c.bureau && <span>🏢 {c.bureau}</span>}
-            {c.equipe && <span>👥 {c.equipe}</span>}
+            {buNom && <span>👥 {buNom}</span>}
             {c.contrat && <span>📄 {c.contrat}</span>}
             {manager && <span>👔 {manager}</span>}
             {c.date_fin_essai && <span>⏰ Fin PE: {fmtDate(c.date_fin_essai)}</span>}
@@ -105,7 +108,7 @@ export default function CollabProfile() {
         <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
           <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/admin/collaborateurs?edit=${c.id}`)}>✏️ Modifier</button>
           <button className="btn btn-navy btn-sm" onClick={voirComme}>👁 {c.prenom}</button>
-          <button className="btn btn-ghost btn-sm" onClick={()=>exportCollabCSV(c,getManagerName)}>📥 CSV</button>
+          <button className="btn btn-ghost btn-sm" onClick={()=>exportCollabCSV(c,getManagerName,buNom)}>📥 CSV</button>
           <button className="btn btn-navy btn-sm" onClick={()=>setPdfModal(true)}>📄 Synthèse PDF</button>
         </div>
       </div>
@@ -138,7 +141,7 @@ export default function CollabProfile() {
 
       {tab === 'onboarding' && <FadeIn><OnboardingTab collab={c} onSave={async(data)=>{try{await api.updateCollaborateur(c.id,{onboarding:data});await reload();showToast('Onboarding mis à jour !')}catch(e){showToast('Erreur: '+e.message)}}} /></FadeIn>}
 
-      <SynthesePDFModal open={pdfModal} onClose={()=>setPdfModal(false)} collab={c} absences={absences} getManagerName={getManagerName} />
+      <SynthesePDFModal open={pdfModal} onClose={()=>setPdfModal(false)} collab={c} absences={absences} getManagerName={getManagerName} buNom={buNom} />
     </div>
   );
 }

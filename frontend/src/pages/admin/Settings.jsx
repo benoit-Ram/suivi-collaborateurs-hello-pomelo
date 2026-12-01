@@ -25,7 +25,7 @@ const DEFAULT_MISSION_ROLES = [
 ];
 
 const SETTINGS_KEYS = [
-  { key: 'equipes', label: 'Équipes', placeholder: 'Nouvelle équipe...' },
+  // Les BU sont gérées dans la section dédiée "Business Units" (table business_units).
   { key: 'bureaux', label: 'Bureaux', placeholder: 'Nouveau bureau...' },
   { key: 'contrats', label: 'Types de contrat', placeholder: 'Nouveau type...' },
   { key: 'typePostes', label: 'Types de poste', placeholder: 'Ex : Senior, Lead...' },
@@ -56,7 +56,7 @@ export default function Settings() {
 
   const removeItem = async (key, val) => {
     try {
-      const fieldMap = { equipes:'equipe', bureaux:'bureau', contrats:'contrat', typePostes:'type_poste' };
+      const fieldMap = { bureaux:'bureau', contrats:'contrat', typePostes:'type_poste' };
       const field = fieldMap[key];
       if (field && collabs.some(c => (c[field]||'').split(',').map(s=>s.trim()).includes(val))) {
         showToast('Impossible : utilisé par un collaborateur.');
@@ -79,13 +79,12 @@ export default function Settings() {
       if ((settings[key]||[]).includes(newVal.trim())) { showToast('Cette valeur existe déjà.'); return; }
       const list = (settings[key]||[]).map(v => v === oldVal ? newVal.trim() : v);
       await api.upsertSetting(key, list);
-      const fieldMap = { equipes:'equipe', bureaux:'bureau', contrats:'contrat', typePostes:'type_poste' };
+      const fieldMap = { bureaux:'bureau', contrats:'contrat', typePostes:'type_poste' };
       const field = fieldMap[key];
       if (field) {
         const toUpdate = collabs.filter(c => (c[field]||'').includes(oldVal));
         for (const c of toUpdate) {
-          const newFieldVal = key === 'equipes' ? (c[field]||'').split(',').map(s=>s.trim()===oldVal?newVal.trim():s.trim()).join(',') : newVal.trim();
-          await api.updateCollaborateur(c.id, { [field]: newFieldVal });
+          await api.updateCollaborateur(c.id, { [field]: newVal.trim() });
         }
       }
       await reload();
@@ -95,7 +94,7 @@ export default function Settings() {
   };
 
   const isUsed = (key, val) => {
-    const fieldMap = { equipes:'equipe', bureaux:'bureau', contrats:'contrat', typePostes:'type_poste' };
+    const fieldMap = { bureaux:'bureau', contrats:'contrat', typePostes:'type_poste' };
     const field = fieldMap[key];
     return field && collabs.some(c => (c[field]||'').split(',').map(s=>s.trim()).includes(val));
   };

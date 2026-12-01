@@ -108,24 +108,22 @@ export default function Dashboard() {
   const maxObj = Math.max(...Object.values(objByStatus), 1);
   const objColors = { 'en-cours':'var(--blue)', 'atteint':'var(--green)', 'non-atteint':'var(--orange)', 'en-attente':'var(--lavender)' };
 
-  // Répartition par BU : utilise business_units (source structurée phase 1)
-  // avec fallback vers equipe texte quand le collab n'est pas rattaché à une BU.
+  // Répartition par BU : source unique = collaborateurs.bu_id ↔ business_units.
   const buIndex = Object.fromEntries((businessUnits||[]).map(b => [b.id, b]));
   const buCounts = {};
   const buDirectors = {};
   collabs.forEach(c => {
     const bu = c.bu_id && buIndex[c.bu_id];
-    const key = bu ? bu.nom : (c.equipe ? c.equipe.split(',')[0].trim() : 'Non rattaché');
+    const key = bu ? bu.nom : 'Non rattaché';
     buCounts[key] = (buCounts[key]||0)+1;
     if (bu?.directeur_nom) buDirectors[key] = bu.directeur_nom;
   });
   const maxTeam = Math.max(...Object.values(buCounts), 1);
   const teamColors = ['var(--pink)','var(--blue)','var(--skyblue)','var(--green)','var(--orange)','var(--lilac)'];
 
-  const equipes = [...new Set(collabs.map(c => c.equipe).filter(Boolean).flatMap(e => e.split(',')))];
   const filtered = collabs.filter(c => {
     if (search && !(c.prenom+' '+c.nom+' '+c.poste).toLowerCase().includes(search.toLowerCase())) return false;
-    if (filterEquipe && !(c.equipe||'').split(',').includes(filterEquipe)) return false;
+    if (filterEquipe && c.bu_id !== filterEquipe) return false;
     return true;
   });
 
@@ -247,7 +245,7 @@ export default function Dashboard() {
         <div className="card">
           <div className="section-title" style={{marginTop:0, display:'flex', alignItems:'center', gap:8}}>
             Répartition par BU
-            {businessUnits.length === 0 && <span style={{fontSize:'0.6rem',fontWeight:800,letterSpacing:'0.06em',textTransform:'uppercase',padding:'2px 6px',borderRadius:4,background:'var(--bg-warning)',color:'var(--text-warning)'}}>Via équipe</span>}
+            {businessUnits.length === 0 && <span style={{fontSize:'0.6rem',fontWeight:800,letterSpacing:'0.06em',textTransform:'uppercase',padding:'2px 6px',borderRadius:4,background:'var(--bg-warning)',color:'var(--text-warning)'}}>Aucune BU</span>}
           </div>
           {Object.entries(buCounts).sort((a,b)=>b[1]-a[1]).map(([k,v],i) => (
             <div key={k} style={{ display:'flex', alignItems:'center', gap:10, marginBottom:8 }}>
@@ -289,8 +287,8 @@ export default function Dashboard() {
       <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
         <input type="text" placeholder="🔍 Rechercher..." value={search} onChange={e => setSearch(e.target.value)} style={{ flex:1, minWidth:0, border:'1.5px solid var(--lavender)', borderRadius:10, padding:'10px 16px', fontFamily:'inherit', fontSize:'0.9rem', outline:'none', background:'var(--offwhite)', color:'var(--navy)' }} />
         <select value={filterEquipe} onChange={e => setFilterEquipe(e.target.value)} style={{ border:'1.5px solid var(--lavender)', borderRadius:10, padding:'8px 12px', fontFamily:'inherit', fontSize:'0.82rem', background:'var(--offwhite)', color:'var(--navy)' }}>
-          <option value="">Toutes équipes</option>
-          {equipes.map(e => <option key={e} value={e}>{e}</option>)}
+          <option value="">Toutes BU</option>
+          {businessUnits.map(b => <option key={b.id} value={b.id}>{b.nom}</option>)}
         </select>
         <span style={{ fontSize:'0.78rem', color:'var(--muted)', fontWeight:600, alignSelf:'center' }}>{filtered.length} résultat{filtered.length>1?'s':''}</span>
       </div>
@@ -303,7 +301,7 @@ export default function Dashboard() {
               <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={48} />
               <div style={{ fontWeight:700, fontSize:'0.95rem', color:'var(--navy)', marginTop:10 }}>{c.prenom} {c.nom}</div>
               <div style={{ fontSize:'0.78rem', color:'var(--muted)', marginTop:2 }}>{c.poste}</div>
-              {c.equipe && <div style={{ fontSize:'0.72rem', color:'var(--lilac)', marginTop:6, fontWeight:600 }}>{c.equipe}</div>}
+              {buIndex[c.bu_id]?.nom && <div style={{ fontSize:'0.72rem', color:'var(--lilac)', marginTop:6, fontWeight:600 }}>{buIndex[c.bu_id].nom}</div>}
             </div>
           ))}
         </div>

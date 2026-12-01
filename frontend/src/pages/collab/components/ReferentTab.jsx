@@ -10,7 +10,8 @@ export default function ReferentTab({ collabId, collabs, settings }) {
   const [selectedCollab, setSelectedCollab] = useState(null);
   const [form, setForm] = useState({ role:'', jours_par_semaine:5, date_debut:'', date_fin:'', motif:'' });
   const [filterComp, setFilterComp] = useState('');
-  const [filterEquipe, setFilterEquipe] = useState('');
+  const [filterBu, setFilterBu] = useState('');
+  const [businessUnits, setBusinessUnits] = useState([]);
 
   const missionRoles = settings?.mission_roles || [
     {label:'Tech Lead',tjm:900},{label:'Développeur',tjm:600},{label:'Designer (UX/UI)',tjm:650},
@@ -18,6 +19,7 @@ export default function ReferentTab({ collabId, collabs, settings }) {
   ];
 
   useEffect(() => { loadData(); }, [collabId]);
+  useEffect(() => { api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([])); }, []);
 
   async function loadData() {
     try {
@@ -41,10 +43,12 @@ export default function ReferentTab({ collabId, collabs, settings }) {
   const getAvailableCollabs = () => {
     return (collabs||[]).filter(c => {
       if (filterComp && !(c.competences||[]).includes(filterComp)) return false;
-      if (filterEquipe && !(c.equipe||'').includes(filterEquipe)) return false;
+      if (filterBu && c.bu_id !== filterBu) return false;
       return true;
     });
   };
+
+  const buById = Object.fromEntries((businessUnits||[]).map(b => [b.id, b]));
 
   const submitRequest = async () => {
     if (!requestModal || !selectedCollab || !form.role) { alert('Collaborateur et rôle requis'); return; }
@@ -67,7 +71,6 @@ export default function ReferentTab({ collabId, collabs, settings }) {
   };
 
   const allCompetences = [...new Set((collabs||[]).flatMap(c => c.competences||[]))].sort();
-  const allEquipes = [...new Set((collabs||[]).flatMap(c => (c.equipe||'').split(',').map(s=>s.trim())).filter(Boolean))].sort();
   const selectStyle = {border:'1.5px solid var(--lavender)',borderRadius:8,padding:'6px 10px',fontFamily:'inherit',fontSize:'0.78rem',background:'var(--offwhite)',color:'var(--navy)'};
 
   return (
@@ -139,9 +142,9 @@ export default function ReferentTab({ collabId, collabs, settings }) {
               <option value="">Toutes compétences</option>
               {allCompetences.map(c=><option key={c} value={c}>{c}</option>)}
             </select>
-            <select value={filterEquipe} onChange={e=>setFilterEquipe(e.target.value)} style={selectStyle}>
-              <option value="">Toutes équipes</option>
-              {allEquipes.map(e=><option key={e} value={e}>{e}</option>)}
+            <select value={filterBu} onChange={e=>setFilterBu(e.target.value)} style={selectStyle}>
+              <option value="">Toutes BU</option>
+              {businessUnits.map(b=><option key={b.id} value={b.id}>{b.nom}</option>)}
             </select>
           </div>
 
@@ -153,7 +156,7 @@ export default function ReferentTab({ collabId, collabs, settings }) {
                 <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={28} />
                 <div style={{flex:1}}>
                   <div style={{fontWeight:700,fontSize:'0.82rem',color:'var(--navy)'}}>{c.prenom} {c.nom}</div>
-                  <div style={{fontSize:'0.68rem',color:'var(--muted)'}}>{c.poste||''}{c.equipe?' · '+c.equipe:''}</div>
+                  <div style={{fontSize:'0.68rem',color:'var(--muted)'}}>{c.poste||''}{buById[c.bu_id]?.nom?' · '+buById[c.bu_id].nom:''}</div>
                 </div>
                 {(c.competences||[]).length > 0 && <div style={{display:'flex',gap:2,flexWrap:'wrap'}}>
                   {c.competences.slice(0,3).map(comp=><span key={comp} style={{padding:'1px 5px',borderRadius:4,fontSize:'0.55rem',fontWeight:700,background:'var(--bg-info)',color:'var(--text-info)'}}>{comp}</span>)}

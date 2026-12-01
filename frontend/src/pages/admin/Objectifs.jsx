@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
@@ -13,42 +13,47 @@ export default function Objectifs() {
   const [editingObj, setEditingObj] = useState(null);
   const [objCollabId, setObjCollabId] = useState('');
   const [objForm, setObjForm] = useState({});
-  const [teamObjEquipe, setTeamObjEquipe] = useState('');
+  const [teamObjBu, setTeamObjBu] = useState('');
   const [newTeamObj, setNewTeamObj] = useState({ titre:'', date_debut:'', date_fin:'' });
+  const [businessUnits, setBusinessUnits] = useState([]);
 
-  const equipes = settings.equipes || [];
-  const teamObjs = teamObjEquipe ? (settings['team_objectifs_'+teamObjEquipe]||[]).map(o =>
+  useEffect(() => { api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([])); }, []);
+
+  // Les objectifs de BU sont stockés sous la clé settings `team_objectifs_<bu_id>`.
+  // Historique : auparavant indexés par nom d'équipe (texte libre). Depuis la fusion
+  // BU/équipe, la clé utilise l'id uuid de la BU.
+  const teamObjs = teamObjBu ? (settings['team_objectifs_'+teamObjBu]||[]).map(o =>
     typeof o === 'string' ? { titre:o, dateDebut:'', dateFin:'', progression:0 } : o
   ) : [];
 
   const addTeamObj = async () => {
     if (!newTeamObj.titre.trim()) { showToast('Titre obligatoire'); return; }
     const list = [...teamObjs, { titre:newTeamObj.titre.trim(), dateDebut:newTeamObj.date_debut, dateFin:newTeamObj.date_fin, progression:0 }];
-    await api.upsertSetting('team_objectifs_'+teamObjEquipe, list);
+    await api.upsertSetting('team_objectifs_'+teamObjBu, list);
     setNewTeamObj({ titre:'', date_debut:'', date_fin:'' });
     await reload();
-    showToast('Objectif d\'équipe ajouté !');
+    showToast('Objectif de BU ajouté !');
   };
 
   const removeTeamObj = async (index) => {
     const list = [...teamObjs]; list.splice(index,1);
-    await api.upsertSetting('team_objectifs_'+teamObjEquipe, list);
+    await api.upsertSetting('team_objectifs_'+teamObjBu, list);
     await reload();
     showToast('Supprimé');
   };
 
   const editTeamObjProg = async (index, prog) => {
     const list = [...teamObjs]; list[index] = { ...list[index], progression: parseInt(prog)||0 };
-    await api.upsertSetting('team_objectifs_'+teamObjEquipe, list);
+    await api.upsertSetting('team_objectifs_'+teamObjBu, list);
     await reload();
   };
 
   return (
     <div>
-      <PageHeader title="Objectifs" subtitle="Objectifs individuels et d'équipe" />
+      <PageHeader title="Objectifs" subtitle="Objectifs individuels et par BU" />
 
       <div style={{ display:'flex', gap:6, marginBottom:24, background:'var(--offwhite)', padding:6, borderRadius:12, maxWidth:400 }}>
-        {[['individuel','👤 Individuels'],['equipe','👥 Par équipe']].map(([k,l]) => (
+        {[['individuel','👤 Individuels'],['bu','👥 Par BU']].map(([k,l]) => (
           <button key={k} onClick={() => setTab(k)} style={{ flex:1, padding:'10px 16px', borderRadius:10, border:'none', fontFamily:'inherit', fontSize:'0.82rem', fontWeight:700, cursor:'pointer', background: tab===k?'var(--pink)':'transparent', color: tab===k?'white':'var(--muted)', border: tab===k?'none':'1.5px solid var(--lavender)', boxShadow: tab===k?'0 4px 14px rgba(255,50,133,0.3)':'none' }}>{l}</button>
         ))}
       </div>
@@ -127,30 +132,30 @@ export default function Objectifs() {
         </Modal>
       </div>}
 
-      {tab === 'equipe' && <div>
+      {tab === 'bu' && <div>
         <div style={{ marginBottom:16 }}>
-          <select value={teamObjEquipe} onChange={e => setTeamObjEquipe(e.target.value)}
+          <select value={teamObjBu} onChange={e => setTeamObjBu(e.target.value)}
             style={{ border:'1.5px solid var(--lavender)', borderRadius:10, padding:'10px 14px', fontFamily:'inherit', fontSize:'0.9rem', minWidth:250 }}>
-            <option value="">— Choisir une équipe —</option>
-            {equipes.map(e => <option key={e} value={e}>{e}</option>)}
+            <option value="">— Choisir une BU —</option>
+            {businessUnits.map(b => <option key={b.id} value={b.id}>{b.nom}</option>)}
           </select>
         </div>
 
-        {!teamObjEquipe ? (
+        {!teamObjBu ? (
           <div className="card" style={{overflowX:'auto'}}>
-            <table><thead><tr><th>Équipe</th><th>Objectifs</th></tr></thead>
-            <tbody>{equipes.map(eq => {
-              const n = (settings['team_objectifs_'+eq]||[]).length;
-              return <tr key={eq}><td style={{fontWeight:700}}>{eq}</td><td>{n} objectif{n>1?'s':''}</td></tr>;
+            <table><thead><tr><th>Business Unit</th><th>Objectifs</th></tr></thead>
+            <tbody>{businessUnits.map(bu => {
+              const n = (settings['team_objectifs_'+bu.id]||[]).length;
+              return <tr key={bu.id}><td style={{fontWeight:700}}>{bu.nom}</td><td>{n} objectif{n>1?'s':''}</td></tr>;
             })}</tbody></table>
           </div>
         ) : <>
-          {teamObjs.length === 0 && <p style={{ color:'var(--muted)', fontSize:'0.85rem', fontStyle:'italic', marginBottom:12 }}>Aucun objectif pour cette équipe.</p>}
+          {teamObjs.length === 0 && <p style={{ color:'var(--muted)', fontSize:'0.85rem', fontStyle:'italic', marginBottom:12 }}>Aucun objectif pour cette BU.</p>}
           {teamObjs.map((o, i) => (
             <div key={i} className="card" style={{ marginBottom:8, padding:14, borderLeft:'4px solid var(--blue)' }}>
               <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:6 }}>
                 <span style={{ fontWeight:700, color:'var(--navy)', flex:1 }}>{o.titre}</span>
-                <Badge type="blue">Équipe</Badge>
+                <Badge type="blue">BU</Badge>
                 <button className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={() => removeTeamObj(i)}>✕</button>
               </div>
               <div style={{marginBottom:6}}>
@@ -162,7 +167,7 @@ export default function Objectifs() {
           ))}
           <div className="card" style={{marginTop:12}}>
             <div className="form-grid">
-              <div className="form-field"><label>Titre</label><input value={newTeamObj.titre} onChange={e => setNewTeamObj({...newTeamObj, titre:e.target.value})} placeholder="Objectif d'équipe..." /></div>
+              <div className="form-field"><label>Titre</label><input value={newTeamObj.titre} onChange={e => setNewTeamObj({...newTeamObj, titre:e.target.value})} placeholder="Objectif de BU..." /></div>
               <div className="form-field"><label>Début</label><input type="date" value={newTeamObj.date_debut} onChange={e => setNewTeamObj({...newTeamObj, date_debut:e.target.value})} /></div>
               <div className="form-field"><label>Fin</label><input type="date" value={newTeamObj.date_fin} onChange={e => setNewTeamObj({...newTeamObj, date_fin:e.target.value})} /></div>
             </div>

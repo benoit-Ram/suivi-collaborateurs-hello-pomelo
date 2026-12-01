@@ -9,21 +9,20 @@ export default function TeamCalendar({ collab, fermetures = [] }) {
   const [month, setMonth] = useState(new Date().getMonth());
 
   useEffect(() => {
-    const equipes = (collab.equipe||'').split(',').map(s=>s.trim()).filter(Boolean);
-    if (!equipes.length) return;
+    if (!collab.bu_id) return;
     (async () => {
       try {
         const [all, abs] = await Promise.all([api.getCollaborateurs(), api.getAbsences()]);
-        const mates = (all||[]).filter(c => c.equipe && equipes.some(e => c.equipe.includes(e)));
+        const mates = (all||[]).filter(c => c.bu_id === collab.bu_id);
         mates.sort((a,b) => a.id===collab.id ? -1 : b.id===collab.id ? 1 : 0);
         setTeammates(mates);
         const ids = mates.map(m=>m.id);
         setTeamAbs((abs||[]).filter(a => ids.includes(a.collaborateur_id) && (a.statut==='approuve'||a.statut==='en_attente')));
-      } catch(e) { console.error('Erreur chargement calendrier équipe:', e); }
+      } catch(e) { console.error('Erreur chargement calendrier BU:', e); }
     })();
-  }, [collab.id]);
+  }, [collab.id, collab.bu_id]);
 
-  if (!teammates.length) return <p style={{color:'var(--muted)',fontSize:'0.85rem'}}>Aucun collègue dans vos équipes.</p>;
+  if (!teammates.length) return <p style={{color:'var(--muted)',fontSize:'0.85rem'}}>Aucun collègue dans votre BU.</p>;
 
   const prev = () => { if(month===0){setMonth(11);setYear(year-1)}else setMonth(month-1) };
   const next = () => { if(month===11){setMonth(0);setYear(year+1)}else setMonth(month+1) };

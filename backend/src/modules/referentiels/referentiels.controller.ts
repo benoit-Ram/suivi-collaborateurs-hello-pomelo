@@ -44,7 +44,7 @@ export class ReferentielsController {
   listBusinessUnits() { return this.svc.listBusinessUnits(); }
 
   /**
-   * BU dirigée par l'utilisateur courant — avec équipe rattachée (bu_id ou equipe
+   * BU rattachée à l'utilisateur courant — avec équipe rattachée via bu_id
    * matching nom), projets associés et KPI CA piloté agrégé sur une année.
    * Retourne null si l'utilisateur ne dirige aucune BU.
    */

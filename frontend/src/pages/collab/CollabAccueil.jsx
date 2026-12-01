@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useAuth } from '../../services/AuthContext';
 import { Avatar, Badge, ProgressBar, EmptyState, FadeIn, Skeleton, fmtDate, calculateSolde, getAbsenceDays, STATUS_LABELS, STATUS_COLORS } from '../../components/UI';
-import { getTeamObjectives } from './utils/questions';
+import { getBuObjectives } from './utils/questions';
 import ObjCard from './components/ObjCard';
 import CongesTab from './components/CongesTab';
 import ManagementTab from './components/ManagementTab';
@@ -191,7 +191,7 @@ export default function CollabAccueil() {
       const teamIds = myTeam.map(m => m.id);
       setTeamPendingAbs((allAbs||[]).filter(a => teamIds.includes(a.collaborateur_id) && a.statut === 'en_attente'));
     } catch(e) {
-      console.error('Erreur chargement congés équipe:', e);
+      console.error('Erreur chargement congés BU:', e);
       setTeamPendingAbs([]);
     }
   }
@@ -238,7 +238,7 @@ export default function CollabAccueil() {
         <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={64} />
         <div style={{flex:1,minWidth:0}}>
           <div style={{fontSize:'1.2rem',fontWeight:700,color:'var(--navy)'}}>{c.prenom} {c.nom}</div>
-          <div style={{fontSize:'0.85rem',color:'var(--muted)',marginTop:2}}>{c.poste}{c.equipe ? ` · ${c.equipe}` : ''}</div>
+          <div style={{fontSize:'0.85rem',color:'var(--muted)',marginTop:2}}>{c.poste}</div>
           {/* Compétences self-tag */}
           <div style={{display:'flex',gap:4,flexWrap:'wrap',marginTop:8}}>
             {(c.competences||[]).map(comp => (
@@ -327,11 +327,10 @@ export default function CollabAccueil() {
         <div className="card">
           {/* Team objectives */}
           {(() => {
-            const equipes2 = (c.equipe||'').split(',').map(s=>s.trim()).filter(Boolean);
-            const tObjs = getTeamObjectives(equipes2, settings);
+            const tObjs = c.bu_id ? getBuObjectives([c.bu_id], settings) : [];
             return tObjs.length > 0 && <>
-              <div className="section-title" style={{marginTop:0}}>👥 Objectifs d'équipe</div>
-              {tObjs.map((o,i) => <div key={i} style={{display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:'1px solid var(--lavender)'}}><div style={{flex:1,fontWeight:600,color:'var(--navy)',fontSize:'0.88rem'}}>{o.titre}</div><Badge type="blue">{o.equipe}</Badge><span style={{fontWeight:700,fontSize:'0.82rem',color:'var(--blue)'}}>{o.progression||0}%</span></div>)}
+              <div className="section-title" style={{marginTop:0}}>👥 Objectifs de BU</div>
+              {tObjs.map((o,i) => <div key={i} style={{display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:'1px solid var(--lavender)'}}><div style={{flex:1,fontWeight:600,color:'var(--navy)',fontSize:'0.88rem'}}>{o.titre}</div><Badge type="blue">BU</Badge><span style={{fontWeight:700,fontSize:'0.82rem',color:'var(--blue)'}}>{o.progression||0}%</span></div>)}
             </>;
           })()}
           {/* Individual objectives */}
@@ -346,15 +345,14 @@ export default function CollabAccueil() {
       {tab==='objectifs' && <FadeIn><div>
         {/* Team objectives */}
         {(() => {
-          const equipes = (c.equipe||'').split(',').map(s=>s.trim()).filter(Boolean);
-          const teamObjs = getTeamObjectives(equipes, settings);
+          const teamObjs = c.bu_id ? getBuObjectives([c.bu_id], settings) : [];
           return teamObjs.length > 0 && <>
-            <div className="section-title">Objectifs d'équipe</div>
+            <div className="section-title">Objectifs de BU</div>
             {teamObjs.map((o,i) => (
               <div key={i} className="card" style={{marginBottom:8,padding:14,borderLeft:'4px solid var(--blue)'}}>
                 <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:6}}>
                   <span style={{fontWeight:700,color:'var(--navy)',flex:1}}>{o.titre}</span>
-                  <Badge type="blue">{o.equipe}</Badge>
+                  <Badge type="blue">BU</Badge>
                 </div>
                 <div style={{marginBottom:4}}>
                   <div style={{display:'flex',justifyContent:'space-between',fontSize:'0.7rem',fontWeight:700,color:'var(--muted)',marginBottom:4}}><span>Progression</span><span>{o.progression||0}%</span></div>
@@ -369,7 +367,7 @@ export default function CollabAccueil() {
         {/* Individual objectives */}
         {enCours.length > 0 && <><div className="section-title">Objectifs individuels en cours ({enCours.length})</div>{enCours.map((o,i)=><ObjCard key={o.id} o={o} i={i} collabId={c.id} managerId={c.manager_id} />)}</>}
         {atteints.length > 0 && <><div className="section-title" style={{marginTop:24}}>✅ Atteints ({atteints.length})</div>{atteints.map((o,i)=><ObjCard key={o.id} o={o} i={i} collabId={c.id} managerId={c.manager_id} />)}</>}
-        {objs.length===0 && getTeamObjectives((c.equipe||'').split(',').map(s=>s.trim()).filter(Boolean), settings).length===0 && <EmptyState icon="🎯" text="Aucun objectif" />}
+        {objs.length===0 && (!c.bu_id || getBuObjectives([c.bu_id], settings).length===0) && <EmptyState icon="🎯" text="Aucun objectif" />}
       </div></FadeIn>}
 
       {/* MISSIONS (Napta) */}

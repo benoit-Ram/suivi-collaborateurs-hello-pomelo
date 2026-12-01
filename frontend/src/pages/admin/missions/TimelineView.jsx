@@ -115,14 +115,15 @@ export default function TimelineView({ missions, collabs, staffingMap, allMissio
           getCellTaux:(col)=>bCollabs.reduce((s,c)=>s+getCollabTaux(c.id,col),0)/Math.max(bCollabs.length,1)
         };
       });
-      case 'equipe': return [...new Set(collabs.flatMap(c=>(c.equipe||'').split(',').map(s=>s.trim())).filter(Boolean))].sort().map(eq => {
-        const eqCollabs = collabs.filter(c=>(c.equipe||'').includes(eq));
-        return { id:eq, label:eq, sub:`${eqCollabs.length} collabs`,
-          subRows: eqCollabs.filter(c=>staffingMap[c.id]?.missions?.length>0).map(c=>({
+      case 'bu': return [...new Set(collabs.map(c=>c.bu_id).filter(Boolean))].map(buId => {
+        const buCollabs = collabs.filter(c=>c.bu_id===buId);
+        const label = buCollabs[0]?.bu_nom || buId; // bu_nom éventuellement fourni par l'API, sinon id
+        return { id:buId, label, sub:`${buCollabs.length} collabs`,
+          subRows: buCollabs.filter(c=>staffingMap[c.id]?.missions?.length>0).map(c=>({
             id:c.id, label:c.prenom+' '+c.nom[0]+'.', sub:c.poste||'', avatar:c,
             getCellTaux:(col)=>getCollabTaux(c.id,col)
           })),
-          getCellTaux:(col)=>eqCollabs.reduce((s,c)=>s+getCollabTaux(c.id,col),0)/Math.max(eqCollabs.length,1)
+          getCellTaux:(col)=>buCollabs.reduce((s,c)=>s+getCollabTaux(c.id,col),0)/Math.max(buCollabs.length,1)
         };
       });
       default:
@@ -167,7 +168,7 @@ export default function TimelineView({ missions, collabs, staffingMap, allMissio
             </tr>}
             <tr>
               <th style={{textAlign:'left',padding:'6px 14px',fontWeight:700,color:'var(--navy)',minWidth:180,...stickyStyle,zIndex:2}}>
-                {{collab:'Collaborateur',client:'Client',mission:'Mission',bureau:'Bureau',equipe:'Équipe'}[groupBy]}
+                {{collab:'Collaborateur',client:'Client',mission:'Mission',bureau:'Bureau',bu:'BU'}[groupBy]}
               </th>
               {columns.map((col,i)=>(
                 <th key={i} style={{textAlign:'center',padding:'4px 2px',minWidth:minW,fontWeight:col.isCurrent?800:600,color:col.isCurrent?'var(--pink)':'var(--muted)',background:col.isCurrent?'rgba(255,50,133,0.05)':'transparent',textTransform:'capitalize'}}>{col.label}</th>

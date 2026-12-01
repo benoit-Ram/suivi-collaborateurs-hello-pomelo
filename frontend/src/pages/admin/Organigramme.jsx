@@ -78,7 +78,7 @@ export default function Organigramme() {
       const initials = (c.prenom||'')[0] + (c.nom||'')[0];
       html += `<div style="width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#D9306B,#0000EA);color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.75rem;">${escapeHtml(initials)}</div>`;
       html += `<div><div style="font-weight:700;font-size:0.85rem;color:#05056D;">${escapeHtml(c.prenom)} ${escapeHtml(c.nom)}</div>`;
-      html += `<div style="font-size:0.72rem;color:#747472;">${escapeHtml(c.poste||'')}${c.equipe ? ' · '+escapeHtml(c.equipe) : ''}</div></div></div>`;
+      html += `<div style="font-size:0.72rem;color:#747472;">${escapeHtml(c.poste||'')}</div></div></div>`;
       children.forEach(ch => { html += renderNode(ch, depth + 1); });
       html += '</div>';
       return html;
@@ -100,11 +100,11 @@ export default function Organigramme() {
 
     // Stats
     const nbManagers = new Set(collabs.filter(c=>c.manager_id).map(c=>c.manager_id)).size;
-    const nbEquipes = new Set(collabs.map(c=>c.equipe).filter(Boolean)).size;
+    const nbBu = new Set(collabs.map(c=>c.bu_id).filter(Boolean)).size;
     win.document.write(`<div class="stats">`);
     win.document.write(`<div class="stat-item"><div class="stat-val">${collabs.length}</div><div class="stat-label">Collaborateurs</div></div>`);
     win.document.write(`<div class="stat-item"><div class="stat-val">${nbManagers}</div><div class="stat-label">Managers</div></div>`);
-    win.document.write(`<div class="stat-item"><div class="stat-val">${nbEquipes}</div><div class="stat-label">Équipes</div></div>`);
+    win.document.write(`<div class="stat-item"><div class="stat-val">${nbBu}</div><div class="stat-label">BU</div></div>`);
     win.document.write(`<div class="stat-item"><div class="stat-val">${roots.length}</div><div class="stat-label">Sans manager</div></div>`);
     win.document.write(`</div>`);
 
