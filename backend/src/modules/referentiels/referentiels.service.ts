@@ -138,18 +138,20 @@ export class ReferentielsService {
       .orderBy('nom')
       .execute();
 
-    // Projets de la BU
+    // Projets de la BU (avec catégorie pour distinguer facturable vs interne)
     const projets: any[] = await this.dbSvc.db
       .selectFrom('missions as m')
       .leftJoin('project_categories as pc', 'pc.id', 'm.category_id')
-      .select(['m.id', 'm.nom', 'm.client', 'm.statut', 'm.date_debut', 'm.date_fin', 'm.tjm', 'm.budget_vendu', 'pc.nom as category_nom'])
+      .select(['m.id', 'm.nom', 'm.client', 'm.statut', 'm.date_debut', 'm.date_fin', 'm.tjm', 'm.budget_vendu', 'm.category_id', 'pc.nom as category_nom'])
       .where('m.bu_id', '=', bu.id)
       .orderBy('m.nom')
       .execute();
 
     const yearStart = `${year}-01-01`;
     const yearEnd = `${year}-12-31`;
-    const missionIds = projets.map(p => p.id);
+    // Le staffing / CA ne compte que les projets facturables. "Projet interne" exclu.
+    const billableProjets = projets.filter(p => p.category_nom !== 'Projet interne');
+    const missionIds = billableProjets.map(p => p.id);
 
     // CA natif : assignments × plage active dans l'année × tjm × jours_par_semaine
     let caNatif = 0;
@@ -193,8 +195,9 @@ export class ReferentielsService {
     const kpi: any = {
       year,
       effectif: team.length,
-      projets_actifs: projets.filter(p => p.statut === 'en_cours').length,
-      projets_total: projets.length,
+      projets_actifs: billableProjets.filter(p => p.statut === 'en_cours').length,
+      projets_total: billableProjets.length,
+      projets_internes: projets.length - billableProjets.length,
       jours_prevus: Math.round(joursNatifs + joursNapta),
     };
     // Finances réservées au directeur de la BU.

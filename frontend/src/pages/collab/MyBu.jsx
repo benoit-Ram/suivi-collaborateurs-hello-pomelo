@@ -194,16 +194,26 @@ function overlapDaysByMonth(dateDebut, dateFin, year) {
 function BuStaffingCalendar({ bu, team, projets, year }) {
   const [assignments, setAssignments] = useState(null);
   const [synth, setSynth] = useState(null);
+  const [internCatId, setInternCatId] = useState(null);
 
   useEffect(() => {
     Promise.all([
       api.getAssignments().catch(() => []),
       api.naptaSyntheticAssignments(year).catch(() => []),
-    ]).then(([a, s]) => { setAssignments(a || []); setSynth(s || []); });
+      api.listCategories().catch(() => []),
+    ]).then(([a, s, cats]) => {
+      setAssignments(a || []);
+      setSynth(s || []);
+      const inter = (cats || []).find(c => c.nom === 'Projet interne');
+      setInternCatId(inter ? inter.id : null);
+    });
   }, [year]);
 
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i+1).padStart(2,'0')}`);
-  const missionIds = new Set((projets || []).map(p => p.id));
+  // Staffing = projets facturables (Projet clients / Appel d'offre). Les projets
+  // internes ne comptent pas.
+  const billableProjets = (projets || []).filter(p => !internCatId || p.category_id !== internCatId);
+  const missionIds = new Set(billableProjets.map(p => p.id));
   const teamIds = new Set((team || []).map(c => c.id));
 
   // Agrégation : {collabId: {monthKey: jours}}
@@ -254,7 +264,7 @@ function BuStaffingCalendar({ bu, team, projets, year }) {
     <div style={{ marginTop: 32 }}>
       <div className="section-title">Calendrier de staffing {year}</div>
       <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 10 }}>
-        Jours staffés par mois sur les projets de la BU ({projets.length} projets). Source : assignments natifs + Napta.
+        Jours staffés par mois sur les projets facturables de la BU ({billableProjets.length} sur {projets.length} projets). Les projets internes ne sont pas comptés.
       </div>
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>

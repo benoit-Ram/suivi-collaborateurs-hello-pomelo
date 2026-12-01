@@ -16,6 +16,7 @@ export default function Dashboard() {
   const [objRequests, setObjRequests] = useState([]);
   const [staffingReqCount, setStaffingReqCount] = useState(0);
   const [businessUnits, setBusinessUnits] = useState([]);
+  const [interneCatId, setInterneCatId] = useState(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -28,7 +29,9 @@ export default function Dashboard() {
       const weekKey = `${mon.getFullYear()}-W${String(wn).padStart(2, '0')}`;
       const getEffTaux = (a) => { const ov = a.staffing_overrides || {}; return ov[weekKey] !== undefined ? ov[weekKey] : (a.taux_staffing || 0); };
 
-      const activeMissions = (missions||[]).filter(m => (!m.date_fin || m.date_fin >= todayStr));
+      // Staffing = projets clients facturables uniquement. Les projets internes
+      // (category = "Projet interne") ne sont pas comptés dans le taux de staffing.
+      const activeMissions = (missions||[]).filter(m => (!m.date_fin || m.date_fin >= todayStr) && m.category_id !== interneCatId);
       const taux = {};
       collabs.forEach(c => { taux[c.id] = 0; });
       let totalAssignments = 0;
@@ -59,7 +62,7 @@ export default function Dashboard() {
       setMissionAlerts(alerts);
       setMissionStats({ active: activeMissions.length, total: (missions||[]).length, nonStaffed: nonStaffed.length, hasData: totalAssignments > 0 });
     }).catch(e => console.error('Staffing load error:', e));
-  }, [collabs]);
+  }, [collabs, interneCatId]);
 
   useEffect(() => {
     api.getActivityLog(15).then(setActivityLog).catch(e => console.warn('Activity log fetch failed:', e.message));
@@ -69,6 +72,10 @@ export default function Dashboard() {
     }).catch(e => console.warn('Objectif requests fetch failed:', e.message));
     api.getStaffingRequests({ statut: 'en_attente' }).then(rows => setStaffingReqCount((rows||[]).length)).catch(() => {});
     api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([]));
+    api.listCategories().then(rows => {
+      const interne = (rows || []).find(c => c.nom === 'Projet interne');
+      setInterneCatId(interne ? interne.id : null);
+    }).catch(() => setInterneCatId(null));
   }, []);
 
   if (loading) return <div style={{maxWidth:600,margin:'40px auto'}}><Skeleton lines={5} /></div>;
