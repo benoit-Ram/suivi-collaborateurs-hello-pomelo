@@ -3,9 +3,9 @@
 
 import { APP_VERSION, BUILD_DATE } from '../version';
 
-const PINK = '#FF3285';
+const PINK = '#D9306B';
 const NAVY = '#05056D';
-const MUTED = '#6B6B9A';
+const MUTED = '#747472';
 const FONT = "'Quicksand', 'Segoe UI', sans-serif";
 
 function timestamp() {
@@ -87,8 +87,8 @@ const ADMIN_SIDEBAR_ITEMS = [
 function mockSidebar(items, activeIdx = 0) {
   return `<div class="mock-sidebar">
     <div style="color:white;font-weight:700;font-size:10px;padding:6px 8px;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em">Hello Pomelo</div>
-    <div style="font-size:7px;color:#8F8FBC;padding:0 8px 8px;font-weight:600;border-bottom:1px solid rgba(255,255,255,0.1);margin-bottom:6px">Suivi Collaborateurs</div>
-    <div style="padding:4px 8px 2px;font-size:7px;color:#8F8FBC;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:4px">Navigation</div>
+    <div style="font-size:7px;color:#949492;padding:0 8px 8px;font-weight:600;border-bottom:1px solid rgba(255,255,255,0.1);margin-bottom:6px">Suivi Collaborateurs</div>
+    <div style="padding:4px 8px 2px;font-size:7px;color:#949492;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:4px">Navigation</div>
     ${items.map((it, i) => `<div class="mock-sidebar-item${i === activeIdx ? ' active' : ''}">${it}</div>`).join('')}
   </div>`;
 }
@@ -332,12 +332,12 @@ export function generateGuideAdmin() {
           <div style="width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,${PINK},${NAVY});font-size:8px;color:white;display:flex;align-items:center;justify-content:center;font-weight:700">SB</div>
           <div><div style="font-size:9px;font-weight:700;color:${NAVY}">Sophie Bernard</div><div style="font-size:7px;color:${MUTED}">Directrice</div></div>
         </div>
-        <div style="margin-left:20px;border-left:2px solid #CFD0E5;padding-left:12px">
+        <div style="margin-left:20px;border-left:2px solid #E2E1E1;padding-left:12px">
           <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:white;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,0.06);margin-bottom:4px">
             <div style="width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,${PINK},${NAVY});font-size:8px;color:white;display:flex;align-items:center;justify-content:center;font-weight:700">JD</div>
             <div><div style="font-size:9px;font-weight:700;color:${NAVY}">Jean Dupont</div><div style="font-size:7px;color:${MUTED}">Lead Tech</div></div>
           </div>
-          <div style="margin-left:20px;border-left:2px solid #CFD0E5;padding-left:12px">
+          <div style="margin-left:20px;border-left:2px solid #E2E1E1;padding-left:12px">
             <div style="display:flex;align-items:center;gap:8px;padding:5px 10px;background:white;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,0.06);margin-bottom:3px"><div style="width:18px;height:18px;border-radius:50%;background:#e0e0ee;font-size:7px;color:${NAVY};display:flex;align-items:center;justify-content:center;font-weight:700">AR</div><div style="font-size:8px;font-weight:600;color:${NAVY}">Alice R. <span style="color:${MUTED}">Dev</span></div></div>
             <div style="display:flex;align-items:center;gap:8px;padding:5px 10px;background:white;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,0.06);margin-bottom:3px"><div style="width:18px;height:18px;border-radius:50%;background:#e0e0ee;font-size:7px;color:${NAVY};display:flex;align-items:center;justify-content:center;font-weight:700">BT</div><div style="font-size:8px;font-weight:600;color:${NAVY}">Bob T. <span style="color:${MUTED}">Dev</span></div></div>
           </div>
@@ -800,7 +800,7 @@ export function generateGuideCollab() {
       <li><span style="color:#22C55E;font-weight:700">Approuve</span> : demande validee — lien "Ajouter a l'agenda" disponible</li>
       <li><span style="color:#F97316;font-weight:700">En attente</span> : pas encore traitee — modifiable ou supprimable</li>
       <li><span style="color:#EF4444;font-weight:700">Refuse</span> : refusee avec motif visible</li>
-      <li><span style="color:#8F8FBC;font-weight:700">Annule</span> : annulee suite a votre demande</li>
+      <li><span style="color:#949492;font-weight:700">Annule</span> : annulee suite a votre demande</li>
     </ul>
     <h3>Modifier ou annuler</h3>
     <ul>

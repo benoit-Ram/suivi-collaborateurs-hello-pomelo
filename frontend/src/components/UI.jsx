@@ -15,7 +15,7 @@ export function Avatar({ prenom, nom, photoUrl, size = 40, tooltip = true }) {
 }
 
 // ── BADGE with team colors ──
-const TEAM_COLORS = { Direction:'#05056D', Growth:'#FF3285', Product:'#5BB6F4', Tech:'#0000EA', Design:'#8F8FBC', 'e-commerce':'#F97316', ERP:'#22C55E', RH:'#EF4444', Devs:'#0000EA' };
+const TEAM_COLORS = { Direction:'#111821', Growth:'#D9306B', Product:'#5BB6F4', Tech:'#D9306B', Design:'#949492', 'e-commerce':'#F97316', ERP:'#22C55E', RH:'#EF4444', Devs:'#D9306B' };
 export function Badge({ type, team, children }) {
   if (team && TEAM_COLORS[team]) {
     return <span style={{ padding:'3px 8px', borderRadius:6, fontSize:'0.65rem', fontWeight:700, textTransform:'uppercase', background: TEAM_COLORS[team]+'20', color: TEAM_COLORS[team] }}>{children}</span>;
@@ -28,8 +28,8 @@ export function Badge({ type, team, children }) {
 export function StatCard({ value, label, color, onClick }) {
   return (
     <div className="stat-card" onClick={onClick} style={{ borderColor: `var(--${color})`, cursor: onClick ? 'pointer' : 'default' }}>
-      <div className="stat-num" style={{ fontSize: 'clamp(1.4rem, 5vw, 2rem)', fontWeight: 700, color: 'var(--navy)', lineHeight: 1 }}>{value}</div>
-      <div style={{ fontSize: 'clamp(0.65rem, 2vw, 0.75rem)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--muted)', marginTop: 4 }}>{label}</div>
+      <div className="stat-num" style={{ fontFamily: "'Archia', 'Fustat', sans-serif", fontSize: 'clamp(1.6rem, 5vw, 2.2rem)', fontWeight: 500, color: 'var(--blue-900, var(--navy))', lineHeight: 1, letterSpacing: '-0.04em' }}>{value}</div>
+      <div style={{ fontSize: 'clamp(0.65rem, 2vw, 0.72rem)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--muted)', marginTop: 6 }}>{label}</div>
     </div>
   );
 }
@@ -50,8 +50,8 @@ export function PageHeader({ title, subtitle, breadcrumbs, actions }) {
       )}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h1 style={{ fontSize: 'clamp(1.1rem, 4vw, 1.5rem)', fontWeight: 700, color: 'var(--navy)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{title}</h1>
-          {subtitle && <p style={{ color: 'var(--muted)', fontSize: '0.88rem', marginTop: 4 }}>{subtitle}</p>}
+          <h1 className="page-title" style={{ fontSize: 'clamp(1.4rem, 4vw, 2rem)', color: 'var(--blue-900, var(--navy))' }}>{title}</h1>
+          {subtitle && <p style={{ color: 'var(--muted)', fontSize: '0.92rem', marginTop: 6, lineHeight: 1.3, fontFamily: "'Fustat', sans-serif" }}>{subtitle}</p>}
         </div>
         {actions && <div style={{ display: 'flex', gap: 8 }}>{actions}</div>}
       </div>

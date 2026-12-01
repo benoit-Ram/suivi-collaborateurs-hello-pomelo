@@ -45,7 +45,7 @@ export default function TeamCalendar({ collab, fermetures = [] }) {
               const dow=new Date(year,month,i+1).getDay();
               const ds=`${year}-${String(month+1).padStart(2,'0')}-${String(i+1).padStart(2,'0')}`;
               const isOff=dow===0||dow===6||feries.has(ds);
-              return <th key={i} style={{padding:'2px 4px',textAlign:'center',color:isOff?'#8F8FBC':'var(--muted)',fontWeight:isOff?400:700}}>{i+1}</th>;
+              return <th key={i} style={{padding:'2px 4px',textAlign:'center',color:isOff?'#949492':'var(--muted)',fontWeight:isOff?400:700}}>{i+1}</th>;
             })}
           </tr></thead>
           <tbody>{teammates.map(c => {

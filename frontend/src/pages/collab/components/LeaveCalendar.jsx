@@ -30,7 +30,7 @@ export default function LeaveCalendar({ absences, fermetures = [] }) {
         const isToday = ds===today;
         const abs = absences.find(a => ds>=a.date_debut && ds<=a.date_fin && a.statut!=='annule');
         let bg='transparent',color='var(--navy)';
-        if(isWE||isFerie) { bg='#8F8FBC33'; color='#8F8FBC'; }
+        if(isWE||isFerie) { bg='#94949233'; color='#949492'; }
         if(isFerm) { bg='#EF444422'; color='#EF4444'; }
         if(abs) { bg=abs.statut==='approuve'?'var(--bg-success)':abs.statut==='en_attente'?'var(--bg-warning)':'var(--bg-danger)'; color=abs.statut==='approuve'?'var(--text-success)':abs.statut==='en_attente'?'var(--text-warning)':'var(--text-danger)'; }
         if(isToday) { bg='var(--pink)'; color='white'; }

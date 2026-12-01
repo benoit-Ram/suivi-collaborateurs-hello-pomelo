@@ -60,14 +60,14 @@ export default function Organigramme() {
     const renderNode = (c, depth) => {
       const children = childrenMap[c.id] || [];
       const indent = depth * 28;
-      const borderLeft = depth ? 'border-left:2px solid #CFD0E5;' : '';
+      const borderLeft = depth ? 'border-left:2px solid #E2E1E1;' : '';
       const paddingLeft = depth ? 'padding-left:16px;' : '';
       let html = `<div style="margin-left:${indent}px;${borderLeft}${paddingLeft}margin-top:${depth?6:12}px;">`;
-      html += `<div style="display:flex;align-items:center;gap:10px;padding:8px 14px;background:#F8F7FC;border-radius:10px;margin-bottom:4px;">`;
+      html += `<div style="display:flex;align-items:center;gap:10px;padding:8px 14px;background:#F8F7F6;border-radius:10px;margin-bottom:4px;">`;
       const initials = (c.prenom||'')[0] + (c.nom||'')[0];
-      html += `<div style="width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#FF3285,#0000EA);color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.75rem;">${escapeHtml(initials)}</div>`;
+      html += `<div style="width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#D9306B,#0000EA);color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.75rem;">${escapeHtml(initials)}</div>`;
       html += `<div><div style="font-weight:700;font-size:0.85rem;color:#05056D;">${escapeHtml(c.prenom)} ${escapeHtml(c.nom)}</div>`;
-      html += `<div style="font-size:0.72rem;color:#6B6B9A;">${escapeHtml(c.poste||'')}${c.equipe ? ' · '+escapeHtml(c.equipe) : ''}</div></div></div>`;
+      html += `<div style="font-size:0.72rem;color:#747472;">${escapeHtml(c.poste||'')}${c.equipe ? ' · '+escapeHtml(c.equipe) : ''}</div></div></div>`;
       children.forEach(ch => { html += renderNode(ch, depth + 1); });
       html += '</div>';
       return html;
@@ -77,9 +77,9 @@ export default function Organigramme() {
     <style>
       body{font-family:Quicksand,Arial,sans-serif;padding:32px 40px;max-width:900px;margin:0 auto;color:#05056D;font-size:14px;line-height:1.5}
       h1{font-size:1.4rem;margin-bottom:2px}
-      .meta{font-size:0.82rem;color:#6B6B9A;margin-bottom:24px}
-      .stats{display:flex;gap:24px;margin-bottom:24px;padding:14px 20px;background:#F8F7FC;border-radius:12px;border-left:4px solid #FF3285}
-      .stat-item{text-align:center}.stat-val{font-size:1.3rem;font-weight:700;color:#FF3285}.stat-label{font-size:0.7rem;color:#6B6B9A;text-transform:uppercase;font-weight:600}
+      .meta{font-size:0.82rem;color:#747472;margin-bottom:24px}
+      .stats{display:flex;gap:24px;margin-bottom:24px;padding:14px 20px;background:#F8F7F6;border-radius:12px;border-left:4px solid #D9306B}
+      .stat-item{text-align:center}.stat-val{font-size:1.3rem;font-weight:700;color:#D9306B}.stat-label{font-size:0.7rem;color:#747472;text-transform:uppercase;font-weight:600}
       @media print{body{padding:16px 20px} .stats{break-inside:avoid}}
     </style></head><body>`);
 
@@ -101,11 +101,11 @@ export default function Organigramme() {
     if (roots.length) {
       roots.forEach(r => { win.document.write(renderNode(r, 0)); });
     } else {
-      win.document.write(`<p style="color:#6B6B9A;font-style:italic;">Aucun collaborateur.</p>`);
+      win.document.write(`<p style="color:#747472;font-style:italic;">Aucun collaborateur.</p>`);
     }
 
     // Footer
-    win.document.write(`<div style="margin-top:40px;font-size:0.75rem;color:#6B6B9A;border-top:1px solid #CFD0E5;padding-top:12px;">Organigramme généré le ${dateStr} à ${timeStr} — Hello Pomelo</div>`);
+    win.document.write(`<div style="margin-top:40px;font-size:0.75rem;color:#747472;border-top:1px solid #E2E1E1;padding-top:12px;">Organigramme généré le ${dateStr} à ${timeStr} — Hello Pomelo</div>`);
     win.document.write(`</body></html>`);
     win.document.close();
     setTimeout(() => win.print(), 300);

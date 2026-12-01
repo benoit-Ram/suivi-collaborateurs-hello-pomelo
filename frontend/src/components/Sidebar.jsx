@@ -81,13 +81,14 @@ export default function Sidebar() {
   const sidebarContent = (
     <>
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding: collapsed?'16px 8px':'24px 20px', borderBottom:'1px solid rgba(255,255,255,0.1)' }}>
-        <NavLink to="/admin" onClick={()=>setMobileOpen(false)} style={{ textDecoration:'none', flex:1 }}>
-          {collapsed ? <div style={{color:'white',fontWeight:700,fontSize:'1.2rem',textAlign:'center'}}>HP</div> : <>
-            <div style={{ color:'white', fontWeight:700, fontSize:'1rem', textTransform:'uppercase', letterSpacing:'0.08em' }}>Hello Pomelo</div>
-            <div style={{ color:'#8F8FBC', fontSize:'0.72rem', marginTop:2, fontWeight:600 }}>Suivi Collaborateurs</div>
-          </>}
+        <NavLink to="/admin" onClick={()=>setMobileOpen(false)} style={{ textDecoration:'none', flex:1, display:'flex', alignItems:'center', gap:10 }}>
+          <img src="/symbol.svg" alt="Hello Pomelo" style={{ height:28, width:28, flexShrink:0 }} />
+          {!collapsed && <div style={{ minWidth:0 }}>
+            <div style={{ color:'white', fontWeight:500, fontSize:'0.95rem', letterSpacing:'-0.03em', fontFamily:"'Archia', 'Fustat', sans-serif", lineHeight:1 }}>Hello Pomelo</div>
+            <div style={{ color:'rgba(255,255,255,0.6)', fontSize:'0.68rem', marginTop:4, fontFamily:"'Fustat', sans-serif", letterSpacing:'0.06em', textTransform:'uppercase' }}>Suivi Collaborateurs</div>
+          </div>}
         </NavLink>
-        <button onClick={()=>setCollapsed(!collapsed)} className="hide-on-mobile" style={{background:'none',border:'none',color:'#8F8FBC',cursor:'pointer',fontSize:'0.9rem',padding:4,flexShrink:0}} title={collapsed?'Ouvrir le menu':'Réduire le menu'}>{collapsed?'▶':'◀'}</button>
+        <button onClick={()=>setCollapsed(!collapsed)} className="hide-on-mobile" style={{background:'none',border:'none',color:'#949492',cursor:'pointer',fontSize:'0.9rem',padding:4,flexShrink:0}} title={collapsed?'Ouvrir le menu':'Réduire le menu'}>{collapsed?'▶':'◀'}</button>
       </div>
 
       {!collapsed && <div style={{ padding:'8px 12px', position:'relative' }}>
@@ -137,10 +138,10 @@ export default function Sidebar() {
       </div>}
 
       <div style={{ flex:1, padding:collapsed?'8px 4px':'16px 12px', display:'flex', flexDirection:'column', gap:4 }}>
-        {!collapsed && <span style={{ fontSize:'0.65rem', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.1em', color:'#8F8FBC', padding:'12px 8px 6px' }}>Navigation</span>}
+        {!collapsed && <span style={{ fontSize:'0.65rem', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.1em', color:'#949492', padding:'12px 8px 6px' }}>Navigation</span>}
         {navItems.map(item => (
           <NavLink key={item.to} to={item.to} end={item.end} onClick={()=>setMobileOpen(false)} title={collapsed?item.label:''}
-            style={({ isActive }) => ({ display:'flex', alignItems:'center', gap:collapsed?0:10, padding:collapsed?'10px 0':'12px 12px', justifyContent:collapsed?'center':'flex-start', borderRadius:10, cursor:'pointer', transition:'all 0.15s', color: isActive?'#FF3285':'rgba(255,255,255,0.65)', background: isActive?'rgba(255,50,133,0.2)':'transparent', fontSize:'0.88rem', fontWeight:600, textDecoration:'none', fontFamily:'inherit', position:'relative' })}>
+            style={({ isActive }) => ({ display:'flex', alignItems:'center', gap:collapsed?0:10, padding:collapsed?'10px 0':'12px 12px', justifyContent:collapsed?'center':'flex-start', borderRadius:10, cursor:'pointer', transition:'all 0.15s', color: isActive?'#D9306B':'rgba(255,255,255,0.65)', background: isActive?'rgba(255,50,133,0.2)':'transparent', fontSize:'0.88rem', fontWeight:600, textDecoration:'none', fontFamily:'inherit', position:'relative' })}>
             <span style={{ fontSize:collapsed?'1.2rem':'1rem', width:20, textAlign:'center' }}>{item.icon}</span>
             {!collapsed && <span style={{ flex:1 }}>{item.label}</span>}
             {item.badge > 0 && <span style={{ background:'var(--pink)', color:'white', fontSize:'0.6rem', fontWeight:800, padding:'1px 5px', borderRadius:99, position:collapsed?'absolute':'static', top:collapsed?2:undefined, right:collapsed?2:undefined }}>{item.badge}</span>}
@@ -154,10 +155,10 @@ export default function Sidebar() {
         <div style={{ padding:'12px 16px', borderTop:'1px solid rgba(255,255,255,0.1)' }}>
           <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:10 }}>
             {user.picture ? <img src={user.picture} alt="" style={{ width:32, height:32, borderRadius:'50%', objectFit:'cover' }} />
-              : <div style={{ width:32, height:32, borderRadius:'50%', background:'linear-gradient(135deg,#FF3285,#0000EA)', display:'flex', alignItems:'center', justifyContent:'center', color:'white', fontSize:'0.75rem', fontWeight:700 }}>{(user.name||'').split(' ').map(w=>w[0]||'').join('').toUpperCase().slice(0,2)}</div>}
+              : <div style={{ width:32, height:32, borderRadius:'50%', background:'linear-gradient(135deg,#D9306B,#D9306B)', display:'flex', alignItems:'center', justifyContent:'center', color:'white', fontSize:'0.75rem', fontWeight:700 }}>{(user.name||'').split(' ').map(w=>w[0]||'').join('').toUpperCase().slice(0,2)}</div>}
             <div style={{ flex:1, minWidth:0 }}>
               <div style={{ color:'white', fontSize:'0.8rem', fontWeight:700, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{user.name}</div>
-              <div style={{ color:'#8F8FBC', fontSize:'0.65rem', fontWeight:600 }}>{user.isSuperAdmin ? 'Super Admin' : 'Admin'}</div>
+              <div style={{ color:'#949492', fontSize:'0.65rem', fontWeight:600 }}>{user.isSuperAdmin ? 'Super Admin' : 'Admin'}</div>
             </div>
           </div>
           <div style={{ display:'flex', gap:6 }}>
@@ -167,7 +168,7 @@ export default function Sidebar() {
         </div>
       )}
       <div style={{ padding:collapsed?'8px 4px':'8px 16px', borderTop:'1px solid rgba(255,255,255,0.06)', display:'flex', justifyContent:collapsed?'center':'space-between', alignItems:'center' }}>
-        {!collapsed && <span style={{ fontSize:'0.55rem', color:'#8F8FBC', fontWeight:600 }}>© 2026 · v{APP_VERSION} · {BUILD_DATE}</span>}
+        {!collapsed && <span style={{ fontSize:'0.55rem', color:'#949492', fontWeight:600 }}>© 2026 · v{APP_VERSION} · {BUILD_DATE}</span>}
         <button onClick={() => setDark(!dark)} style={{ background:'none', border:'none', fontSize:'1rem', cursor:'pointer' }}>{dark?'☀️':'🌙'}</button>
       </div>
     </>
@@ -179,7 +180,7 @@ export default function Sidebar() {
       <button className="sidebar-mobile-toggle" onClick={()=>setMobileOpen(!mobileOpen)} style={{
         position:'fixed', top:12, left:12, zIndex:301,
         width:44, height:44, borderRadius:12, border:'none', cursor:'pointer',
-        background: mobileOpen ? 'var(--pink)' : '#05056D', color:'white',
+        background: mobileOpen ? 'var(--pink)' : '#111821', color:'white',
         fontSize:'1.2rem', alignItems:'center', justifyContent:'center',
         boxShadow:'0 4px 14px rgba(5,5,109,0.3)'
       }}>
@@ -193,16 +194,16 @@ export default function Sidebar() {
 
       {/* Desktop sidebar — hidden via CSS on mobile */}
       {/* Toggle button when collapsed */}
-      {collapsed && <button onClick={()=>setCollapsed(false)} className="sidebar-desktop" style={{ position:'fixed', top:12, left:12, zIndex:101, width:40, height:40, borderRadius:10, border:'none', background:'#05056D', color:'white', fontSize:'1.1rem', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', boxShadow:'0 4px 14px rgba(5,5,109,0.3)' }}>☰</button>}
+      {collapsed && <button onClick={()=>setCollapsed(false)} className="sidebar-desktop" style={{ position:'fixed', top:12, left:12, zIndex:101, width:40, height:40, borderRadius:10, border:'none', background:'#111821', color:'white', fontSize:'1.1rem', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', boxShadow:'0 4px 14px rgba(5,5,109,0.3)' }}>☰</button>}
 
-      <nav className="sidebar-desktop" style={{ width:'var(--sidebar-w)', height:'100vh', background:'#05056D', display:collapsed?'none':'flex', flexDirection:'column', position:'fixed', left:0, top:0, zIndex:100, transition:'width 0.2s', overflowY:'auto' }}>
+      <nav className="sidebar-desktop" style={{ width:'var(--sidebar-w)', height:'100vh', background:'#111821', display:collapsed?'none':'flex', flexDirection:'column', position:'fixed', left:0, top:0, zIndex:100, transition:'width 0.2s', overflowY:'auto' }}>
         {sidebarContent}
       </nav>
 
       {/* Mobile sidebar (slide-in) — only rendered when open */}
       {mobileOpen && (
         <nav style={{
-          width:'min(280px, 85vw)', minHeight:'100vh', background:'#05056D',
+          width:'min(280px, 85vw)', minHeight:'100vh', background:'#111821',
           display:'flex', flexDirection:'column',
           position:'fixed', left:0, top:0, zIndex:300,
           boxShadow:'4px 0 24px rgba(0,0,0,0.3)', overflowY:'auto'

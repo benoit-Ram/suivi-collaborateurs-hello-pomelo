@@ -25,8 +25,8 @@ function LoadingScreen() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--offwhite)' }}>
       <div style={{ textAlign: 'center' }}>
-        <div style={{ width: 40, height: 40, border: '3px solid #CFD0E5', borderTopColor: '#FF3285', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 16px' }} />
-        <div style={{ color: '#05056D', fontSize: '0.9rem', fontWeight: 700 }}>Chargement...</div>
+        <div style={{ width: 40, height: 40, border: '3px solid #E2E1E1', borderTopColor: '#D9306B', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 16px' }} />
+        <div style={{ color: '#111821', fontSize: '0.9rem', fontWeight: 700 }}>Chargement...</div>
       </div>
     </div>
   );

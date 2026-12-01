@@ -23,16 +23,16 @@ export default function SynthesePDFModal({ open, onClose, collab, absences, getM
     <style>
       body{font-family:Quicksand,Arial,sans-serif;padding:32px;max-width:850px;margin:0 auto;color:#05056D;font-size:14px;line-height:1.6}
       h1{font-size:1.4rem;margin-bottom:4px}
-      h2{font-size:1.1rem;color:#FF3285;margin:24px 0 10px;border-bottom:2px solid #CFD0E5;padding-bottom:6px}
+      h2{font-size:1.1rem;color:#D9306B;margin:24px 0 10px;border-bottom:2px solid #E2E1E1;padding-bottom:6px}
       h3{font-size:0.9rem;color:#05056D;margin:14px 0 6px}
-      .meta{font-size:0.85rem;color:#6B6B9A;margin-bottom:20px}
-      .field{margin-bottom:10px}.field-label{font-size:0.72rem;font-weight:700;text-transform:uppercase;color:#6B6B9A;margin-bottom:2px}
-      .field-value{padding:6px 0;border-bottom:1px solid #CFD0E5}
+      .meta{font-size:0.85rem;color:#747472;margin-bottom:20px}
+      .field{margin-bottom:10px}.field-label{font-size:0.72rem;font-weight:700;text-transform:uppercase;color:#747472;margin-bottom:2px}
+      .field-value{padding:6px 0;border-bottom:1px solid #E2E1E1}
       .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:700}
-      .badge-green{background:#DCFCE7;color:#166534}.badge-orange{background:#FFF7ED;color:#9A3412}.badge-pink{background:#FFF0F6;color:#FF3285}
-      .progress{height:8px;background:#CFD0E5;border-radius:99px;margin:4px 0 8px}.progress-fill{height:100%;border-radius:99px}
-      .hist{background:#F8F7FC;padding:8px 12px;border-radius:6px;margin:4px 0;font-size:0.82rem}
-      table{width:100%;border-collapse:collapse;font-size:0.85rem;margin:8px 0}th,td{padding:6px 10px;border-bottom:1px solid #CFD0E5;text-align:left}th{font-size:0.72rem;text-transform:uppercase;color:#6B6B9A}
+      .badge-green{background:#DCFCE7;color:#166534}.badge-orange{background:#FFF7ED;color:#9A3412}.badge-pink{background:#FFF0F6;color:#D9306B}
+      .progress{height:8px;background:#E2E1E1;border-radius:99px;margin:4px 0 8px}.progress-fill{height:100%;border-radius:99px}
+      .hist{background:#F8F7F6;padding:8px 12px;border-radius:6px;margin:4px 0;font-size:0.82rem}
+      table{width:100%;border-collapse:collapse;font-size:0.85rem;margin:8px 0}th,td{padding:6px 10px;border-bottom:1px solid #E2E1E1;text-align:left}th{font-size:0.72rem;text-transform:uppercase;color:#747472}
       @media print{body{padding:16px}}
     </style></head><body>`);
 
@@ -53,11 +53,11 @@ export default function SynthesePDFModal({ open, onClose, collab, absences, getM
       objs.forEach(o => {
         const pct = o.statut==='atteint'?100:(o.progression||0);
         win.document.write(`<h3>${e(o.titre)} — <span class="badge badge-${o.statut==='atteint'?'green':o.statut==='en-cours'?'orange':'pink'}">${e(STATUS_LABELS[o.statut]||o.statut)}</span></h3>`);
-        if (o.description) win.document.write(`<div style="color:#6B6B9A;margin-bottom:6px">${e(o.description)}</div>`);
-        win.document.write(`<div class="progress"><div class="progress-fill" style="width:${pct}%;background:${o.statut==='atteint'?'#22C55E':'linear-gradient(90deg,#FF3285,#0000EA)'}"></div></div>`);
-        win.document.write(`<div style="font-size:0.82rem;color:#6B6B9A">Progression : ${pct}% · Du ${fmtDate(o.date_debut)} au ${fmtDate(o.date_fin)}</div>`);
+        if (o.description) win.document.write(`<div style="color:#747472;margin-bottom:6px">${e(o.description)}</div>`);
+        win.document.write(`<div class="progress"><div class="progress-fill" style="width:${pct}%;background:${o.statut==='atteint'?'#22C55E':'linear-gradient(90deg,#D9306B,#0000EA)'}"></div></div>`);
+        win.document.write(`<div style="font-size:0.82rem;color:#747472">Progression : ${pct}% · Du ${fmtDate(o.date_debut)} au ${fmtDate(o.date_fin)}</div>`);
         if (inclObjHist && o.historique?.length) {
-          win.document.write(`<div style="margin-top:6px;font-size:0.78rem;font-weight:700;color:#6B6B9A">Historique :</div>`);
+          win.document.write(`<div style="margin-top:6px;font-size:0.78rem;font-weight:700;color:#747472">Historique :</div>`);
           o.historique.forEach(h => {
             win.document.write(`<div class="hist"><strong>${fmtDate(h.date)} — ${e(h.auteur)}</strong>`);
             (h.changes||[]).forEach(ch => win.document.write(`<br>${e(ch.champ)} : <s>${e(ch.avant)}</s> → <strong>${e(ch.apres)}</strong>`));
@@ -83,11 +83,11 @@ export default function SynthesePDFModal({ open, onClose, collab, absences, getM
         });
         win.document.write(`</tbody></table>`);
       } else {
-        win.document.write(`<p style="color:#6B6B9A">Aucun congé sur cette période.</p>`);
+        win.document.write(`<p style="color:#747472">Aucun congé sur cette période.</p>`);
       }
     }
 
-    win.document.write(`<div style="margin-top:40px;font-size:0.75rem;color:#6B6B9A;border-top:1px solid #CFD0E5;padding-top:12px">Synthèse générée le ${new Date().toLocaleDateString('fr-FR')} — Hello Pomelo</div></body></html>`);
+    win.document.write(`<div style="margin-top:40px;font-size:0.75rem;color:#747472;border-top:1px solid #E2E1E1;padding-top:12px">Synthèse générée le ${new Date().toLocaleDateString('fr-FR')} — Hello Pomelo</div></body></html>`);
     win.document.close();
     setTimeout(() => win.print(), 300);
   };
