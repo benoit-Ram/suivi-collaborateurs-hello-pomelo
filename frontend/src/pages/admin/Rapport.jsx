@@ -153,6 +153,9 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
     if (!teByAssignment[te.assignment_id]) teByAssignment[te.assignment_id] = [];
     teByAssignment[te.assignment_id].push(te);
   });
+  const buSet = new Set(filters.bu_ids || []);
+  const bureauSet = new Set(filters.bureau_ids || []);
+  const catSet = new Set(filters.category_ids || []);
 
   const byKey = new Map();
   const grandTotals = { jours_prevus: 0, jours_valides: 0, ca: 0, cout: 0, marge: 0, _ca_days: 0, _tjm_sum: 0 };
@@ -167,10 +170,10 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
     const m = missionById[a.mission_id];
     const c = collabById[a.collaborateur_id];
     if (!m || !c) return;
-    // Filtres transverses (BU / Bureau / Catégorie)
-    if (filters.bu_id && m.bu_id !== filters.bu_id) return;
-    if (filters.bureau_id && m.bureau_id !== filters.bureau_id) return;
-    if (filters.category_id && m.category_id !== filters.category_id) return;
+    // Filtres transverses (BU / Bureau / Catégorie) — multi-select, vide = tous
+    if (buSet.size > 0 && !buSet.has(m.bu_id)) return;
+    if (bureauSet.size > 0 && !bureauSet.has(m.bureau_id)) return;
+    if (catSet.size > 0 && !catSet.has(m.category_id)) return;
 
     const tjm = Number(a.tjm || m.tjm || 0);
     const cjm = Number(a.cjm || c.cjm_defaut || 0);
@@ -257,7 +260,7 @@ export default function Rapport() {
   const [range, setRange] = useState(presetRange('this_month'));
   const [gran, setGran] = useState('month');
   const [mode, setMode] = useState('projet');
-  const [filters, setFilters] = useState({ bu_id: '', bureau_id: '', category_id: '' });
+  const [filters, setFilters] = useState({ bu_ids: [], bureau_ids: [], category_ids: [] });
   const [selectedCols, setSelectedCols] = useState(() => new Set(COLS.filter(c => c.default).map(c => c.key)));
 
   const [bus, setBus] = useState([]);
@@ -416,15 +419,15 @@ export default function Rapport() {
           </div>
         </div>
 
-        {/* Row 3 : filtres référentiels */}
+        {/* Row 3 : filtres référentiels (multi-select, vide = tous) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', minWidth: 80 }}>Filtres</span>
-          <SelectFilter label="BU" value={filters.bu_id} onChange={v => setFilters(f => ({ ...f, bu_id: v }))} options={bus.map(b => ({ v: b.id, l: b.nom }))} />
-          <SelectFilter label="Bureau" value={filters.bureau_id} onChange={v => setFilters(f => ({ ...f, bureau_id: v }))} options={bureaux.map(b => ({ v: b.id, l: b.nom }))} />
-          <SelectFilter label="Catégorie" value={filters.category_id} onChange={v => setFilters(f => ({ ...f, category_id: v }))} options={categories.map(c => ({ v: c.id, l: c.nom }))} />
-          {(filters.bu_id || filters.bureau_id || filters.category_id) && (
-            <button onClick={() => setFilters({ bu_id: '', bureau_id: '', category_id: '' })}
-              style={{ padding: '5px 10px', border: 'none', background: 'var(--bg-info)', color: 'var(--text-info)', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>× Effacer</button>
+          <MultiSelectFilter label="BU" selected={filters.bu_ids} onChange={v => setFilters(f => ({ ...f, bu_ids: v }))} options={bus.map(b => ({ v: b.id, l: b.nom }))} />
+          <MultiSelectFilter label="Bureau" selected={filters.bureau_ids} onChange={v => setFilters(f => ({ ...f, bureau_ids: v }))} options={bureaux.map(b => ({ v: b.id, l: b.nom }))} />
+          <MultiSelectFilter label="Catégorie" selected={filters.category_ids} onChange={v => setFilters(f => ({ ...f, category_ids: v }))} options={categories.map(c => ({ v: c.id, l: c.nom }))} />
+          {(filters.bu_ids.length > 0 || filters.bureau_ids.length > 0 || filters.category_ids.length > 0) && (
+            <button onClick={() => setFilters({ bu_ids: [], bureau_ids: [], category_ids: [] })}
+              style={{ padding: '5px 10px', border: 'none', background: 'var(--bg-info)', color: 'var(--text-info)', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>× Tout afficher</button>
           )}
         </div>
 
@@ -478,13 +481,81 @@ export default function Rapport() {
   );
 }
 
-function SelectFilter({ label, value, onChange, options }) {
+/**
+ * Multi-select avec popover. Convention : `selected` vide ⇒ "Tous" (aucun filtre).
+ * L'utilisateur peut décocher, et un bouton "Tout" bascule entre tout coché et tout vidé.
+ */
+function MultiSelectFilter({ label, selected, onChange, options }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  const allSelected = selected.length === 0; // vide = tous
+  const summary = allSelected
+    ? `Tous (${options.length})`
+    : selected.length === 1
+      ? (options.find(o => o.v === selected[0])?.l || '1')
+      : `${selected.length} sélectionné${selected.length > 1 ? 's' : ''}`;
+
+  const toggleOne = (v) => {
+    // Si vide = tous, cliquer sur un seul = garder uniquement celui-là ? Non :
+    // on part du principe "tous" et on bascule via la case à cocher.
+    const base = allSelected ? options.map(o => o.v) : selected;
+    const next = base.includes(v) ? base.filter(x => x !== v) : [...base, v];
+    // Si on finit par tout avoir, on remet à vide (= tous) pour simplifier l'état.
+    onChange(next.length === options.length ? [] : next);
+  };
+  const selectAll = () => onChange([]);
+  const selectNone = () => onChange(['__none__']); // sentinel qui ne matche rien → aucune ligne
+
+  const hasFilter = !allSelected && !(selected.length === 1 && selected[0] === '__none__');
+
   return (
-    <select value={value} onChange={e => onChange(e.target.value)}
-      style={{ padding: '5px 10px', fontSize: '0.78rem', borderRadius: 6, border: '1.5px solid var(--lavender)', fontFamily: 'inherit', background: 'var(--white)', color: 'var(--navy)' }}>
-      <option value="">— {label} —</option>
-      {options.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
-    </select>
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button
+        onClick={() => setOpen(!open)}
+        style={{
+          padding: '5px 12px', fontSize: '0.78rem', borderRadius: 6,
+          border: '1.5px solid ' + (hasFilter ? 'var(--pink)' : 'var(--lavender)'),
+          background: 'var(--white)', color: 'var(--navy)', cursor: 'pointer', fontFamily: 'inherit',
+          display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 130,
+        }}>
+        <span style={{ color: 'var(--muted)', fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 700 }}>{label}</span>
+        <span style={{ flex: 1, textAlign: 'left', fontWeight: 600 }}>{summary}</span>
+        <span style={{ color: 'var(--muted)' }}>▾</span>
+      </button>
+      {open && (
+        <div style={{
+          position: 'absolute', top: 'calc(100% + 4px)', left: 0, minWidth: 220,
+          background: 'var(--white)', border: '1.5px solid var(--lavender)', borderRadius: 10,
+          boxShadow: '0 12px 32px rgba(5,5,109,0.15)', padding: 6, zIndex: 50, maxHeight: 320, overflowY: 'auto',
+        }}>
+          <div style={{ display: 'flex', gap: 4, padding: '4px 6px', borderBottom: '1px solid var(--lavender)', marginBottom: 4 }}>
+            <button onClick={selectAll} style={{ flex: 1, padding: '4px 8px', border: 'none', background: allSelected ? 'var(--bg-info)' : 'transparent', color: 'var(--navy)', borderRadius: 4, fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Tout cocher</button>
+            <button onClick={selectNone} style={{ flex: 1, padding: '4px 8px', border: 'none', background: 'transparent', color: 'var(--muted)', borderRadius: 4, fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Tout décocher</button>
+          </div>
+          {options.length === 0 && <div style={{ padding: 10, fontSize: '0.78rem', color: 'var(--muted)', fontStyle: 'italic' }}>Aucune valeur disponible</div>}
+          {options.map(o => {
+            const checked = allSelected ? true : selected.includes(o.v);
+            return (
+              <label key={o.v} style={{
+                display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderRadius: 6,
+                cursor: 'pointer', fontSize: '0.82rem', color: 'var(--navy)',
+                background: checked && !allSelected ? 'var(--bg-info)' : 'transparent',
+              }}>
+                <input type="checkbox" checked={checked} onChange={() => toggleOne(o.v)} style={{ accentColor: 'var(--pink)' }} />
+                <span style={{ flex: 1 }}>{o.l}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
