@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
-import { Avatar, PageHeader, escapeHtml } from '../../components/UI';
+import { Avatar, PageHeader, Modal, escapeHtml } from '../../components/UI';
 import OrgChart from './OrgChart';
 
 function TreeNode({ c, childrenMap, depth, navigate }) {
@@ -123,6 +123,13 @@ export default function Organigramme() {
   };
 
   const [viewMode, setViewMode] = useState('chart'); // chart | tree
+  const [editOpen, setEditOpen] = useState(false);
+
+  const closeEdit = () => {
+    setEditOpen(false);
+    setSelCollab(''); setSelManager(''); setSearchCollab(''); setSearchManager('');
+  };
+  const saveAndClose = async () => { await saveRelation(); setEditOpen(false); };
 
   return (
     <div>
@@ -142,7 +149,10 @@ export default function Organigramme() {
             📄 Liste
           </button>
         </div>
-        <button className="btn btn-ghost" onClick={exportPDF}>📄 Exporter en PDF</button>
+        <div style={{ display:'flex', gap:8 }}>
+          <button className="btn btn-ghost" onClick={() => setEditOpen(true)} title="Modifier une relation manager / managé">✏️ Modifier une relation</button>
+          <button className="btn btn-ghost" onClick={exportPDF}>📄 Exporter en PDF</button>
+        </div>
       </div>
 
       {viewMode === 'chart' && (
@@ -151,36 +161,42 @@ export default function Organigramme() {
         </div>
       )}
 
-      <div style={{ display:'grid', gridTemplateColumns: viewMode==='tree' ? 'repeat(auto-fit,minmax(300px,1fr))' : '1fr', gap:20, marginBottom:24 }}>
-        {viewMode === 'tree' && <div className="card">
+      {viewMode === 'tree' && (
+        <div className="card" style={{ marginBottom:24 }}>
           <div className="section-title" style={{marginTop:0}}>Liste hiérarchique</div>
           {roots.length ? roots.map(r => <TreeNode key={r.id} c={r} childrenMap={childrenMap} depth={0} navigate={navigate} />) : <p style={{color:'var(--muted)'}}>Aucun collaborateur</p>}
-        </div>}
-        <div className="card">
-          <div className="section-title" style={{marginTop:0}}>Modifier une relation</div>
-          <div className="form-field" style={{marginBottom:14}}>
-            <label>Collaborateur</label>
-            <div style={{position:'relative'}}>
-              <input value={searchCollab} onChange={e=>{setSearchCollab(e.target.value);setSelCollab('');}} placeholder="Taper 2 lettres..." style={{width:'100%',border:'1.5px solid var(--lavender)',borderRadius:10,padding:'10px 14px',fontFamily:'inherit',fontSize:'0.9rem',outline:'none'}} />
-              {selCollab && <div style={{fontSize:'0.78rem',color:'var(--green)',fontWeight:700,marginTop:4}}>✓ {collabName(selCollab)}</div>}
-              {filteredCollab.length > 0 && !selCollab && <div style={{position:'absolute',top:'100%',left:0,right:0,background:'var(--white)',borderRadius:10,boxShadow:'var(--shadow-lg)',zIndex:10,maxHeight:200,overflowY:'auto',marginTop:4}}>
-                {filteredCollab.map(c=><div key={c.id} onMouseDown={()=>{setSelCollab(c.id);setSearchCollab(c.prenom+' '+c.nom);}} style={{padding:'8px 14px',cursor:'pointer',fontSize:'0.85rem',transition:'background 0.15s'}} onMouseOver={e=>e.currentTarget.style.background='var(--hover-surface, var(--offwhite))'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>{c.prenom} {c.nom} — {c.poste}</div>)}
-              </div>}
-            </div>
-          </div>
-          <div className="form-field" style={{marginBottom:20}}>
-            <label>Manager</label>
-            <div style={{position:'relative'}}>
-              <input value={searchManager} onChange={e=>{setSearchManager(e.target.value);setSelManager('');}} placeholder="Taper 2 lettres (vide = aucun)..." style={{width:'100%',border:'1.5px solid var(--lavender)',borderRadius:10,padding:'10px 14px',fontFamily:'inherit',fontSize:'0.9rem',outline:'none'}} />
-              {selManager && <div style={{fontSize:'0.78rem',color:'var(--green)',fontWeight:700,marginTop:4}}>✓ {collabName(selManager)}</div>}
-              {filteredManager.length > 0 && !selManager && <div style={{position:'absolute',top:'100%',left:0,right:0,background:'var(--white)',borderRadius:10,boxShadow:'var(--shadow-lg)',zIndex:10,maxHeight:200,overflowY:'auto',marginTop:4}}>
-                {filteredManager.map(c=><div key={c.id} onMouseDown={()=>{setSelManager(c.id);setSearchManager(c.prenom+' '+c.nom);}} style={{padding:'8px 14px',cursor:'pointer',fontSize:'0.85rem',transition:'background 0.15s'}} onMouseOver={e=>e.currentTarget.style.background='var(--hover-surface, var(--offwhite))'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>{c.prenom} {c.nom} — {c.poste}</div>)}
-              </div>}
-            </div>
-          </div>
-          <button className="btn btn-primary" onClick={saveRelation} style={{width:'100%'}}>Enregistrer la relation</button>
         </div>
-      </div>
+      )}
+
+      <Modal open={editOpen} onClose={closeEdit} title="Modifier une relation manager">
+        <div style={{ fontSize:'0.82rem', color:'var(--muted)', marginBottom:14 }}>
+          Choisissez un collaborateur et désignez son nouveau manager (laissez vide pour en retirer).
+        </div>
+        <div className="form-field" style={{marginBottom:14}}>
+          <label>Collaborateur</label>
+          <div style={{position:'relative'}}>
+            <input value={searchCollab} onChange={e=>{setSearchCollab(e.target.value);setSelCollab('');}} placeholder="Taper 2 lettres…" autoFocus />
+            {selCollab && <div style={{fontSize:'0.78rem',color:'var(--text-success)',fontWeight:700,marginTop:4}}>✓ {collabName(selCollab)}</div>}
+            {filteredCollab.length > 0 && !selCollab && <div style={{position:'absolute',top:'100%',left:0,right:0,background:'var(--white)',borderRadius:10,boxShadow:'var(--shadow-lg)',zIndex:10,maxHeight:200,overflowY:'auto',marginTop:4,border:'1px solid var(--lavender)'}}>
+              {filteredCollab.map(c=><div key={c.id} onMouseDown={()=>{setSelCollab(c.id);setSearchCollab(c.prenom+' '+c.nom);}} style={{padding:'8px 14px',cursor:'pointer',fontSize:'0.85rem'}} onMouseOver={e=>e.currentTarget.style.background='var(--hover-surface, var(--offwhite))'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>{c.prenom} {c.nom} — {c.poste}</div>)}
+            </div>}
+          </div>
+        </div>
+        <div className="form-field" style={{marginBottom:20}}>
+          <label>Manager</label>
+          <div style={{position:'relative'}}>
+            <input value={searchManager} onChange={e=>{setSearchManager(e.target.value);setSelManager('');}} placeholder="Taper 2 lettres (vide = aucun)…" />
+            {selManager && <div style={{fontSize:'0.78rem',color:'var(--text-success)',fontWeight:700,marginTop:4}}>✓ {collabName(selManager)}</div>}
+            {filteredManager.length > 0 && !selManager && <div style={{position:'absolute',top:'100%',left:0,right:0,background:'var(--white)',borderRadius:10,boxShadow:'var(--shadow-lg)',zIndex:10,maxHeight:200,overflowY:'auto',marginTop:4,border:'1px solid var(--lavender)'}}>
+              {filteredManager.map(c=><div key={c.id} onMouseDown={()=>{setSelManager(c.id);setSearchManager(c.prenom+' '+c.nom);}} style={{padding:'8px 14px',cursor:'pointer',fontSize:'0.85rem'}} onMouseOver={e=>e.currentTarget.style.background='var(--hover-surface, var(--offwhite))'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>{c.prenom} {c.nom} — {c.poste}</div>)}
+            </div>}
+          </div>
+        </div>
+        <div style={{display:'flex',gap:10,justifyContent:'flex-end'}}>
+          <button className="btn btn-ghost" onClick={closeEdit}>Annuler</button>
+          <button className="btn btn-primary" onClick={saveAndClose} disabled={!selCollab}>Enregistrer la relation</button>
+        </div>
+      </Modal>
     </div>
   );
 }
