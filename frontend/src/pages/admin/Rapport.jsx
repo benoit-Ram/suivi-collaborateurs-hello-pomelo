@@ -39,7 +39,6 @@ const GRANULARITES = [
 ];
 
 const MODES = [
-  { key: 'projet', label: 'Projet', icon: '🎯' },
   { key: 'client', label: 'Client', icon: '🏢' },
   { key: 'consultant', label: 'Consultant', icon: '👤' },
 ];
@@ -142,8 +141,14 @@ function workDays(fromIso, toIso) {
 // ─── CALCUL DU RAPPORT ─────────────────────────────────────────────────────────
 
 /**
- * Agrège les données par (bucket × dimension) selon mode.
- * Retourne { rows: [{ key, label, extra, cells: { [bucketKey]: {kpi…} }, totals: {kpi…} }], totals: {kpi…} }
+ * Agrège les données en arbre hiérarchique selon le mode choisi :
+ *  - mode client     : client → projets → consultants
+ *  - mode consultant : consultant → projets
+ *
+ * Chaque row porte ses propres cells (par bucket) et totaux, agrégés depuis
+ * ses enfants. L'UI gère le drill-down (expand/collapse) sur row.children.
+ *
+ * Retourne { rows: [root rows], totals, mode }.
  */
 function computeReport({ mode, buckets, assignments, timeEntries, missions, collabs, filters }) {
   const missionById = Object.fromEntries((missions || []).map(m => [m.id, m]));
@@ -157,20 +162,57 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
   const bureauSet = new Set(filters.bureau_ids || []);
   const catSet = new Set(filters.category_ids || []);
 
-  const byKey = new Map();
-  const grandTotals = { jours_prevus: 0, jours_valides: 0, ca: 0, cout: 0, marge: 0, _ca_days: 0, _tjm_sum: 0 };
+  // Hiérarchie selon le mode : chaque niveau fournit {key, label, extra} depuis l'assignment.
+  const hierarchy = mode === 'client'
+    ? [
+        (a, m) => ({ key: 'c:' + (m.client_id || m.client || 'na'), label: m.client_nom || m.client || '—', extra: null, icon: '🏢' }),
+        (a, m) => ({ key: 'p:' + m.id, label: m.nom, extra: m.category_nom || null, icon: '🎯' }),
+        (a, m, c) => ({ key: 'u:' + c.id, label: `${c.prenom} ${c.nom}`, extra: c.poste || null, icon: '👤' }),
+      ]
+    : [
+        (a, m, c) => ({ key: 'u:' + c.id, label: `${c.prenom} ${c.nom}`, extra: c.poste || null, icon: '👤' }),
+        (a, m) => ({ key: 'p:' + m.id, label: m.nom, extra: m.client_nom || m.client || null, icon: '🎯' }),
+      ];
 
-  function emptyCells() {
-    const o = {};
-    buckets.forEach(b => { o[b.key] = { jours_prevus: 0, jours_valides: 0, ca: 0, cout: 0, marge: 0, _ca_days: 0, _tjm_sum: 0 }; });
-    return o;
+  function newRow(meta, depth) {
+    const cells = {};
+    buckets.forEach(b => { cells[b.key] = { jours_prevus: 0, jours_valides: 0, ca: 0, cout: 0, marge: 0, _ca_days: 0, _tjm_sum: 0 }; });
+    return {
+      ...meta,
+      depth,
+      sources: new Set(),
+      cells,
+      totals: { jours_prevus: 0, jours_valides: 0, ca: 0, cout: 0, marge: 0, _ca_days: 0, _tjm_sum: 0 },
+      children: new Map(),
+    };
   }
+
+  function addToRow(row, bucketKey, patch) {
+    const c = row.cells[bucketKey];
+    c.jours_prevus += patch.jours_prevus;
+    c.ca += patch.ca;
+    c.cout += patch.cout;
+    c.marge = c.ca - c.cout;
+    if (patch._ca_days > 0) { c._ca_days += patch._ca_days; c._tjm_sum += patch._tjm_sum; }
+    row.totals.jours_prevus += patch.jours_prevus;
+    row.totals.ca += patch.ca;
+    row.totals.cout += patch.cout;
+    row.totals.marge = row.totals.ca - row.totals.cout;
+    if (patch._ca_days > 0) { row.totals._ca_days += patch._ca_days; row.totals._tjm_sum += patch._tjm_sum; }
+  }
+
+  function addValides(row, bucketKey, d) {
+    row.cells[bucketKey].jours_valides += d;
+    row.totals.jours_valides += d;
+  }
+
+  const rootMap = new Map();
+  const grandTotals = { jours_prevus: 0, jours_valides: 0, ca: 0, cout: 0, marge: 0, _ca_days: 0, _tjm_sum: 0 };
 
   (assignments || []).forEach(a => {
     const m = missionById[a.mission_id];
     const c = collabById[a.collaborateur_id];
     if (!m || !c) return;
-    // Filtres transverses (BU / Bureau / Catégorie) — multi-select, vide = tous
     if (buSet.size > 0 && !buSet.has(m.bu_id)) return;
     if (bureauSet.size > 0 && !bureauSet.has(m.bureau_id)) return;
     if (catSet.size > 0 && !catSet.has(m.category_id)) return;
@@ -179,17 +221,21 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
     const cjm = Number(a.cjm || c.cjm_defaut || 0);
     const jpSem = Number(a.jours_par_semaine || (Number(a.taux_staffing || 0) / 100 * 5));
 
-    // Détermine la clé selon le mode
-    let key, label, extra = null;
-    if (mode === 'projet') { key = m.id; label = m.nom; extra = m.client || m.client_nom || ''; }
-    else if (mode === 'client') { key = m.client_id || m.client || 'na'; label = m.client_nom || m.client || '—'; }
-    else { key = c.id; label = `${c.prenom} ${c.nom}`; extra = c.poste || ''; }
+    // Construit le chemin de la hiérarchie pour cet assignment
+    const path = hierarchy.map(fn => fn(a, m, c));
 
-    if (!byKey.has(key)) byKey.set(key, { key, label, extra, sources: new Set(), cells: emptyCells(), totals: { jours_prevus: 0, jours_valides: 0, ca: 0, cout: 0, marge: 0, _ca_days: 0, _tjm_sum: 0 } });
-    const row = byKey.get(key);
-    row.sources.add(a.source || 'native');
+    // Descend / crée les rows à chaque niveau
+    let parentMap = rootMap;
+    const nodes = [];
+    path.forEach((meta, depth) => {
+      if (!parentMap.has(meta.key)) parentMap.set(meta.key, newRow(meta, depth));
+      const node = parentMap.get(meta.key);
+      node.sources.add(a.source || 'native');
+      nodes.push(node);
+      parentMap = node.children;
+    });
 
-    // Pour chaque bucket, calcule l'overlap avec la plage de l'assignment
+    // Pour chaque bucket, ajoute la contribution à tous les niveaux + grand total
     buckets.forEach(b => {
       const aStart = a.date_debut || b.start;
       const aEnd = a.date_fin || b.endIso;
@@ -197,59 +243,51 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
       const to = aEnd < b.endIso ? aEnd : b.endIso;
       if (from > to) return;
       const wd = workDays(from, to);
-      const days = wd * (jpSem / 5);
-
-      // Overrides par semaine : si définis sur ce bucket, on remplace la densité
-      let effDays = days;
+      let effDays = wd * (jpSem / 5);
       if (a.staffing_overrides && typeof a.staffing_overrides === 'object' && b.key.startsWith(from.slice(0, 4) + '-W')) {
         const ov = a.staffing_overrides[b.key];
-        if (ov !== undefined) effDays = wd * (Number(ov) / 100 * 5 / 5);
+        if (ov !== undefined) effDays = wd * (Number(ov) / 100);
       }
-
-      const cell = row.cells[b.key];
-      cell.jours_prevus += effDays;
-      cell.ca += effDays * tjm;
-      cell.cout += effDays * cjm;
-      cell.marge = cell.ca - cell.cout;
-      if (tjm > 0) { cell._ca_days += effDays; cell._tjm_sum += tjm * effDays; }
-
-      row.totals.jours_prevus += effDays;
-      row.totals.ca += effDays * tjm;
-      row.totals.cout += effDays * cjm;
-      row.totals.marge = row.totals.ca - row.totals.cout;
-      if (tjm > 0) { row.totals._ca_days += effDays; row.totals._tjm_sum += tjm * effDays; }
-
-      grandTotals.jours_prevus += effDays;
-      grandTotals.ca += effDays * tjm;
-      grandTotals.cout += effDays * cjm;
+      const patch = {
+        jours_prevus: effDays,
+        ca: effDays * tjm,
+        cout: effDays * cjm,
+        _ca_days: tjm > 0 ? effDays : 0,
+        _tjm_sum: tjm > 0 ? tjm * effDays : 0,
+      };
+      nodes.forEach(n => addToRow(n, b.key, patch));
+      // grand totals
+      grandTotals.jours_prevus += patch.jours_prevus;
+      grandTotals.ca += patch.ca;
+      grandTotals.cout += patch.cout;
       grandTotals.marge = grandTotals.ca - grandTotals.cout;
-      if (tjm > 0) { grandTotals._ca_days += effDays; grandTotals._tjm_sum += tjm * effDays; }
+      if (patch._ca_days > 0) { grandTotals._ca_days += patch._ca_days; grandTotals._tjm_sum += patch._tjm_sum; }
     });
 
-    // Jours validés depuis time_entries
+    // Jours validés depuis time_entries, ajoutés à tous les niveaux
     const tes = teByAssignment[a.id] || [];
     tes.forEach(te => {
       if (!te.valide_par_collab_at || !te.date) return;
       const bucket = buckets.find(b => te.date >= b.start && te.date <= b.endIso);
       if (!bucket) return;
       const d = Number(te.jours_reel || 0);
-      row.cells[bucket.key].jours_valides += d;
-      row.totals.jours_valides += d;
+      nodes.forEach(n => addValides(n, bucket.key, d));
       grandTotals.jours_valides += d;
     });
   });
 
-  // Calcul TJM moyen pondéré
-  const rows = [...byKey.values()].map(r => {
-    const t = r.totals;
-    t.tjm = t._ca_days > 0 ? t._tjm_sum / t._ca_days : 0;
-    Object.values(r.cells).forEach(c => { c.tjm = c._ca_days > 0 ? c._tjm_sum / c._ca_days : 0; });
-    return r;
-  }).sort((a, b) => b.totals.ca - a.totals.ca || a.label.localeCompare(b.label));
-
+  // Finalise : convertit les Map children en array trié + calcule TJM moyen
+  function finalize(row) {
+    row.totals.tjm = row.totals._ca_days > 0 ? row.totals._tjm_sum / row.totals._ca_days : 0;
+    Object.values(row.cells).forEach(c => { c.tjm = c._ca_days > 0 ? c._tjm_sum / c._ca_days : 0; });
+    const kids = [...row.children.values()].map(finalize).sort((a, b) => b.totals.ca - a.totals.ca || a.label.localeCompare(b.label));
+    row.children = kids;
+    return row;
+  }
+  const rows = [...rootMap.values()].map(finalize).sort((a, b) => b.totals.ca - a.totals.ca || a.label.localeCompare(b.label));
   grandTotals.tjm = grandTotals._ca_days > 0 ? grandTotals._tjm_sum / grandTotals._ca_days : 0;
 
-  return { rows, totals: grandTotals };
+  return { rows, totals: grandTotals, mode };
 }
 
 // ─── COMPOSANT ─────────────────────────────────────────────────────────────────
@@ -260,7 +298,7 @@ export default function Rapport() {
   const [preset, setPreset] = useState('this_month');
   const [range, setRange] = useState(presetRange('this_month'));
   const [gran, setGran] = useState('month');
-  const [mode, setMode] = useState('projet');
+  const [mode, setMode] = useState('client');
   const [filters, setFilters] = useState({ bu_ids: [], bureau_ids: [], category_ids: [] });
   const [selectedCols, setSelectedCols] = useState(() => new Set(COLS.filter(c => c.default).map(c => c.key)));
 
@@ -423,7 +461,7 @@ export default function Rapport() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', minWidth: 80 }}>Grouper par</span>
             <div style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--offwhite)', borderRadius: 8 }}>
-              {MODES.filter(m => view === 'finance' || m.key === 'consultant').map(m => (
+              {MODES.map(m => (
                 <button key={m.key} onClick={() => setMode(m.key)} disabled={view === 'staffing' && m.key !== 'consultant'}
                   style={{
                     padding: '5px 12px', borderRadius: 6, border: 'none', background: mode === m.key ? 'var(--pink)' : 'transparent',
@@ -432,7 +470,6 @@ export default function Rapport() {
                     opacity: view === 'staffing' && m.key !== 'consultant' ? 0.3 : 1, fontFamily: 'inherit',
                   }}>{m.icon} {m.label}</button>
               ))}
-              {view === 'finance' && MODES.filter(m => m.key !== 'projet' && m.key !== 'client' && m.key !== 'consultant').map(m => null)}
             </div>
           </div>
         </div>
@@ -598,14 +635,127 @@ function EmptyStateWithImport({ year }) {
 
 function ReportTable({ report, buckets, selectedCols, mode }) {
   const colList = [...selectedCols].map(k => COLS.find(c => c.key === k));
+  // Niveaux dynamiques selon le mode
+  const levels = mode === 'client' ? ['Client', 'Projet', 'Consultant'] : ['Consultant', 'Projet'];
+  const [expanded, setExpanded] = React.useState(() => new Set()); // keys ouvertes
+  const toggle = (k) => {
+    const next = new Set(expanded);
+    if (next.has(k)) next.delete(k); else next.add(k);
+    setExpanded(next);
+  };
+
+  // Rendu récursif des rows avec indentation
+  const renderRow = (r, parentKey = '') => {
+    const uniqueKey = parentKey + '>' + r.key;
+    const isOpen = expanded.has(uniqueKey);
+    const hasKids = r.children && r.children.length > 0;
+    const indent = r.depth * 18;
+    const bg = r.depth === 0 ? 'var(--white)' : r.depth === 1 ? 'var(--offwhite)' : 'var(--white)';
+    return (
+      <React.Fragment key={uniqueKey}>
+        <tr>
+          <td style={{
+            padding: '8px 10px 8px ' + (10 + indent) + 'px',
+            position: 'sticky', left: 0, background: bg,
+            boxShadow: '1px 0 0 var(--lavender)',
+            borderBottom: '1px solid var(--rule, var(--offwhite))',
+            cursor: hasKids ? 'pointer' : 'default',
+            userSelect: 'none',
+          }} onClick={() => hasKids && toggle(uniqueKey)}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {hasKids ? (
+                <span style={{ fontSize: '0.7rem', color: 'var(--muted)', width: 12, transform: isOpen ? 'rotate(90deg)' : 'rotate(0)', transition: 'transform 0.1s' }}>▶</span>
+              ) : (
+                <span style={{ width: 12 }} />
+              )}
+              <span style={{ fontSize: '0.78rem' }}>{r.icon}</span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{
+                  fontWeight: r.depth === 0 ? 700 : 600,
+                  color: 'var(--navy)',
+                  fontSize: r.depth === 0 ? '0.84rem' : '0.78rem',
+                  display: 'flex', alignItems: 'center', gap: 6,
+                }}>
+                  {r.label}
+                  {r.sources && r.sources.has('napta') && !r.sources.has('native') && (
+                    <span style={{ fontSize: '0.56rem', fontWeight: 800, letterSpacing: '0.05em', padding: '2px 5px', borderRadius: 4, background: 'var(--bg-info)', color: 'var(--text-info)', textTransform: 'uppercase' }}>Napta</span>
+                  )}
+                  {r.sources && r.sources.has('napta') && r.sources.has('native') && (
+                    <span style={{ fontSize: '0.56rem', fontWeight: 800, letterSpacing: '0.05em', padding: '2px 5px', borderRadius: 4, background: 'var(--bg-warning)', color: 'var(--text-warning)', textTransform: 'uppercase' }}>Mixte</span>
+                  )}
+                  {hasKids && (
+                    <span style={{ fontSize: '0.6rem', color: 'var(--muted)', fontWeight: 600 }}>· {r.children.length} {levels[r.depth + 1]?.toLowerCase() || 'enfant'}{r.children.length > 1 ? 's' : ''}</span>
+                  )}
+                </div>
+                {r.extra && <div style={{ fontSize: '0.66rem', color: 'var(--muted)' }}>{r.extra}</div>}
+              </div>
+            </div>
+          </td>
+          {buckets.map(b => colList.map((c, i) => {
+            const v = r.cells[b.key][c.key] || 0;
+            const isEmpty = v === 0;
+            return (
+              <td key={b.key + c.key} style={{
+                padding: '8px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums',
+                background: bg,
+                color: isEmpty ? 'var(--muted)' : (c.key === 'marge' && v < 0 ? 'var(--text-danger)' : 'var(--navy)'),
+                opacity: isEmpty ? 0.3 : 1,
+                borderLeft: i === 0 ? '1px dashed var(--lavender)' : 'none',
+                borderBottom: '1px solid var(--rule, var(--offwhite))',
+                fontSize: r.depth === 0 ? '0.78rem' : '0.74rem',
+              }}>
+                {isEmpty ? '—' : c.fmt(v)}
+              </td>
+            );
+          }))}
+          {colList.map((c, i) => {
+            const v = r.totals[c.key] || 0;
+            return (
+              <td key={'rt-' + c.key} style={{
+                padding: '8px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums',
+                fontWeight: r.depth === 0 ? 700 : 600,
+                color: c.key === 'marge' && v < 0 ? 'var(--text-danger)' : 'var(--navy)',
+                background: r.depth === 0 ? 'var(--offwhite)' : bg,
+                borderLeft: i === 0 ? '2px solid var(--navy)' : 'none',
+                borderBottom: '1px solid var(--rule, var(--offwhite))',
+                fontSize: r.depth === 0 ? '0.78rem' : '0.74rem',
+              }}>
+                {c.fmt(v)}
+              </td>
+            );
+          })}
+        </tr>
+        {isOpen && hasKids && r.children.map(ch => renderRow(ch, uniqueKey))}
+      </React.Fragment>
+    );
+  };
+
+  const expandAll = () => {
+    const all = new Set();
+    const walk = (rows, prefix) => rows.forEach(r => {
+      const k = prefix + '>' + r.key;
+      if (r.children?.length) { all.add(k); walk(r.children, k); }
+    });
+    walk(report.rows, '');
+    setExpanded(all);
+  };
+  const collapseAll = () => setExpanded(new Set());
+
   return (
     <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: 'var(--offwhite)', borderBottom: '1px solid var(--lavender)' }}>
+        <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)', flex: 1 }}>
+          Hiérarchie : {levels.join(' → ')}
+        </div>
+        <button onClick={expandAll} className="btn btn-ghost btn-sm">Tout déplier</button>
+        <button onClick={collapseAll} className="btn btn-ghost btn-sm">Tout replier</button>
+      </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: '0.78rem' }}>
           <thead>
             <tr style={{ background: 'var(--offwhite)' }}>
-              <th style={{ padding: '10px 14px', textAlign: 'left', color: 'var(--navy)', position: 'sticky', left: 0, background: 'var(--offwhite)', zIndex: 2, minWidth: 220, borderBottom: '2px solid var(--lavender)' }}>
-                {mode === 'consultant' ? 'Consultant' : mode === 'client' ? 'Client' : 'Projet'}
+              <th style={{ padding: '10px 14px', textAlign: 'left', color: 'var(--navy)', position: 'sticky', left: 0, background: 'var(--offwhite)', zIndex: 2, minWidth: 260, borderBottom: '2px solid var(--lavender)' }}>
+                {levels[0]}
               </th>
               {buckets.map(b => (
                 <th key={b.key} colSpan={colList.length} style={{ padding: '8px 6px', textAlign: 'center', color: 'var(--navy)', borderBottom: '2px solid var(--lavender)', borderLeft: '1px dashed var(--lavender)' }}>
@@ -631,49 +781,7 @@ function ReportTable({ report, buckets, selectedCols, mode }) {
             </tr>
           </thead>
           <tbody>
-            {report.rows.map(r => (
-              <tr key={r.key}>
-                <td style={{ padding: '8px 14px', position: 'sticky', left: 0, background: 'var(--white)', boxShadow: '1px 0 0 var(--lavender)' }}>
-                  <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {r.label}
-                    {r.sources && r.sources.has('napta') && !r.sources.has('native') && (
-                      <span style={{ fontSize: '0.58rem', fontWeight: 800, letterSpacing: '0.05em', padding: '2px 5px', borderRadius: 4, background: 'var(--bg-info)', color: 'var(--text-info)', textTransform: 'uppercase' }}>Napta</span>
-                    )}
-                    {r.sources && r.sources.has('napta') && r.sources.has('native') && (
-                      <span style={{ fontSize: '0.58rem', fontWeight: 800, letterSpacing: '0.05em', padding: '2px 5px', borderRadius: 4, background: 'var(--bg-warning)', color: 'var(--text-warning)', textTransform: 'uppercase' }}>Mixte</span>
-                    )}
-                  </div>
-                  {r.extra && <div style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>{r.extra}</div>}
-                </td>
-                {buckets.map(b => colList.map((c, i) => {
-                  const v = r.cells[b.key][c.key] || 0;
-                  const isEmpty = v === 0;
-                  return (
-                    <td key={b.key + c.key} style={{
-                      padding: '8px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums',
-                      color: isEmpty ? 'var(--muted)' : (c.key === 'marge' && v < 0 ? 'var(--text-danger)' : 'var(--navy)'),
-                      opacity: isEmpty ? 0.3 : 1,
-                      borderLeft: i === 0 ? '1px dashed var(--lavender)' : 'none', borderBottom: '1px solid var(--rule, var(--offwhite))',
-                    }}>
-                      {isEmpty ? '—' : c.fmt(v)}
-                    </td>
-                  );
-                }))}
-                {colList.map((c, i) => {
-                  const v = r.totals[c.key] || 0;
-                  return (
-                    <td key={'rt-' + c.key} style={{
-                      padding: '8px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 700,
-                      color: c.key === 'marge' && v < 0 ? 'var(--text-danger)' : 'var(--navy)',
-                      background: 'var(--offwhite)',
-                      borderLeft: i === 0 ? '2px solid var(--navy)' : 'none', borderBottom: '1px solid var(--rule, var(--offwhite))',
-                    }}>
-                      {c.fmt(v)}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+            {report.rows.map(r => renderRow(r))}
           </tbody>
         </table>
       </div>
