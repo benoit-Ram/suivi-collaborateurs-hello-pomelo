@@ -87,4 +87,101 @@ export class ReferentielsService {
     if (res.numDeletedRows === 0n) throw new NotFoundException('BU introuvable');
     return { success: true };
   }
+
+  /**
+   * BU dirigée par l'utilisateur + équipe + projets + CA agrégé.
+   * Équipe = collabs avec bu_id matching, union collabs dont equipe (texte) matche bu.nom.
+   * Projets = missions avec bu_id matching.
+   * CA piloté = somme des (assignments.tjm × jours effectifs année) + lignes Napta
+   *   agrégées avec business_unit_project = bu.nom.
+   */
+  async getMyBu(userId: string | undefined, year: number): Promise<any> {
+    if (!userId) return null;
+    const bu: any = await this.dbSvc.db
+      .selectFrom('business_units as bu')
+      .leftJoin('collaborateurs as d', 'd.id', 'bu.directeur_id')
+      .select([
+        'bu.id', 'bu.nom', 'bu.code', 'bu.directeur_id', 'bu.actif',
+        sql<string>`concat(d.prenom, ' ', d.nom)`.as('directeur_nom'),
+      ])
+      .where('bu.directeur_id', '=', userId)
+      .executeTakeFirst();
+    if (!bu) return null;
+
+    // Équipe rattachée par matching equipe (texte) ~= bu.nom
+    const team: any[] = await this.dbSvc.db
+      .selectFrom('collaborateurs')
+      .select(['id', 'prenom', 'nom', 'poste', 'email', 'photo_url', 'bureau', 'equipe', 'cjm_defaut', 'date_entree'])
+      .where('equipe', 'ilike', `%${bu.nom}%`)
+      .orderBy('nom')
+      .execute();
+
+    // Projets de la BU
+    const projets: any[] = await this.dbSvc.db
+      .selectFrom('missions as m')
+      .leftJoin('project_categories as pc', 'pc.id', 'm.category_id')
+      .select(['m.id', 'm.nom', 'm.client', 'm.statut', 'm.date_debut', 'm.date_fin', 'm.tjm', 'm.budget_vendu', 'pc.nom as category_nom'])
+      .where('m.bu_id', '=', bu.id)
+      .orderBy('m.nom')
+      .execute();
+
+    const yearStart = `${year}-01-01`;
+    const yearEnd = `${year}-12-31`;
+    const missionIds = projets.map(p => p.id);
+
+    // CA natif : assignments × plage active dans l'année × tjm × jours_par_semaine
+    let caNatif = 0;
+    let joursNatifs = 0;
+    if (missionIds.length > 0) {
+      const assignments: any[] = await this.dbSvc.db
+        .selectFrom('assignments')
+        .select(['tjm', 'jours_par_semaine', 'taux_staffing', 'date_debut', 'date_fin'])
+        .where('mission_id', 'in', missionIds as any)
+        .where('statut', '=', 'actif')
+        .execute();
+      for (const a of assignments) {
+        const d0 = a.date_debut && String(a.date_debut) > yearStart ? String(a.date_debut) : yearStart;
+        const d1 = a.date_fin && String(a.date_fin) < yearEnd ? String(a.date_fin) : yearEnd;
+        if (d0 > d1) continue;
+        const days = (Date.parse(d1) - Date.parse(d0)) / 86400000;
+        const weeks = Math.max(0, days / 7);
+        const jpSem = Number(a.jours_par_semaine || (Number(a.taux_staffing || 0) / 100 * 5));
+        const jours = weeks * jpSem;
+        joursNatifs += jours;
+        caNatif += jours * Number(a.tjm || 0);
+      }
+    }
+
+    // CA Napta : napta_staffing avec business_unit_project matching bu.nom
+    const naptaRows: any[] = await this.dbSvc.db
+      .selectFrom('napta_staffing')
+      .select(['daily_fee', 'util_rate', 'period_start_date'])
+      .where('period_start_date', '>=', yearStart as any)
+      .where('period_start_date', '<=', yearEnd as any)
+      .where('business_unit_project', 'ilike', bu.nom)
+      .execute();
+    let caNapta = 0;
+    let joursNapta = 0;
+    for (const r of naptaRows) {
+      const j = Number(r.util_rate || 0) * 5;
+      joursNapta += j;
+      caNapta += j * Number(r.daily_fee || 0);
+    }
+
+    return {
+      bu,
+      team,
+      projets,
+      kpi: {
+        year,
+        effectif: team.length,
+        projets_actifs: projets.filter(p => p.statut === 'en_cours').length,
+        projets_total: projets.length,
+        jours_prevus: Math.round(joursNatifs + joursNapta),
+        ca_total: Math.round(caNatif + caNapta),
+        ca_natif: Math.round(caNatif),
+        ca_napta: Math.round(caNapta),
+      },
+    };
+  }
 }

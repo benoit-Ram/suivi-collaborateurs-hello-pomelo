@@ -67,11 +67,13 @@ export default function CollabLayout() {
   const [showPanel, setShowPanel] = useState(false);
   const panelRef = useRef(null);
   const [hasScope, setHasScope] = useState(false);
+  const [isBuDirector, setIsBuDirector] = useState(false);
 
   // Détecte si l'utilisateur est owner / co-owner / directeur BU / responsable client
-  // pour afficher le lien vers le rapport filtré.
+  // pour afficher le lien vers le rapport filtré, et s'il dirige une BU pour "Ma BU".
   useEffect(() => {
     api.getRapportScope().then(sc => setHasScope(!!sc && (sc.is_admin || (sc.mission_ids && sc.mission_ids.length > 0)))).catch(() => setHasScope(false));
+    api.getMyBu().then(bu => setIsBuDirector(!!bu)).catch(() => setIsBuDirector(false));
   }, []);
 
   // Impersonate mode : réservé aux admins. Un non-admin qui bidouille l'URL
@@ -142,12 +144,21 @@ export default function CollabLayout() {
                 🛠️ Admin
               </button>
             )}
+            {isBuDirector && (
+              <button
+                onClick={() => navigate(location.pathname === '/collab/ma-bu' ? '/collab' : '/collab/ma-bu')}
+                style={{ background: location.pathname === '/collab/ma-bu' ? 'rgba(217,48,107,0.35)' : 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', padding: '5px 10px', borderRadius: 8, fontSize: '0.7rem', fontWeight: 500, cursor: 'pointer', transition: 'all 0.15s', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0 }}
+                onMouseOver={e => e.currentTarget.style.background = 'rgba(217,48,107,0.3)'}
+                onMouseOut={e => e.currentTarget.style.background = location.pathname === '/collab/ma-bu' ? 'rgba(217,48,107,0.35)' : 'rgba(255,255,255,0.1)'}>
+                🏢 Ma BU
+              </button>
+            )}
             {hasScope && !isAdmin && (
               <button
                 onClick={() => navigate(location.pathname === '/collab/rapport' ? '/collab' : '/collab/rapport')}
-                style={{ background: location.pathname === '/collab/rapport' ? 'rgba(255,50,133,0.35)' : 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', padding: '5px 10px', borderRadius: 8, fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0 }}
-                onMouseOver={e => e.currentTarget.style.background = 'rgba(255,50,133,0.3)'}
-                onMouseOut={e => e.currentTarget.style.background = location.pathname === '/collab/rapport' ? 'rgba(255,50,133,0.35)' : 'rgba(255,255,255,0.1)'}>
+                style={{ background: location.pathname === '/collab/rapport' ? 'rgba(217,48,107,0.35)' : 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', padding: '5px 10px', borderRadius: 8, fontSize: '0.7rem', fontWeight: 500, cursor: 'pointer', transition: 'all 0.15s', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0 }}
+                onMouseOver={e => e.currentTarget.style.background = 'rgba(217,48,107,0.3)'}
+                onMouseOut={e => e.currentTarget.style.background = location.pathname === '/collab/rapport' ? 'rgba(217,48,107,0.35)' : 'rgba(255,255,255,0.1)'}>
                 📊 Mon rapport
               </button>
             )}

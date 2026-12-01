@@ -30,9 +30,18 @@ export default function Organigramme() {
   const [searchCollab, setSearchCollab] = useState('');
   const [searchManager, setSearchManager] = useState('');
 
+  // Construit l'arbre : si un collab a un manager_id qui pointe vers un id inexistant
+  // (import partiel, manager archivé…), on le promeut en racine implicite pour qu'il
+  // apparaisse malgré tout dans l'arbre. Garantit que 100% des collabs sont visibles.
+  const existingIds = new Set(collabs.map(c => c.id));
   const childrenMap = {};
-  collabs.forEach(c => { if (c.manager_id) { (childrenMap[c.manager_id] = childrenMap[c.manager_id]||[]).push(c); } });
-  const roots = collabs.filter(c => !c.manager_id);
+  collabs.forEach(c => {
+    const mgrOk = c.manager_id && existingIds.has(c.manager_id);
+    if (mgrOk) { (childrenMap[c.manager_id] = childrenMap[c.manager_id]||[]).push(c); }
+  });
+  const roots = collabs
+    .filter(c => !c.manager_id || !existingIds.has(c.manager_id))
+    .sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
 
   const filteredCollab = searchCollab.length >= 2 ? collabs.filter(c => (c.prenom+' '+c.nom).toLowerCase().includes(searchCollab.toLowerCase())) : [];
   const filteredManager = searchManager.length >= 2 ? collabs.filter(c => c.id !== selCollab && (c.prenom+' '+c.nom).toLowerCase().includes(searchManager.toLowerCase())) : [];

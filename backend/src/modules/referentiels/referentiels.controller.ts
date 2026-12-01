@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Req, ForbiddenException } from '@nestjs/common';
 import { ReferentielsService } from './referentiels.service';
 
 @Controller('referentiels')
@@ -42,6 +42,17 @@ export class ReferentielsController {
   // ── Business Units ──────────────────
   @Get('business-units')
   listBusinessUnits() { return this.svc.listBusinessUnits(); }
+
+  /**
+   * BU dirigée par l'utilisateur courant — avec équipe rattachée (bu_id ou equipe
+   * matching nom), projets associés et KPI CA piloté agrégé sur une année.
+   * Retourne null si l'utilisateur ne dirige aucune BU.
+   */
+  @Get('business-units/mine')
+  mine(@Req() req: any, @Query('year') yearStr?: string) {
+    const year = parseInt(yearStr || '0', 10) || new Date().getFullYear();
+    return this.svc.getMyBu(req.user?.sub || req.user?.id, year);
+  }
 
   @Post('business-units')
   createBusinessUnit(@Body() dto: any) { return this.svc.createBusinessUnit(dto); }

@@ -83,6 +83,7 @@ export const api = {
   addClientResponsable: (id, collaborateurId) => request(`/clients/${id}/responsables`, { method: 'POST', body: { collaborateur_id: collaborateurId } }),
   removeClientResponsable: (id, pairingId) => request(`/clients/${id}/responsables/${pairingId}`, { method: 'DELETE' }),
   getRapportScope: () => request('/projets/scope'),
+  getMyBu: (year) => request('/referentiels/business-units/mine' + (year ? `?year=${year}` : '')),
 
   // Missions
   getMissions: (filters) => request('/missions?' + new URLSearchParams(filters || {})),

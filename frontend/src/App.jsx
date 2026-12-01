@@ -19,6 +19,7 @@ import Rapport from './pages/admin/Rapport';
 import Settings from './pages/admin/Settings';
 import CollabLayout from './pages/collab/CollabLayout';
 import CollabAccueil from './pages/collab/CollabAccueil';
+import MyBu from './pages/collab/MyBu';
 import LoginPage from './pages/LoginPage';
 
 function LoadingScreen() {
@@ -70,6 +71,7 @@ function AppContent() {
         <Route path="/collab" element={<RequireAuth><CollabLayout /></RequireAuth>}>
           <Route index element={<CollabAccueil />} />
           <Route path="rapport" element={<Rapport />} />
+          <Route path="ma-bu" element={<MyBu />} />
         </Route>
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
