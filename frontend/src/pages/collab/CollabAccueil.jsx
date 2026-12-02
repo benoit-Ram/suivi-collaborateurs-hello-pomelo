@@ -25,13 +25,11 @@ export default function CollabAccueil() {
   const [selectedId, setSelectedId] = useState('');
   const [tab, setTab] = useState('accueil');
   const [hasScope, setHasScope] = useState(false);
-  const [hasBu, setHasBu] = useState(false);
 
-  // Détecte si l'utilisateur (ou l'impersonné) est rattaché à une BU (membre ou
-  // directeur) et s'il a un scope rapport (owner / responsable client / BU).
+  // Détecte si l'utilisateur (ou l'impersonné) a un scope rapport
+  // (owner / responsable client / BU). Ma BU est toujours visible.
   useEffect(() => {
     api.getRapportScope(impersonateId).then(sc => setHasScope(!!sc && (sc.is_admin || (sc.mission_ids && sc.mission_ids.length > 0)))).catch(() => setHasScope(false));
-    api.getMyBu(null, impersonateId).then(bu => setHasBu(!!bu)).catch(() => setHasBu(false));
   }, [impersonateId]);
   useEffect(() => {
     const goHome = () => setTab('accueil');
@@ -219,7 +217,9 @@ export default function CollabAccueil() {
   tabs.push(['missions', '🚀 Mes missions']);
   tabs.push(['feuille-temps', '⏱️ Feuille de temps']);
   tabs.push(['evaluations', '⭐ Mes évaluations']);
-  if (hasBu) tabs.push(['ma-bu', '🏢 Ma BU']);
+  // Ma BU est maintenant visible pour tout le monde : chacun doit pouvoir
+  // consulter le staffing de sa BU, même sans en être le directeur.
+  tabs.push(['ma-bu', '🏢 Ma BU']);
   if (hasScope) tabs.push(['rapport', '📊 Rapport']);
   tabs.push(['objectifs', isManager ? '🎯 Mes objectifs' : '🎯 Objectifs']);
   tabs.push(['conges', isManager ? '🏖️ Mes congés' : '🏖️ Congés']);
