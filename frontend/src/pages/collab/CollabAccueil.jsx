@@ -10,6 +10,7 @@ import ManagementTab from './components/ManagementTab';
 import MissionsTab from './components/MissionsTab';
 import EvaluationsTab from './components/EvaluationsTab';
 import FeuilleTempsTab from './components/FeuilleTempsTab';
+import AccueilSummary from './components/AccueilSummary';
 import MyBu from './MyBu';
 import Rapport from '../admin/Rapport';
 
@@ -232,9 +233,11 @@ export default function CollabAccueil() {
       {/* Profile card */}
 
       <div style={{display:'flex',alignItems:'center',gap:14,marginBottom:16,background:'var(--bg-highlight)',borderRadius:16,padding:'clamp(14px, 3vw, 24px)',border:'1.5px solid var(--border-highlight)',flexWrap:'wrap'}}>
-        <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={64} />
+        <div onClick={() => setTab('accueil')} style={{cursor:'pointer'}} title="Revenir à l'accueil">
+          <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={64} />
+        </div>
         <div style={{flex:1,minWidth:0}}>
-          <div style={{fontSize:'1.2rem',fontWeight:700,color:'var(--navy)'}}>{c.prenom} {c.nom}</div>
+          <div onClick={() => setTab('accueil')} style={{fontSize:'1.2rem',fontWeight:700,color:'var(--navy)',cursor:'pointer'}} title="Revenir à l'accueil">{c.prenom} {c.nom}</div>
           <div style={{fontSize:'0.85rem',color:'var(--muted)',marginTop:2}}>{c.poste}</div>
           {/* Compétences self-tag */}
           <div style={{display:'flex',gap:4,flexWrap:'wrap',marginTop:8}}>
@@ -276,6 +279,14 @@ export default function CollabAccueil() {
 
       {/* ACCUEIL */}
       {tab==='accueil' && <FadeIn><div>
+        {/* Message paramétrable en admin (settings.accueil_message), visible par tous */}
+        {settings.accueil_message && String(settings.accueil_message).trim() && (
+          <div className="card" style={{marginBottom:20,padding:'14px 18px',background:'var(--bg-info)',color:'var(--text-info)',borderLeft:'4px solid var(--text-info)'}}>
+            <div style={{fontSize:'0.72rem',fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:6,opacity:0.8}}>📣 Message de l'admin</div>
+            <div style={{fontSize:'0.9rem',whiteSpace:'pre-wrap',lineHeight:1.5}}>{settings.accueil_message}</div>
+          </div>
+        )}
+
         <h3 style={{fontSize:'1.1rem',fontWeight:700,color:'var(--navy)',marginBottom:16}}>Bonjour {c.prenom} 👋</h3>
 
         {/* À FAIRE — bloc agrégé des actions du jour */}
@@ -315,11 +326,13 @@ export default function CollabAccueil() {
             </div>
           </div>
         )}
-        <div className="mobile-grid-2" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))',gap:10,marginBottom:24}}>
-          {staffingGlobal !== null && <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'clamp(1.4rem,5vw,2rem)',fontWeight:700,color:staffingGlobal>=80?'var(--green)':staffingGlobal>=50?'var(--orange)':'var(--red)'}}>{staffingGlobal}%</div><div style={{fontSize:'0.7rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>Staffing {new Date().getFullYear()}</div></div>}
-          <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'clamp(1.4rem,5vw,2rem)',fontWeight:700,color:'var(--pink)'}}>{enCours.length}</div><div style={{fontSize:'0.7rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>Obj. en cours</div></div>
-          <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'clamp(1.4rem,5vw,2rem)',fontWeight:700,color:'var(--green)'}}>{atteints.length}</div><div style={{fontSize:'0.7rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>Obj. atteints</div></div>
-          <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'clamp(1.4rem,5vw,2rem)',fontWeight:700,color:'var(--navy)'}}>{solde.toFixed(2)}j</div><div style={{fontSize:'0.7rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>Congés</div></div>
+        {/* Résumé missions Napta — stats YTD + missions de la semaine */}
+        <AccueilSummary collabId={c.id} />
+
+        <div className="mobile-grid-2" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:10,marginBottom:24}}>
+          <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'clamp(1.2rem,4vw,1.6rem)',fontWeight:700,color:'var(--pink)'}}>{enCours.length}</div><div style={{fontSize:'0.68rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>Obj. en cours</div></div>
+          <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'clamp(1.2rem,4vw,1.6rem)',fontWeight:700,color:'var(--green)'}}>{atteints.length}</div><div style={{fontSize:'0.68rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>Obj. atteints</div></div>
+          <div className="card" style={{textAlign:'center',padding:14}}><div style={{fontSize:'clamp(1.2rem,4vw,1.6rem)',fontWeight:700,color:'var(--navy)'}}>{solde.toFixed(2)}j</div><div style={{fontSize:'0.68rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginTop:4}}>Congés</div></div>
         </div>
         <div className="card">
           {/* Team objectives */}
