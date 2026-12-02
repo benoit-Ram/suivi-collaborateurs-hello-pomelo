@@ -160,10 +160,11 @@ export default function CollabAccueil() {
     // Tabs toujours visibles : missions (Napta), feuille de temps, evaluations, objectifs, conges
     const visible = new Set(['missions', 'feuille-temps', 'evaluations', 'objectifs', 'conges']);
     if (_isManagerEarly) visible.add('management');
-    if (hasBu) visible.add('ma-bu');
+    // Ma BU est toujours visible pour tout collab.
+    visible.add('ma-bu');
     if (hasScope) visible.add('rapport');
     if (!visible.has(tab)) setTab('accueil');
-  }, [tab, _activeCollab, _hasMissionsAccess, _isManagerEarly, hasBu, hasScope]);
+  }, [tab, _activeCollab, _hasMissionsAccess, _isManagerEarly, hasScope]);
 
   if (loading) return <div style={{maxWidth:600,margin:'40px auto'}}><Skeleton lines={5} /></div>;
 
