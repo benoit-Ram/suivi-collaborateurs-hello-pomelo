@@ -39,6 +39,20 @@ export class ObjectifsService {
     return row;
   }
 
+  /**
+   * Les colonnes jsonb (historique) doivent être sérialisées en texte avant
+   * passage au driver pg, sinon un tableau JS est rendu sous forme de
+   * littéral array Postgres et déclenche "invalid input syntax for type json".
+   */
+  private static prepareJsonbFields(dto: any) {
+    if (!dto || typeof dto !== 'object') return dto;
+    const out: any = { ...dto };
+    if ('historique' in out && out.historique != null && typeof out.historique !== 'string') {
+      out.historique = JSON.stringify(out.historique);
+    }
+    return out;
+  }
+
   async create(dto: any, requester?: any) {
     await this.assertCanEdit(dto?.collaborateur_id, requester);
     this.validateObjectifDto(dto);
@@ -46,7 +60,7 @@ export class ObjectifsService {
     try {
       data = await this.database.db
         .insertInto('objectifs')
-        .values(dto as any)
+        .values(ObjectifsService.prepareJsonbFields(dto) as any)
         .returningAll()
         .executeTakeFirstOrThrow();
     } catch (e: any) {
@@ -73,7 +87,7 @@ export class ObjectifsService {
     try {
       const row = await this.database.db
         .updateTable('objectifs')
-        .set(dto)
+        .set(ObjectifsService.prepareJsonbFields(dto))
         .where('id', '=', id)
         .returningAll()
         .executeTakeFirst();
@@ -163,7 +177,7 @@ export class ObjectifsService {
       historique: [{ date: today, auteur: 'Auto', changes: [{ champ: 'Création automatique', avant: '', apres: `Instance ${info.periode} de l'objectif récurrent` }] }],
     };
     try {
-      await this.database.db.insertInto('objectifs').values(row as any).execute();
+      await this.database.db.insertInto('objectifs').values(ObjectifsService.prepareJsonbFields(row) as any).execute();
       return true;
     } catch (e: any) {
       // 23505 = unique-violation (race condition acceptable)
