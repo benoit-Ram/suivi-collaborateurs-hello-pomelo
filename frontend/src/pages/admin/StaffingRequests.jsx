@@ -167,19 +167,23 @@ function RequestCard({ r, onApprove, onRefuse }) {
   const collab = r.collaborateurs;
   const demandeur = r.demandeurs;
   const isPoste = r.type === 'poste';
+  const isModif = r.type === 'modification';
+  const cible = r.assignment_cible;
   const statusColor = r.statut === 'en_attente' ? 'orange' : r.statut === 'approuve' ? 'green' : 'red';
+  const fmtJ = (j) => (j == null || j === '' ? '—' : Number(j).toFixed(2).replace(/\.?0+$/, '').replace('.', ','));
   return (
     <div className="card" style={{ padding: 14, borderLeft: `4px solid var(--${statusColor === 'orange' ? 'orange' : statusColor === 'green' ? 'green' : 'red'})` }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4, flexWrap: 'wrap' }}>
-            <Badge type={isPoste ? 'navy' : 'pink'}>{isPoste ? '💼 POSTE' : '👤 PERSONNE'}</Badge>
-            {r.action && r.action !== 'creation' && (
+            {isModif ? <Badge type="orange">✏️ MODIFICATION</Badge>
+              : <Badge type={isPoste ? 'navy' : 'pink'}>{isPoste ? '💼 POSTE' : '👤 PERSONNE'}</Badge>}
+            {!isModif && r.action && r.action !== 'creation' && (
               <Badge type={r.action === 'suppression' ? 'red' : 'orange'}>
                 {r.action === 'suppression' ? '🗑️ Suppression' : '✏️ Modification'}
               </Badge>
             )}
-            {(!r.action || r.action === 'creation') && <Badge type="navy">➕ Staffing créé</Badge>}
+            {!isModif && (!r.action || r.action === 'creation') && <Badge type="navy">➕ Staffing créé</Badge>}
             <Badge type={statusColor === 'orange' ? 'orange' : statusColor === 'green' ? 'green' : 'red'}>
               {r.statut === 'en_attente' ? 'En attente' : r.statut === 'approuve' ? 'Acceptée' : r.statut === 'annule' ? 'Annulée' : 'Rejetée'}
             </Badge>
@@ -197,9 +201,22 @@ function RequestCard({ r, onApprove, onRefuse }) {
                 <span style={{ color: 'var(--muted)' }}>· {collab.poste}</span>
               </div> : 'Personne non précisée'
             )}
+            {isModif && cible && (
+              <div style={{ marginTop: 6, padding: 8, background: 'var(--offwhite)', borderRadius: 6, fontSize: '0.78rem', color: 'var(--muted)' }}>
+                <div style={{ fontWeight: 700, color: 'var(--navy)', marginBottom: 2 }}>Avant → après</div>
+                <div>
+                  Jours/sem : <strong>{fmtJ(cible.jours_par_semaine)}</strong> → <strong style={{ color: 'var(--pink)' }}>{fmtJ(r.jours_par_semaine)}</strong>
+                </div>
+                <div>
+                  Dates : {cible.date_debut || '?'} → {cible.date_fin || '…'}
+                  {(r.date_debut !== cible.date_debut || r.date_fin !== cible.date_fin) &&
+                    <> ⟶ <strong style={{ color: 'var(--pink)' }}>{r.date_debut || '?'} → {r.date_fin || '…'}</strong></>}
+                </div>
+              </div>
+            )}
             <div style={{ color: 'var(--muted)', marginTop: 4 }}>
               📅 {r.date_debut || '?'} → {r.date_fin || '…'}
-              {' · '}{r.jours_par_semaine ? `${Number(r.jours_par_semaine)}j/sem` : ''}
+              {' · '}{r.jours_par_semaine ? `${fmtJ(r.jours_par_semaine)}j/sem` : ''}
               {r.taux_demande ? ` · ${Number(r.taux_demande)}%` : ''}
             </div>
             {r.motif && <div style={{ marginTop: 8, padding: 8, background: 'var(--offwhite)', borderRadius: 6, fontSize: '0.82rem', fontStyle: 'italic' }}>« {r.motif} »</div>}

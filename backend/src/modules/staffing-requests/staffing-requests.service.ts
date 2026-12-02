@@ -34,6 +34,11 @@ export class StaffingRequestsService {
               .select(['id', 'prenom', 'nom'])
               .whereRef('collaborateurs.id', '=', 'staffing_requests.demandeur_id'),
           ).as('demandeurs'),
+          jsonObjectFrom(
+            eb.selectFrom('assignments')
+              .select(['id', 'jours_par_semaine', 'taux_staffing', 'date_debut', 'date_fin', 'role'])
+              .whereRef('assignments.id', '=', 'staffing_requests.assignment_id'),
+          ).as('assignment_cible'),
         ])
         .orderBy('created_at', 'desc');
 
@@ -58,10 +63,13 @@ export class StaffingRequestsService {
     }
   }
 
-  /** Transition atomique en_attente → approuve, puis création assignment. */
+  /**
+   * Transition atomique en_attente → approuve. Effet métier selon le type :
+   *  - type='personne' / 'poste' (défaut) : création d'un nouvel assignment.
+   *  - type='modification' : mise à jour de l'assignment référencé par assignment_id
+   *    (jours_par_semaine, taux_staffing, date_debut, date_fin).
+   */
   async approve(id: string) {
-    // Atomic guard : UPDATE ... WHERE statut='en_attente' AND id=:id.
-    // Si quelqu'un d'autre a déjà passé la ligne à "approuve", notre UPDATE affectera 0 rows.
     const req = await this.database.db
       .updateTable('staffing_requests')
       .set({ statut: 'approuve' })
@@ -75,28 +83,46 @@ export class StaffingRequestsService {
 
     try {
       const jps = Number(req.jours_par_semaine) || 5;
-      await this.database.db
-        .insertInto('assignments')
-        .values({
-          mission_id: req.mission_id,
-          collaborateur_id: req.collaborateur_id,
-          role: req.role,
-          jours_par_semaine: jps,
-          taux_staffing: Math.round((jps / 5) * 100),
-          date_debut: req.date_debut,
-          date_fin: req.date_fin,
-          statut: 'actif',
-        } as any)
-        .execute();
+      const taux = Math.round((jps / 5) * 100);
+
+      if (req.type === 'modification') {
+        if (!req.assignment_id) {
+          throw new HttpException('Demande de modification sans assignment_id', HttpStatus.BAD_REQUEST);
+        }
+        await this.database.db
+          .updateTable('assignments')
+          .set({
+            jours_par_semaine: jps,
+            taux_staffing: taux,
+            ...(req.date_debut ? { date_debut: req.date_debut } : {}),
+            ...(req.date_fin ? { date_fin: req.date_fin } : {}),
+          } as any)
+          .where('id', '=', req.assignment_id)
+          .execute();
+      } else {
+        await this.database.db
+          .insertInto('assignments')
+          .values({
+            mission_id: req.mission_id,
+            collaborateur_id: req.collaborateur_id,
+            role: req.role,
+            jours_par_semaine: jps,
+            taux_staffing: taux,
+            date_debut: req.date_debut,
+            date_fin: req.date_fin,
+            statut: 'actif',
+          } as any)
+          .execute();
+      }
       return req;
     } catch (e: any) {
-      // Rollback de la transition pour laisser la demande ré-approvable
       await this.database.db
         .updateTable('staffing_requests')
         .set({ statut: 'en_attente' })
         .where('id', '=', id)
         .execute();
-      throw new HttpException(e.message ?? 'Erreur création assignment', HttpStatus.BAD_REQUEST);
+      if (e instanceof HttpException) throw e;
+      throw new HttpException(e.message ?? 'Erreur application demande staffing', HttpStatus.BAD_REQUEST);
     }
   }
 

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader, Avatar, Badge, StatCard, EmptyState, fmtDate } from '../../components/UI';
 import { api } from '../../services/api';
 import { useAuth } from '../../services/AuthContext';
+import StaffingModifyModal from '../../components/StaffingModifyModal';
 
 /**
  * Vue "Ma BU" pour un directeur de BU.
@@ -17,16 +18,32 @@ import { useAuth } from '../../services/AuthContext';
 export default function MyBu() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const impersonateId = isAdmin ? searchParams.get('impersonate') : null;
   const [data, setData] = useState(null);
   const [year, setYear] = useState(new Date().getFullYear());
   const [loading, setLoading] = useState(true);
+  const [modifyMission, setModifyMission] = useState(null);
+  const [allCollabs, setAllCollabs] = useState([]);
+  const demandeurId = impersonateId || user?.sub || null;
 
   useEffect(() => {
     setLoading(true);
     api.getMyBu(year, impersonateId).then(setData).catch(() => setData(null)).finally(() => setLoading(false));
   }, [year, impersonateId]);
+
+  useEffect(() => {
+    api.getCollaborateurs().then(setAllCollabs).catch(() => setAllCollabs([]));
+  }, []);
+
+  const openModify = async (projetId) => {
+    try {
+      const mission = await api.getMission(projetId);
+      setModifyMission(mission);
+    } catch (e) {
+      alert('Erreur : ' + (e?.message || 'Impossible de charger le projet'));
+    }
+  };
 
   if (loading) {
     return (
@@ -124,9 +141,9 @@ export default function MyBu() {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {projets.map(p => (
-              <div key={p.id} className="card" style={{ padding: 14, cursor: 'pointer' }} onClick={() => navigate(`/collab/rapport?projet=${p.id}${impersonateId ? `&impersonate=${impersonateId}` : ''}`)}>
+              <div key={p.id} className="card" style={{ padding: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: 180 }}>
+                  <div style={{ flex: 1, minWidth: 180, cursor: 'pointer' }} onClick={() => navigate(`/collab/rapport?projet=${p.id}${impersonateId ? `&impersonate=${impersonateId}` : ''}`)}>
                     <div style={{ fontWeight: 500, color: 'var(--blue-900)', fontSize: '0.95rem', fontFamily: "'Fustat', sans-serif" }}>{p.nom}</div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 2 }}>{p.client || '—'}</div>
                   </div>
@@ -139,6 +156,9 @@ export default function MyBu() {
                   <div style={{ fontSize: '0.72rem', color: 'var(--grey-400)' }}>
                     {p.date_debut ? fmtDate(p.date_debut) : '—'} → {p.date_fin ? fmtDate(p.date_fin) : '…'}
                   </div>
+                  <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} onClick={() => openModify(p.id)} title="Proposer une modification de staffing">
+                    ✏️ Modifier staffing
+                  </button>
                 </div>
               </div>
             ))}
@@ -148,6 +168,15 @@ export default function MyBu() {
           <button className="btn btn-primary" onClick={() => navigate(`/collab/rapport${impersonateId ? `?impersonate=${impersonateId}` : ''}`)}>Voir le rapport détaillé →</button>
         </div>
       </div>
+
+      <StaffingModifyModal
+        open={!!modifyMission}
+        onClose={() => setModifyMission(null)}
+        mission={modifyMission}
+        collabs={allCollabs}
+        demandeurId={demandeurId}
+        onSubmitted={() => alert('✓ Demande envoyée à l\'admin')}
+      />
     </div>
   );
 }
@@ -195,6 +224,15 @@ function BuStaffingCalendar({ bu, team, projets, year }) {
   const [assignments, setAssignments] = useState(null);
   const [synth, setSynth] = useState(null);
   const [internCatId, setInternCatId] = useState(null);
+  // Jours (par défaut) ou % de capacité du mois.
+  const [unit, setUnit] = useState(() => {
+    try { return localStorage.getItem('hp_staffing_unit') === 'pct' ? 'pct' : 'jours'; } catch { return 'jours'; }
+  });
+  const toggleUnit = () => {
+    const next = unit === 'jours' ? 'pct' : 'jours';
+    setUnit(next);
+    try { localStorage.setItem('hp_staffing_unit', next); } catch { /* ignore */ }
+  };
 
   useEffect(() => {
     Promise.all([
@@ -260,11 +298,27 @@ function BuStaffingCalendar({ bu, team, projets, year }) {
 
   const totalByCollab = (c) => months.reduce((s, m) => s + (grid[c.id]?.[m] || 0), 0);
 
+  const fmtVal = (j, m) => {
+    if (j <= 0) return '—';
+    if (unit === 'pct') {
+      const cap = workDaysInMonth(m);
+      return cap > 0 ? `${Math.round((j / cap) * 100)}%` : '—';
+    }
+    return j.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
+  };
+
   return (
     <div style={{ marginTop: 32 }}>
-      <div className="section-title">Calendrier de staffing {year}</div>
-      <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 10 }}>
-        Jours staffés par mois sur les projets facturables de la BU ({billableProjets.length} sur {projets.length} projets). Les projets internes ne sont pas comptés.
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+        <div className="section-title" style={{ margin: 0 }}>Calendrier de staffing {year}</div>
+        <button onClick={toggleUnit} className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} title="Basculer jours ↔ %">
+          {unit === 'jours' ? '📊 Jours' : '% Capacité'} ⇄
+        </button>
+      </div>
+      <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 10, marginTop: 6 }}>
+        {unit === 'jours'
+          ? `Jours staffés par mois sur les projets facturables de la BU (${billableProjets.length} sur ${projets.length} projets). Les projets internes ne sont pas comptés.`
+          : `% de la capacité mensuelle staffée sur les projets facturables (${billableProjets.length} sur ${projets.length} projets).`}
       </div>
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
@@ -300,13 +354,13 @@ function BuStaffingCalendar({ bu, team, projets, year }) {
                       return (
                         <td key={m} style={{ padding: '6px 4px', textAlign: 'center', borderBottom: '1px solid var(--grey-100)', fontVariantNumeric: 'tabular-nums' }}>
                           <div style={{ background: bg, color: col, borderRadius: 6, padding: '4px 0', fontWeight: 500, fontSize: '0.78rem' }}>
-                            {j > 0 ? j.toFixed(1) : '—'}
+                            {fmtVal(j, m)}
                           </div>
                         </td>
                       );
                     })}
                     <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 500, fontVariantNumeric: 'tabular-nums', color: 'var(--blue-900)', borderLeft: '2px solid var(--blue-900)', borderBottom: '1px solid var(--grey-100)', background: 'var(--grey-50)' }}>
-                      {total.toFixed(0)}j
+                      {total.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j
                     </td>
                   </tr>
                 );

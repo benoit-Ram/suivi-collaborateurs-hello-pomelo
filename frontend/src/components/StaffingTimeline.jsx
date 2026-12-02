@@ -42,6 +42,15 @@ function weekRange(year) {
 export function StaffingTimeline({ collabId, year = 2026, collabLabel }) {
   const [rows, setRows] = useState(null);  // null = loading, [] = empty
   const [error, setError] = useState(null);
+  // Jours par défaut (0,5 = demi-journée), toggle local pour repasser en %.
+  const [unit, setUnit] = useState(() => {
+    try { return localStorage.getItem('hp_staffing_unit') === 'pct' ? 'pct' : 'jours'; } catch { return 'jours'; }
+  });
+  const toggleUnit = () => {
+    const next = unit === 'jours' ? 'pct' : 'jours';
+    setUnit(next);
+    try { localStorage.setItem('hp_staffing_unit', next); } catch { /* ignore */ }
+  };
 
   useEffect(() => {
     if (!collabId) return;
@@ -137,14 +146,19 @@ export function StaffingTimeline({ collabId, year = 2026, collabLabel }) {
 
       {/* Matrice projets × semaines */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '10px 14px', background: 'var(--navy)', color: 'white', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '10px 14px', background: 'var(--navy)', color: 'white', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span>Matrice staffing {year} — {weeks.length} semaines actives</span>
-          <span style={{ fontSize: '0.7rem', opacity: 0.8, textTransform: 'none', fontWeight: 600 }}>
-            <span style={{ display: 'inline-block', width: 10, height: 10, background: '#FEF3C7', marginRight: 4, borderRadius: 2 }} />&lt;50%
-            <span style={{ display: 'inline-block', width: 10, height: 10, background: '#D1FAE5', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />50-80%
-            <span style={{ display: 'inline-block', width: 10, height: 10, background: '#A7F3D0', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />80-120%
-            <span style={{ display: 'inline-block', width: 10, height: 10, background: '#FDBA74', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />&gt;120%
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button onClick={toggleUnit} style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'none', background: 'rgba(255,255,255,0.15)', color: 'white', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 6, padding: '3px 10px', cursor: 'pointer', fontFamily: 'inherit' }} title="Basculer jours ↔ %">
+              {unit === 'jours' ? '📊 Jours' : '% Taux'} ⇄
+            </button>
+            <span style={{ fontSize: '0.7rem', opacity: 0.8, textTransform: 'none', fontWeight: 600 }}>
+              <span style={{ display: 'inline-block', width: 10, height: 10, background: '#FEF3C7', marginRight: 4, borderRadius: 2 }} />&lt;50%
+              <span style={{ display: 'inline-block', width: 10, height: 10, background: '#D1FAE5', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />50-80%
+              <span style={{ display: 'inline-block', width: 10, height: 10, background: '#A7F3D0', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />80-120%
+              <span style={{ display: 'inline-block', width: 10, height: 10, background: '#FDBA74', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />&gt;120%
+            </span>
+          </div>
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: '0.75rem', minWidth: '100%' }}>
@@ -169,7 +183,7 @@ export function StaffingTimeline({ collabId, year = 2026, collabLabel }) {
                       💼 FACTURÉ — {stats.facturesDays}j sur {stats.facturesCount} projet{stats.facturesCount > 1 ? 's' : ''}
                     </td>
                   </tr>
-                  {facturesList.map(p => <MatrixRow key={p.project} p={p} weeks={weeks} />)}
+                  {facturesList.map(p => <MatrixRow key={p.project} p={p} weeks={weeks} unit={unit} />)}
                 </>
               )}
               {internesList.length > 0 && (
@@ -179,7 +193,7 @@ export function StaffingTimeline({ collabId, year = 2026, collabLabel }) {
                       🏠 INTERNE — {stats.internesDays}j sur {stats.internesCount} projet{stats.internesCount > 1 ? 's' : ''}
                     </td>
                   </tr>
-                  {internesList.map(p => <MatrixRow key={p.project} p={p} weeks={weeks} />)}
+                  {internesList.map(p => <MatrixRow key={p.project} p={p} weeks={weeks} unit={unit} />)}
                 </>
               )}
             </tbody>
@@ -190,8 +204,18 @@ export function StaffingTimeline({ collabId, year = 2026, collabLabel }) {
   );
 }
 
-function MatrixRow({ p, weeks }) {
-  const totalDaysRounded = Math.round(p.totalDays * 10) / 10;
+function MatrixRow({ p, weeks, unit = 'jours' }) {
+  const totalDaysRounded = Math.round(p.totalDays * 100) / 100;
+  // util est un ratio 0..1 (Napta). Jours/semaine = util * 5.
+  const fmtCell = (util) => {
+    if (util <= 0) return '';
+    if (unit === 'jours') {
+      const j = util * 5;
+      // 2 décimales, mais on supprime les zéros inutiles (0,50 → 0,5 ; 1,00 → 1).
+      return j.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
+    }
+    return Math.round(util * 100);
+  };
   return (
     <tr style={{ borderTop: '1px solid var(--border)' }}>
       <td style={{ padding: '8px 10px', position: 'sticky', left: 0, background: 'white', borderRight: '2px solid var(--border)', zIndex: 1 }}>
@@ -201,19 +225,20 @@ function MatrixRow({ p, weeks }) {
         {p.client && <div style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>{p.client}</div>}
       </td>
       <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: 'var(--navy)', fontSize: '0.82rem' }}>
-        {totalDaysRounded}j
+        {totalDaysRounded.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j
       </td>
       {weeks.map(w => {
         const util = p.weeksMap.get(w) || 0;
         const { bg, color } = utilToColor(util);
+        const val = fmtCell(util);
         const pct = util > 0 ? Math.round(util * 100) : null;
         return (
           <td
             key={w}
             style={{ padding: '4px 2px', textAlign: 'center', background: bg, color, borderLeft: '1px solid var(--border)', fontWeight: 700, fontSize: '0.68rem' }}
-            title={`${w} — ${pct !== null ? `${pct}%` : 'vide'}`}
+            title={`${w} — ${pct !== null ? `${pct}% (${(util * 5).toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j/sem)` : 'vide'}`}
           >
-            {pct !== null ? pct : ''}
+            {val}
           </td>
         );
       })}

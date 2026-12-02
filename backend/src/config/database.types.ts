@@ -277,6 +277,7 @@ export interface StaffingRequestsTable {
   traite_par: string | null;
   traite_at: Date | null;
   assignment_cree_id: string | null;
+  assignment_id: string | null;
 }
 
 export interface SettingsTable {
