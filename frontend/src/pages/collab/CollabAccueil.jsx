@@ -279,13 +279,9 @@ export default function CollabAccueil() {
 
       {/* ACCUEIL */}
       {tab==='accueil' && <FadeIn><div>
-        {/* Message paramétrable en admin (settings.accueil_message), visible par tous */}
-        {settings.accueil_message && String(settings.accueil_message).trim() && (
-          <div className="card" style={{marginBottom:20,padding:'14px 18px',background:'var(--bg-info)',color:'var(--text-info)',borderLeft:'4px solid var(--text-info)'}}>
-            <div style={{fontSize:'0.72rem',fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:6,opacity:0.8}}>📣 Message de l'admin</div>
-            <div style={{fontSize:'0.9rem',whiteSpace:'pre-wrap',lineHeight:1.5}}>{settings.accueil_message}</div>
-          </div>
-        )}
+        {/* Annonces ciblées (settings.announcements), filtrées par audience et période */}
+        <CollabAnnouncements announcements={settings.announcements} collab={c} legacyMessage={settings.accueil_message} />
+
 
         <h3 style={{fontSize:'1.1rem',fontWeight:700,color:'var(--navy)',marginBottom:16}}>Bonjour {c.prenom} 👋</h3>
 
@@ -403,3 +399,48 @@ export default function CollabAccueil() {
   );
 }
 
+
+// ── ANNONCES COLLAB ──
+// Affiche les annonces de settings.announcements qui ciblent ce collab et sont actives.
+// `legacyMessage` (settings.accueil_message) assure la rétro-compat tant que des admins ne sont pas passés à la nouvelle rubrique.
+const TONE_STYLES = {
+  info:    { bg: 'var(--bg-info)',    text: 'var(--text-info)',    icon: '📣' },
+  success: { bg: 'var(--bg-success)', text: 'var(--text-success)', icon: '🎉' },
+  warning: { bg: 'var(--bg-warning)', text: 'var(--text-warning)', icon: '⚠️' },
+  danger:  { bg: 'var(--bg-danger)',  text: 'var(--text-danger)',  icon: '🚨' },
+};
+
+function announcementMatches(ann, collab) {
+  const t = new Date().toISOString().slice(0,10);
+  if (ann.date_debut && t < ann.date_debut) return false;
+  if (ann.date_fin && t > ann.date_fin) return false;
+  const a = ann.audience || { type: 'all' };
+  if (a.type === 'all') return true;
+  if (a.type === 'bu') return (a.bu_ids || []).includes(collab?.bu_id);
+  if (a.type === 'collabs') return (a.collab_ids || []).includes(collab?.id);
+  return false;
+}
+
+function CollabAnnouncements({ announcements, collab, legacyMessage }) {
+  const list = Array.isArray(announcements) ? announcements.filter(a => announcementMatches(a, collab)) : [];
+  const legacy = (!list.length && legacyMessage && String(legacyMessage).trim())
+    ? [{ id: 'legacy', contenu: legacyMessage, ton: 'info' }]
+    : [];
+  const all = [...list, ...legacy];
+  if (!all.length) return null;
+  return (
+    <div style={{ display:'flex', flexDirection:'column', gap:12, marginBottom:20 }}>
+      {all.map(ann => {
+        const tone = TONE_STYLES[ann.ton] || TONE_STYLES.info;
+        return (
+          <div key={ann.id} className="card" style={{ padding:'14px 18px', background: tone.bg, color: tone.text, borderLeft:`4px solid ${tone.text}` }}>
+            <div style={{ fontSize:'0.72rem', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.06em', marginBottom:6, opacity:0.8 }}>
+              {tone.icon} {ann.titre || 'Annonce'}
+            </div>
+            <div style={{ fontSize:'0.9rem', whiteSpace:'pre-wrap', lineHeight:1.5 }}>{ann.contenu}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

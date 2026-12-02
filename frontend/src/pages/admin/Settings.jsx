@@ -171,19 +171,6 @@ export default function Settings() {
         <div style={{display:'flex',justifyContent:'flex-end',marginTop:8}}><button className="btn btn-primary btn-sm" onClick={addFermeture}>+ Ajouter</button></div>
       </div>
 
-      {/* Message d'accueil paramétrable */}
-      <div className="section-title">Message d'accueil collaborateurs</div>
-      <div className="card" style={{marginBottom:24}}>
-        <p style={{color:'var(--muted)',fontSize:'0.82rem',marginBottom:12}}>
-          Ce message s'affiche en haut de la page d'accueil de tous les collaborateurs (bloc coloré).
-          Laisser vide pour le masquer. Supporte les retours à la ligne.
-        </p>
-        <AccueilMessageEditor
-          initial={settings.accueil_message || ''}
-          onSave={async(v)=>{try{await api.upsertSetting('accueil_message', v);await reload();showToast(v?'Message d\'accueil mis à jour':'Message d\'accueil retiré');}catch(e){showToast('Erreur: '+e.message);}}}
-        />
-      </div>
-
       {/* Report de congés */}
       <div className="section-title">Report de conges</div>
       <div className="card" style={{marginBottom:24}}>
@@ -232,26 +219,6 @@ export default function Settings() {
   );
 }
 
-function AccueilMessageEditor({ initial, onSave }) {
-  const [val, setVal] = useState(initial);
-  useEffect(() => { setVal(initial); }, [initial]);
-  const hasChanges = (val || '') !== (initial || '');
-  return (
-    <div>
-      <textarea
-        value={val}
-        onChange={e => setVal(e.target.value)}
-        placeholder="Ex : Bonjour à tous — n'oubliez pas de valider votre feuille de temps avant vendredi."
-        rows={4}
-        style={{ width:'100%', border:'1.5px solid var(--lavender)', borderRadius:10, padding:'10px 12px', fontFamily:'inherit', fontSize:'0.9rem', outline:'none', resize:'vertical' }}
-      />
-      <div style={{ display:'flex', gap:10, justifyContent:'flex-end', marginTop:10 }}>
-        {val && <button className="btn btn-ghost btn-sm" onClick={() => { setVal(''); onSave(''); }}>🗑️ Retirer</button>}
-        <button className="btn btn-primary btn-sm" disabled={!hasChanges} onClick={() => onSave(val.trim())}>💾 Enregistrer</button>
-      </div>
-    </div>
-  );
-}
 
 function AbsenceTypesEditor({ types, onSave }) {
   const [list, setList] = useState(types.map(t => typeof t === 'string' ? { key: t, label: t, decompte: false } : t));

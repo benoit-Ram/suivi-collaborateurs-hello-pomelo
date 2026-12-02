@@ -17,6 +17,7 @@ import Projets from './pages/admin/Projets';
 import StaffingRequests from './pages/admin/StaffingRequests';
 import Rapport from './pages/admin/Rapport';
 import Settings from './pages/admin/Settings';
+import Annonces from './pages/admin/Annonces';
 import CollabLayout from './pages/collab/CollabLayout';
 import CollabAccueil from './pages/collab/CollabAccueil';
 import MyBu from './pages/collab/MyBu';
@@ -67,6 +68,7 @@ function AppContent() {
           <Route path="staffing-requests" element={<StaffingRequests />} />
           <Route path="rapport" element={<Rapport />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="annonces" element={<Annonces />} />
         </Route>
         <Route path="/collab" element={<RequireAuth><CollabLayout /></RequireAuth>}>
           <Route index element={<CollabAccueil />} />
