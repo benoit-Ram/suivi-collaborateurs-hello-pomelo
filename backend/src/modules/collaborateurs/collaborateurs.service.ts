@@ -140,14 +140,27 @@ export class CollaborateursService {
           throw new HttpException(`Collaborateur ${id} introuvable`, HttpStatus.NOT_FOUND);
         }
 
-        // 2) Historique perso → delete. On passe par du SQL raw pour les
-        //    tables legacy (points_suivi, objectif_requests) qui ne sont plus
-        //    dans les types Kysely côté app mais existent toujours en base.
+        // 2) Historique perso → delete. On commence par lister les colonnes
+        //    disponibles en base pour éviter qu'une table legacy manquante
+        //    abort toute la transaction (cf. commentaire étape 5).
+        const schema = await sql<{ table_name: string; column_name: string }>`
+          SELECT table_name, column_name
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+        `.execute(trx);
+        const has = new Set(
+          schema.rows.map((r) => `${r.table_name}.${r.column_name}`),
+        );
+        const hasCol = (t: string, c: string) => has.has(`${t}.${c}`);
+
         await trx.deleteFrom('objectifs').where('collaborateur_id', '=', id).execute();
         await trx.deleteFrom('time_entries').where('collaborateur_id', '=', id).execute();
-        await sql`DELETE FROM points_suivi WHERE collaborateur_id = ${id}`.execute(trx);
-        // objectif_requests où il est manager → on détache plutôt que supprimer.
-        await sql`UPDATE objectif_requests SET manager_id = NULL WHERE manager_id = ${id}`.execute(trx);
+        if (hasCol('points_suivi', 'collaborateur_id')) {
+          await sql`DELETE FROM points_suivi WHERE collaborateur_id = ${id}`.execute(trx);
+        }
+        if (hasCol('objectif_requests', 'manager_id')) {
+          await sql`UPDATE objectif_requests SET manager_id = NULL WHERE manager_id = ${id}`.execute(trx);
+        }
 
         // 3) Rôles manager / valideur chez d'autres collabs → NULL.
         await trx
@@ -166,14 +179,15 @@ export class CollaborateursService {
         await trx.updateTable('missions').set({ responsable_id: null }).where('responsable_id', '=', id).execute();
 
         // 5) Tables issues des phases 2–6 qui portent des FK RESTRICT.
-        //    SQL raw avec identifier pour garder la robustesse même si la
-        //    table/colonne n'existe pas sur ce déploiement (migrations futures).
+        //    On utilise le snapshot information_schema chargé à l'étape 2 :
+        //    en Postgres, dès qu'une commande dans une transaction lève une
+        //    erreur (table manquante p.ex.), toute la transaction est marquée
+        //    abortée, et un try/catch JS n'y change rien. Impossible donc de
+        //    tenter des updates "best-effort" sans SAVEPOINT. On se contente de
+        //    ne lancer l'UPDATE que si la colonne existe.
         const tryUpdate = async (table: string, col: string) => {
-          try {
-            await sql`UPDATE ${sql.ref(table)} SET ${sql.ref(col)} = NULL WHERE ${sql.ref(col)} = ${id}`.execute(trx);
-          } catch {
-            // colonne/table absente de ce déploiement : on ignore.
-          }
+          if (!hasCol(table, col)) return;
+          await sql`UPDATE ${sql.ref(table)} SET ${sql.ref(col)} = NULL WHERE ${sql.ref(col)} = ${id}`.execute(trx);
         };
         await tryUpdate('staffing_requests', 'demandeur_id');
         await tryUpdate('staffing_requests', 'traite_par');
