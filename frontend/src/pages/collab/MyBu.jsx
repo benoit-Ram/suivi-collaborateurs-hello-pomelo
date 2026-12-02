@@ -285,7 +285,6 @@ function BuStaffingTable({ bu, team, allCollabs = [], projets, year, isDirector,
   };
   const [expandedClient, setExpandedClient] = useState(null); // nom client
   const [detailProject, setDetailProject] = useState(null); // {id,nom,client}
-  const [detailCollab, setDetailCollab] = useState(null); // collab object
 
   useEffect(() => {
     Promise.all([
@@ -740,7 +739,7 @@ function BuStaffingTable({ bu, team, allCollabs = [], projets, year, isDirector,
                 const map = agg.byCollab[c.id] || {};
                 const tot = sumPeriods(map);
                 return (
-                  <tr key={c.id} onClick={() => setDetailCollab(c)} style={{ cursor: 'pointer' }}>
+                  <tr key={c.id}>
                     <td style={tdSticky}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={28} />
@@ -781,20 +780,6 @@ function BuStaffingTable({ bu, team, allCollabs = [], projets, year, isDirector,
             : 'Agrégé sur tous les projets facturables de la BU.'}
         </span>
       </div>
-
-      {detailCollab && (
-        <CollabDetailModal
-          collab={detailCollab}
-          clientGroups={clientGroups}
-          projectTotals={projectTotals}
-          agg={agg}
-          periods={periods}
-          workDaysInPeriod={(k) => workDaysInPeriod(gran, k, year)}
-          unit={unit}
-          onClose={() => setDetailCollab(null)}
-          onOpenProject={(p) => { setDetailCollab(null); setDetailProject(p); }}
-        />
-      )}
 
       {detailProject && (
         <ProjectDetailModal
@@ -952,118 +937,6 @@ function ProjectDetailModal({ project, byProject, team, allCollabs = [], buNom, 
             )}
           </tbody>
         </table>
-      </div>
-    </Modal>
-  );
-}
-
-// ─── MODAL DÉTAIL COLLAB ─────────────────────────────────────────────
-// Clic sur une ligne en vue "par collab" → détail des missions sur la fenêtre.
-function CollabDetailModal({ collab, clientGroups, projectTotals, agg, periods, workDaysInPeriod, unit, onClose, onOpenProject }) {
-  const fmtVal = (j, periodKey) => {
-    if (!j || j <= 0) return '—';
-    if (unit === 'pct') {
-      const cap = workDaysInPeriod(periodKey);
-      return cap > 0 ? `${Math.round((j / cap) * 100)}%` : '—';
-    }
-    return j.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
-  };
-
-  // Liste des projets sur lesquels ce collab a du staffing dans la fenêtre
-  const rows = [];
-  for (const [client, projs] of clientGroups) {
-    for (const p of projs) {
-      const byCollab = agg.byProject[p.id] || {};
-      const map = byCollab[collab.id] || {};
-      const total = periods.reduce((s, pd) => s + (map[pd.key] || 0), 0);
-      if (total > 0) rows.push({ client, project: p, map, total });
-    }
-  }
-  // Congés pseudo-projet
-  const congesMap = (agg.byProject['conges'] || {})[collab.id] || {};
-  const congesTotal = periods.reduce((s, p) => s + (congesMap[p.key] || 0), 0);
-
-  rows.sort((a, b) => b.total - a.total);
-
-  const totalProj = rows.reduce((s, r) => s + r.total, 0);
-  const totalAll = totalProj + congesTotal;
-  const totalCap = periods.reduce((s, p) => s + workDaysInPeriod(p.key), 0);
-
-  return (
-    <Modal open onClose={onClose} title={`${collab.prenom} ${collab.nom}`} wide>
-      <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginBottom: 12 }}>
-        {collab.poste || '—'}
-        {collab.bu_nom && <> · {collab.bu_nom}</>}
-        <span style={{ marginLeft: 10, padding: '3px 10px', background: 'var(--bg-accent)', color: 'var(--navy)', borderRadius: 999, fontWeight: 700, fontSize: '0.74rem' }}>
-          {totalAll.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j / {totalCap}j
-          {' '}({totalCap > 0 ? Math.round(totalAll / totalCap * 100) : 0}%)
-        </span>
-      </div>
-
-      {rows.length === 0 && congesTotal === 0 ? (
-        <div style={{ padding: 20, textAlign: 'center', color: 'var(--muted)' }}>Aucune mission sur la fenêtre affichée.</div>
-      ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: '0.78rem' }}>
-            <thead>
-              <tr>
-                <th style={thStyle(1)}>Client / Projet</th>
-                {periods.map(p => (
-                  <th key={p.key} style={thPeriod}>
-                    {p.sub && <div style={{ fontSize: '0.56rem', color: 'var(--muted)', fontWeight: 400 }}>{p.sub}</div>}
-                    {p.label}
-                  </th>
-                ))}
-                <th style={thTotal}>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ client, project, map, total }) => {
-                const isNapta = project._napta;
-                return (
-                  <tr key={project.id}
-                    onClick={() => !isNapta && onOpenProject(project)}
-                    style={{ cursor: isNapta ? 'default' : 'pointer' }}>
-                    <td style={tdSticky}>
-                      <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.84rem' }}>{project.nom}</div>
-                      <div style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>
-                        {client}
-                        {isNapta && <span style={{ marginLeft: 6, fontWeight: 500 }}>(Napta)</span>}
-                      </div>
-                    </td>
-                    {periods.map(p => (
-                      <td key={p.key} style={tdCell}>{fmtVal(map[p.key] || 0, p.key)}</td>
-                    ))}
-                    <td style={tdTotal}>{total.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j</td>
-                  </tr>
-                );
-              })}
-              {congesTotal > 0 && (
-                <tr style={{ background: 'var(--bg-info)' }}>
-                  <td style={{ ...tdSticky, background: 'var(--bg-info)', fontWeight: 700, color: 'var(--text-info)' }}>🏖️ Congés</td>
-                  {periods.map(p => (
-                    <td key={p.key} style={{ ...tdCell, background: 'var(--bg-info)' }}>
-                      <span style={{ color: 'var(--text-info)', fontWeight: 700 }}>{fmtVal(congesMap[p.key] || 0, p.key)}</span>
-                    </td>
-                  ))}
-                  <td style={{ ...tdTotal, background: 'var(--bg-info)' }}>{congesTotal.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j</td>
-                </tr>
-              )}
-              <tr style={{ fontWeight: 700, background: 'var(--grey-50)' }}>
-                <td style={{ ...tdSticky, fontWeight: 700 }}>Total</td>
-                {periods.map(p => {
-                  const j = rows.reduce((s, r) => s + (r.map[p.key] || 0), 0) + (congesMap[p.key] || 0);
-                  return <td key={p.key} style={tdCell}>{fmtVal(j, p.key)}</td>;
-                })}
-                <td style={tdTotal}>{totalAll.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <div style={{ fontSize: '0.74rem', color: 'var(--muted)', marginTop: 10, fontStyle: 'italic' }}>
-        Clique sur un projet pour voir toute l'équipe staffée dessus.
       </div>
     </Modal>
   );
