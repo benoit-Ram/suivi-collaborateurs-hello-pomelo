@@ -36,27 +36,12 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
   };
 
   const pendingCount = teamPendingAbs.length;
-  // Per-managé module flags: only members whose admin has enabled the module are counted.
-  const teamWithObjectifs = team.filter(m => m.objectifs_access === true);
-  const showOverviewObjectifs = teamWithObjectifs.length > 0;
-  // Default landing tab: pending congés > affilies > objectifs > conges
+  // Tous les membres de l'équipe ont des objectifs visibles par défaut.
   const defaultOverviewTab = pendingCount > 0 ? 'conges' : 'affilies';
   const [overviewTab, setOverviewTab] = useState(defaultOverviewTab);
   const [objModal, setObjModal] = useState(false);
   const [editingObj, setEditingObj] = useState(null);
   const [objForm, setObjForm] = useState({});
-
-  // Reset overview tab if the currently selected one is no longer visible
-  useEffect(() => {
-    if (overviewTab === 'objectifs' && !showOverviewObjectifs) setOverviewTab('affilies');
-  }, [overviewTab, showOverviewObjectifs]);
-
-  // Same guard for the per-member detail tab.
-  useEffect(() => {
-    if (!selectedMember) return;
-    const memberHasObjectifs = selectedMember.objectifs_access === true;
-    if (memberTab === 'objectifs' && !memberHasObjectifs) setMemberTab('conges');
-  }, [memberTab, selectedMember?.id, selectedMember?.objectifs_access]);
 
   const loadMemberAbs = async (id) => { const data = await api.getAbsences({collaborateur_id:id}); setMemberAbs(data||[]); };
   const managerName = manager.prenom+' '+manager.nom;
@@ -111,10 +96,10 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
 
         <div style={{display:'flex',gap:6,marginBottom:20,background:'var(--offwhite)',padding:6,borderRadius:12}}>
           {[
-            ['affilies','👥 Affiliés', true],
-            ['objectifs','🎯 Objectifs', showOverviewObjectifs],
-            ['conges','🏖️ Congés', true],
-          ].filter(([,,visible]) => visible).map(([k,l])=>(
+            ['affilies','👥 Affiliés'],
+            ['objectifs','🎯 Objectifs'],
+            ['conges','🏖️ Congés'],
+          ].map(([k,l])=>(
             <button key={k} onClick={()=>setOverviewTab(k)} style={{position:'relative',flex:1,padding:'10px 14px',borderRadius:10,border:'none',fontFamily:'inherit',fontSize:'0.78rem',fontWeight:700,cursor:'pointer',background:overviewTab===k?'var(--pink)':'transparent',color:overviewTab===k?'white':'var(--muted)',border:overviewTab===k?'none':'1.5px solid var(--lavender)',boxShadow:overviewTab===k?'0 4px 14px rgba(255,50,133,0.3)':'none'}}>
               {l}
               {k==='conges' && pendingCount > 0 && <span style={{position:'absolute',top:-4,right:-4,background:'var(--orange)',color:'white',borderRadius:'50%',width:20,height:20,display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:'0.65rem',fontWeight:800,boxShadow:'0 2px 6px rgba(249,115,22,0.4)'}}>{pendingCount}</span>}
@@ -126,10 +111,8 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
         {overviewTab==='affilies' && <>
           <div style={{fontSize:'0.78rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginBottom:12,display:'flex',alignItems:'center',gap:8}}>👥 Mes affiliés ({team.length})<span style={{flex:1,height:1,background:'var(--lavender)'}} /></div>
           {team.map(m => {
-            const mHasObjectifs = m.objectifs_access === true;
-            const mObjs = mHasObjectifs ? (m.objectifs||[]).filter(o=>o.statut!=='atteint').length : 0;
-            const initialTab = mHasObjectifs ? 'objectifs' : 'conges';
-            return <div key={m.id} className="card" style={{marginBottom:10,padding:16,cursor:'pointer'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab(initialTab);loadMemberAbs(m.id);}}>
+            const mObjs = (m.objectifs||[]).filter(o=>o.statut!=='atteint').length;
+            return <div key={m.id} className="card" style={{marginBottom:10,padding:16,cursor:'pointer'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab('objectifs');loadMemberAbs(m.id);}}>
               <div style={{display:'flex',alignItems:'center',gap:12}}>
                 <Avatar prenom={m.prenom} nom={m.nom} photoUrl={m.photo_url} size={44} />
                 <div style={{flex:1}}>
@@ -137,15 +120,15 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
                   <div style={{fontSize:'0.75rem',color:'var(--muted)'}}>{m.poste}</div>
                 </div>
                 <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
-                  {mHasObjectifs && mObjs > 0 && <Badge type="pink">{mObjs} obj.</Badge>}
+                  {mObjs > 0 && <Badge type="pink">{mObjs} obj.</Badge>}
                 </div>
               </div>
             </div>;
           })}
         </>}
 
-        {/* Vue objectifs des managés ayant le module activé */}
-        {overviewTab==='objectifs' && teamWithObjectifs.map(m => {
+        {/* Vue objectifs — tous les managés */}
+        {overviewTab==='objectifs' && team.map(m => {
           const objs = m.objectifs||[];
           return <div key={m.id} className="card" style={{marginBottom:16,padding:16}}>
             <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:12,cursor:'pointer'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab('objectifs');}}>
@@ -217,8 +200,6 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
   const m = selectedMember;
   if (!m) return null;
   const mObjs = m.objectifs||[];
-  // Per-member module flags — cache the inner tabs accordingly.
-  const mHasObjectifs = m.objectifs_access === true;
 
   const openAddObj = () => { setEditingObj(null); setObjForm({titre:'',description:'',date_debut:'',date_fin:'',statut:'en-cours',progression:0,recurrence:''}); setObjModal(true); };
   const openEditObj = (o) => { setEditingObj(o.id); setObjForm({titre:o.titre,description:o.description||'',date_debut:o.date_debut||'',date_fin:o.date_fin||'',statut:o.statut,progression:o.progression||0,recurrence:o.recurrence||''}); setObjModal(true); };
@@ -275,9 +256,9 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
       </div>
       <div style={{display:'flex',gap:6,marginBottom:20,background:'var(--offwhite)',padding:6,borderRadius:12}}>
         {[
-          ['objectifs','🎯 Objectifs', mHasObjectifs],
-          ['conges','🏖️ Congés', true],
-        ].filter(([,,visible]) => visible).map(([k,l])=>(
+          ['objectifs','🎯 Objectifs'],
+          ['conges','🏖️ Congés'],
+        ].map(([k,l])=>(
           <button key={k} onClick={()=>{setMemberTab(k);if(k==='conges')loadMemberAbs(m.id);}} style={{flex:1,padding:'10px 14px',borderRadius:10,border:'none',fontFamily:'inherit',fontSize:'0.78rem',fontWeight:700,cursor:'pointer',background:memberTab===k?'var(--pink)':'transparent',color:memberTab===k?'white':'var(--muted)',border:memberTab===k?'none':'1.5px solid var(--lavender)',boxShadow:memberTab===k?'0 4px 14px rgba(255,50,133,0.3)':'none'}}>{l}</button>
         ))}
       </div>

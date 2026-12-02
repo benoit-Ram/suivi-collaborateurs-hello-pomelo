@@ -93,14 +93,13 @@ export default function Collaborateurs() {
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('bu')}>BU{sortIcon('bu')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('manager')}>Manager{sortIcon('manager')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('dateEntree')}>Entrée{sortIcon('dateEntree')}</th>
-            {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}} title="Admin · Missions · Objectifs">Accès</th>}
+            {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}} title="Admin · Missions">Accès</th>}
             <th style={{background:'var(--white)'}}>Actions</th>
           </tr></thead>
           <tbody>{list.map(c => {
             const isSA = (c.email||'').toLowerCase() === SUPER_ADMIN_EMAIL;
             const isAdm = c.is_admin === true;
             const hasMissions = c.missions_access === true;
-            const hasObjectifs = c.objectifs_access === true;
             const toggle = async (field, next, label) => {
               try {
                 await api.updateCollaborateur(c.id, { [field]: next });
@@ -138,7 +137,6 @@ export default function Collaborateurs() {
                   isSA={isSA}
                   isAdm={isAdm}
                   hasMissions={hasMissions}
-                  hasObjectifs={hasObjectifs}
                   onToggle={toggle}
                 />
               </td>}
@@ -235,7 +233,7 @@ export default function Collaborateurs() {
  * Pastille Accès + popover compact qui regroupe les 3 toggles (Admin, Missions, Objectifs).
  * Évite d'exploser la table avec 3 colonnes de switches.
  */
-function AccessPopover({ isSA, isAdm, hasMissions, hasObjectifs, onToggle }) {
+function AccessPopover({ isSA, isAdm, hasMissions, onToggle }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef(null);
   React.useEffect(() => {
@@ -245,7 +243,7 @@ function AccessPopover({ isSA, isAdm, hasMissions, hasObjectifs, onToggle }) {
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
 
-  const count = (isAdm?1:0) + (hasMissions?1:0) + (hasObjectifs?1:0);
+  const count = (isAdm?1:0) + (hasMissions?1:0);
   const Row = ({ label, on, field, locked }) => (
     <label style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'8px 10px',borderRadius:8,cursor:locked?'not-allowed':'pointer',background: on ? 'var(--bg-info)' : 'transparent'}}>
       <span style={{fontSize:'0.82rem',fontWeight:600,color:'var(--navy)'}}>{label}</span>
@@ -272,7 +270,6 @@ function AccessPopover({ isSA, isAdm, hasMissions, hasObjectifs, onToggle }) {
         <div style={{position:'absolute',top:'calc(100% + 6px)',right:0,width:220,background:'var(--white)',border:'1.5px solid var(--lavender)',borderRadius:12,boxShadow:'var(--shadow-lg, 0 12px 32px rgba(5,5,109,0.18))',padding:8,zIndex:20}}>
           <Row label="Admin" on={isAdm} field="is_admin" locked={isSA} />
           <Row label="Missions" on={hasMissions} field="missions_access" />
-          <Row label="Objectifs" on={hasObjectifs} field="objectifs_access" />
           {isSA && <div style={{fontSize:'0.68rem',color:'var(--muted)',padding:'4px 10px',fontStyle:'italic'}}>🔒 Super Admin — rôle verrouillé</div>}
         </div>
       )}

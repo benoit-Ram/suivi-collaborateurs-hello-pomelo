@@ -84,11 +84,11 @@ export default function ObjCard({ o, i, collabId, managerId }) {
         )}
       </>}
 
-      {/* History */}
+      {/* Historique — toujours visible */}
       {hist.length > 0 && (
-        <details style={{marginTop:8}}>
-          <summary style={{fontSize:'0.72rem',color:'var(--muted)',cursor:'pointer',fontWeight:700}}>📜 Historique ({hist.length})</summary>
-          <div style={{marginTop:6,paddingLeft:8,borderLeft:'2px solid var(--lavender)'}}>
+        <div style={{marginTop:12}}>
+          <div style={{fontSize:'0.72rem',color:'var(--muted)',fontWeight:700,marginBottom:6}}>📜 Historique ({hist.length})</div>
+          <div style={{paddingLeft:8,borderLeft:'2px solid var(--lavender)'}}>
             {hist.map((h,idx)=>(
               <div key={idx} style={{marginBottom:6,fontSize:'0.75rem'}}>
                 <div style={{fontWeight:700,color:'var(--navy)'}}>{fmtDate(h.date)} — {h.auteur || 'Inconnu'}</div>
@@ -98,10 +98,11 @@ export default function ObjCard({ o, i, collabId, managerId }) {
                       : <span>{ch.champ} : <span style={{textDecoration:'line-through',opacity:0.6}}>{ch.avant}</span> → <strong>{ch.apres}</strong></span>}
                   </div>
                 ))}
+                {h.commentaire && <div style={{color:'var(--muted)',marginLeft:8,fontStyle:'italic'}}>💬 "{h.commentaire}"</div>}
               </div>
             ))}
           </div>
-        </details>
+        </div>
       )}
     </div>
   );

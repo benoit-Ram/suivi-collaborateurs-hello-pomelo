@@ -57,6 +57,14 @@ export class ObjectifRequestsService {
 
     const requestData: any = req.data || {};
 
+    // Résout le nom du collab auteur pour l'historique visible.
+    const collab = req.collaborateur_id ? await this.database.db
+      .selectFrom('collaborateurs')
+      .select(['prenom', 'nom'])
+      .where('id', '=', req.collaborateur_id)
+      .executeTakeFirst() : null;
+    const auteur = collab ? `${collab.prenom} ${collab.nom} (collab)` : 'Collab';
+
     // Update the objectif progression
     if (requestData.progression !== undefined && req.objectif_id) {
       const obj = await this.database.db
@@ -69,8 +77,9 @@ export class ObjectifRequestsService {
         ...((obj?.historique as any[]) || []),
         {
           date: new Date().toISOString().split('T')[0],
-          auteur: 'Collab (validé)',
+          auteur,
           changes: [{ champ: 'Progression', avant: (obj?.progression || 0) + '%', apres: requestData.progression + '%' }],
+          commentaire: req.motif || requestData.commentaire || null,
         },
       ];
 

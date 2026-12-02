@@ -156,18 +156,16 @@ export default function CollabAccueil() {
   // Hook must be called unconditionally — kept BEFORE any early return.
   const _activeCollab = collabs.find(x => x.id === selectedId);
   const _hasMissionsAccess = _activeCollab?.missions_access === true;
-  const _hasObjectifsAccess = _activeCollab?.objectifs_access === true;
   const _isManagerEarly = (collabs || []).some(m => m.manager_id === selectedId);
   useEffect(() => {
     if (!_activeCollab || tab === 'accueil') return;
-    // Tabs toujours visibles : missions (Napta), feuille de temps, evaluations, conges
-    const visible = new Set(['missions', 'feuille-temps', 'evaluations', 'conges']);
-    if (_hasObjectifsAccess) visible.add('objectifs');
+    // Tabs toujours visibles : missions (Napta), feuille de temps, evaluations, objectifs, conges
+    const visible = new Set(['missions', 'feuille-temps', 'evaluations', 'objectifs', 'conges']);
     if (_isManagerEarly) visible.add('management');
     if (hasBu) visible.add('ma-bu');
     if (hasScope) visible.add('rapport');
     if (!visible.has(tab)) setTab('accueil');
-  }, [tab, _activeCollab, _hasObjectifsAccess, _hasMissionsAccess, _isManagerEarly, hasBu, hasScope]);
+  }, [tab, _activeCollab, _hasMissionsAccess, _isManagerEarly, hasBu, hasScope]);
 
   if (loading) return <div style={{maxWidth:600,margin:'40px auto'}}><Skeleton lines={5} /></div>;
 
@@ -211,21 +209,19 @@ export default function CollabAccueil() {
   const isManager = myTeam.length > 0;
 
   const hasMissionsAccess = c.missions_access === true;
-  // Modules opt-in: a collab sees the Objectifs / Missions tabs
-  // only when the admin has explicitly enabled them. Default state = congés-only.
-  const hasObjectifsAccess = c.objectifs_access === true;
 
   // Ordre : flux naturel de la journée d'un collab.
   // Missions (ce que je fais) → Évaluations (feedback) → Objectifs (suivi perso)
   // → Congés (RH perso). Management en dernier pour managers.
-  // Entretien RH mensuel + Mes projets référent retirés de l'UI collab.
+  // Les objectifs sont visibles pour tous les collabs : l'admin les écrit,
+  // chacun les consulte depuis son espace et peut proposer une progression.
   const tabs = [];
   tabs.push(['missions', '🚀 Mes missions']);
   tabs.push(['feuille-temps', '⏱️ Feuille de temps']);
   tabs.push(['evaluations', '⭐ Mes évaluations']);
   if (hasBu) tabs.push(['ma-bu', '🏢 Ma BU']);
   if (hasScope) tabs.push(['rapport', '📊 Rapport']);
-  if (hasObjectifsAccess) tabs.push(['objectifs', isManager ? '🎯 Mes objectifs' : '🎯 Objectifs']);
+  tabs.push(['objectifs', isManager ? '🎯 Mes objectifs' : '🎯 Objectifs']);
   tabs.push(['conges', isManager ? '🏖️ Mes congés' : '🏖️ Congés']);
   if (isManager) tabs.push(['management', pendingCount > 0 ? `👔 Management (${pendingCount})` : '👔 Management']);
   // (tab-visibility effect lives at the top of the component, before early returns)
