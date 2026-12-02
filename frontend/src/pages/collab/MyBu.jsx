@@ -103,6 +103,7 @@ export default function MyBu() {
       <BuStaffingTable
         bu={bu}
         team={team}
+        allCollabs={allCollabs}
         projets={projets}
         year={year}
         isDirector={isDirector}
@@ -149,7 +150,12 @@ function dayKey(date) {
   return `${y}-${m}-${d}`;
 }
 
-const DAY_WINDOW = 15; // 3 semaines de jours ouvrés affichées en granularité "jour"
+/** 1er du mois contenant `date`. */
+function firstOfMonth(date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), 1);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
 
 /** Jeudi de la semaine ISO d'une date (ISO 8601 : semaine = jeudi inclus). */
 function isoWeek(date) {
@@ -164,18 +170,20 @@ function isoWeek(date) {
 /** Liste exhaustive des périodes pour la granularité et l'année. */
 function periodsFor(gran, year, dayAnchor) {
   if (gran === 'jour') {
-    const start = mondayOf(dayAnchor || new Date());
+    // Tous les jours ouvrés du mois ancré
+    const anchor = dayAnchor || firstOfMonth(new Date());
+    const yr = anchor.getFullYear();
+    const mo = anchor.getMonth();
+    const last = new Date(yr, mo + 1, 0).getDate();
     const out = [];
-    let d = new Date(start);
-    while (out.length < DAY_WINDOW) {
+    for (let day = 1; day <= last; day++) {
+      const d = new Date(yr, mo, day);
       const g = d.getDay();
-      if (g !== 0 && g !== 6) {
-        const key = dayKey(d);
-        const label = `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
-        const sub = d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
-        out.push({ key, label, sub });
-      }
-      d.setDate(d.getDate() + 1);
+      if (g === 0 || g === 6) continue;
+      const key = dayKey(d);
+      const label = `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
+      const sub = d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
+      out.push({ key, label, sub });
     }
     return out;
   }
@@ -259,13 +267,13 @@ function overlapByPeriod(dateDebut, dateFin, year, gran) {
 
 // ─── TABLEAU PRINCIPAL ────────────────────────────────────────────────
 
-function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
+function BuStaffingTable({ bu, team, allCollabs = [], projets, year, isDirector, onModify }) {
   const [assignments, setAssignments] = useState([]);
   const [synth, setSynth] = useState([]);
   const [absences, setAbsences] = useState([]);
   const [internCatId, setInternCatId] = useState(null);
   const [gran, setGran] = useState('jour');
-  const [dayAnchor, setDayAnchor] = useState(() => mondayOf(new Date()));
+  const [dayAnchor, setDayAnchor] = useState(() => firstOfMonth(new Date()));
   const [viewMode, setViewMode] = useState('projet'); // 'projet' | 'collab'
   const [unit, setUnit] = useState(() => {
     try { return localStorage.getItem('hp_staffing_unit') === 'pct' ? 'pct' : 'jours'; } catch { return 'jours'; }
@@ -414,6 +422,40 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
     return { bg: 'var(--bg-info)', c: 'var(--text-info)' };
   };
 
+  // Agrégation ÉLARGIE pour le modal projet : inclut les collabs hors BU.
+  // Permet au owner/affilié d'un projet de voir toute l'équipe staffée dessus.
+  const projectFullTeam = useMemo(() => {
+    const out = {}; // { pid: { collabId: { periodKey: jours } } }
+    const add = (pid, cid, k, j) => {
+      if (!out[pid]) out[pid] = {};
+      if (!out[pid][cid]) out[pid][cid] = {};
+      out[pid][cid][k] = (out[pid][cid][k] || 0) + j;
+    };
+    (assignments || []).forEach(a => {
+      if (!missionIds.has(a.mission_id)) return;
+      const jpSem = Number(a.jours_par_semaine || (Number(a.taux_staffing || 0) / 100 * 5));
+      const dayFrac = jpSem / 5;
+      const overlap = overlapByPeriod(a.date_debut, a.date_fin, year, gran);
+      Object.entries(overlap).forEach(([k, wd]) => {
+        add(a.mission_id, a.collaborateur_id, k, wd * dayFrac);
+      });
+    });
+    (synth || []).forEach(a => {
+      const mission = a.mission;
+      const matchBu = mission && (mission.bu_id === bu.id || (mission.bu_nom || '').toLowerCase() === (bu.nom || '').toLowerCase());
+      if (!matchBu) return;
+      const natif = billableProjets.find(p => (p.nom || '').toLowerCase() === (mission.nom || '').toLowerCase());
+      const pid = natif ? natif.id : `napta:${mission.nom}`;
+      const jpSem = Number(a.jours_par_semaine || (Number(a.taux_staffing || 0) / 100 * 5));
+      const dayFrac = jpSem / 5;
+      const overlap = overlapByPeriod(a.date_debut, a.date_fin, year, gran);
+      Object.entries(overlap).forEach(([k, wd]) => {
+        add(pid, a.collaborateur_id, k, wd * dayFrac);
+      });
+    });
+    return out;
+  }, [assignments, synth, missionIds, gran, year, bu, billableProjets]);
+
   // Totaux BU par période (tout projet + congés confondus) et capacité
   const buTotals = useMemo(() => {
     const out = {};
@@ -447,9 +489,11 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
   // Vue par projet ou par collab
   const nCols = periods.length;
 
-  const shiftDays = (n) => {
-    const d = new Date(dayAnchor); d.setDate(d.getDate() + n * 7); setDayAnchor(mondayOf(d));
+  const shiftMonths = (n) => {
+    const d = new Date(dayAnchor.getFullYear(), dayAnchor.getMonth() + n, 1);
+    setDayAnchor(d);
   };
+  const monthLabel = dayAnchor.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
 
   return (
     <div className="card" style={{ padding: 16 }}>
@@ -485,9 +529,10 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
         </div>
         {gran === 'jour' && (
           <div style={{ display: 'flex', gap: 4, alignItems: 'center', background: 'var(--offwhite)', padding: 4, borderRadius: 10 }}>
-            <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} onClick={() => shiftDays(-1)}>← Sem.</button>
-            <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} onClick={() => setDayAnchor(mondayOf(new Date()))}>Aujourd'hui</button>
-            <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} onClick={() => shiftDays(1)}>Sem. →</button>
+            <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} onClick={() => shiftMonths(-1)} title="Mois précédent">← Mois</button>
+            <span style={{ padding: '4px 10px', fontSize: '0.74rem', fontWeight: 700, color: 'var(--navy)', textTransform: 'capitalize' }}>{monthLabel}</span>
+            <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} onClick={() => setDayAnchor(firstOfMonth(new Date()))} title="Mois en cours">Mois courant</button>
+            <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} onClick={() => shiftMonths(1)} title="Mois suivant">Mois →</button>
           </div>
         )}
         <div style={{ flex: 1 }} />
@@ -739,8 +784,10 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
       {detailProject && (
         <ProjectDetailModal
           project={detailProject}
-          byProject={agg.byProject[detailProject.id] || {}}
+          byProject={projectFullTeam[detailProject.id] || agg.byProject[detailProject.id] || {}}
           team={team}
+          allCollabs={allCollabs}
+          buNom={bu.nom}
           periods={periods}
           workDaysInPeriod={(k) => workDaysInPeriod(gran, k, year)}
           unit={unit}
@@ -787,7 +834,7 @@ const tdTotal = {
 
 // ─── MODAL DÉTAIL PROJET ─────────────────────────────────────────────
 
-function ProjectDetailModal({ project, byProject, team, periods, workDaysInPeriod, unit, isDirector, onClose, onModify }) {
+function ProjectDetailModal({ project, byProject, team, allCollabs = [], buNom, periods, workDaysInPeriod, unit, isDirector, onClose, onModify }) {
   const fmtVal = (j, periodKey) => {
     if (!j || j <= 0) return '—';
     if (unit === 'pct') {
@@ -796,15 +843,23 @@ function ProjectDetailModal({ project, byProject, team, periods, workDaysInPerio
     }
     return j.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
   };
-  // Pour chaque collab ayant du staffing sur ce projet, somme + ligne
+  // Pour chaque collab ayant du staffing sur ce projet, somme + ligne.
+  // On résout d'abord sur `team` (BU du collab connecté), sinon sur allCollabs
+  // (collabs hors BU). Un flag `external` = pas dans la team de la BU.
+  const teamById = React.useMemo(() => new Map((team || []).map(c => [c.id, c])), [team]);
+  const allById = React.useMemo(() => new Map((allCollabs || []).map(c => [c.id, c])), [allCollabs]);
+
   const collabIds = Object.keys(byProject);
   const rows = collabIds.map(cid => {
-    const c = team.find(t => t.id === cid);
+    const inBu = teamById.get(cid);
+    const c = inBu || allById.get(cid) || null;
+    const external = !inBu;
     const map = byProject[cid] || {};
     const total = periods.reduce((s, p) => s + (map[p.key] || 0), 0);
-    return { c, cid, map, total };
-  }).sort((a, b) => b.total - a.total);
+    return { c, cid, map, total, external };
+  }).filter(r => r.total > 0).sort((a, b) => b.total - a.total);
   const totalProject = rows.reduce((s, r) => s + r.total, 0);
+  const externesCount = rows.filter(r => r.external).length;
 
   return (
     <Modal open onClose={onClose} title={`${project.nom}`} wide>
@@ -812,6 +867,9 @@ function ProjectDetailModal({ project, byProject, team, periods, workDaysInPerio
         Client : <strong style={{ color: 'var(--blue-900)' }}>{project.client || '—'}</strong>
         {project.date_debut && <> · {fmtDate(project.date_debut)} → {project.date_fin ? fmtDate(project.date_fin) : '…'}</>}
         {isDirector && project.tjm && <> · TJM {Math.round(Number(project.tjm))}€</>}
+        {externesCount > 0 && (
+          <> · <span style={{ color: 'var(--text-info)', fontWeight: 700 }}>👤 {externesCount} hors BU {buNom || ''}</span></>
+        )}
       </div>
 
       {isDirector && (
@@ -835,14 +893,22 @@ function ProjectDetailModal({ project, byProject, team, periods, workDaysInPerio
             {rows.length === 0 && (
               <tr><td colSpan={periods.length + 2} style={{ padding: 16, textAlign: 'center', color: 'var(--muted)' }}>Aucun collaborateur staffé.</td></tr>
             )}
-            {rows.map(({ c, cid, map, total }) => (
+            {rows.map(({ c, cid, map, total, external }) => (
               <tr key={cid}>
                 <td style={tdSticky}>
                   {c ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={28} />
                       <div>
-                        <div style={{ fontWeight: 500, color: 'var(--blue-900)' }}>{c.prenom} {c.nom}</div>
+                        <div style={{ fontWeight: 500, color: 'var(--blue-900)' }}>
+                          {c.prenom} {c.nom}
+                          {external && (
+                            <span style={{ marginLeft: 6, fontSize: '0.62rem', fontWeight: 700, color: 'var(--text-info)', background: 'var(--bg-info)', padding: '1px 6px', borderRadius: 999 }}
+                              title={`Collaborateur rattaché à une autre BU${c.bu_nom ? ` : ${c.bu_nom}` : ''}`}>
+                              Hors BU{c.bu_nom ? ` · ${c.bu_nom}` : ''}
+                            </span>
+                          )}
+                        </div>
                         {c.poste && <div style={{ fontSize: '0.66rem', color: 'var(--muted)' }}>{c.poste}</div>}
                       </div>
                     </div>
