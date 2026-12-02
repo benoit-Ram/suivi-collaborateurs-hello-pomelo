@@ -27,6 +27,9 @@ export default function MyBu() {
   const [notFound, setNotFound] = useState(false);
   const [modifyMission, setModifyMission] = useState(null);
   const [allCollabs, setAllCollabs] = useState([]);
+  const [myRequests, setMyRequests] = useState([]);
+  const [showMyReq, setShowMyReq] = useState(false);
+  const [myReqReload, setMyReqReload] = useState(0);
   const demandeurId = impersonateId || user?.sub || null;
 
   useEffect(() => {
@@ -41,6 +44,15 @@ export default function MyBu() {
   useEffect(() => {
     api.getCollaborateurs().then(setAllCollabs).catch(() => setAllCollabs([]));
   }, []);
+
+  useEffect(() => {
+    if (!demandeurId) return;
+    api.getStaffingRequests({ demandeur_id: demandeurId })
+      .then(rows => setMyRequests(rows || []))
+      .catch(() => setMyRequests([]));
+  }, [demandeurId, myReqReload]);
+
+  const pendingReq = myRequests.filter(r => r.statut === 'en_attente').length;
 
   const openModify = async (projetId) => {
     try {
@@ -78,10 +90,27 @@ export default function MyBu() {
         title={bu.nom}
         subtitle={isDirector ? `Direction de BU · ${bu.directeur_nom}` : `Business Unit · Directeur : ${bu.directeur_nom}`}
         actions={
-          <select value={year} onChange={e => setYear(Number(e.target.value))}
-            style={{ padding: '7px 12px', border: '1.5px solid var(--grey-200)', borderRadius: 8, background: 'var(--white)', color: 'var(--blue-900)', fontFamily: "'Fustat', sans-serif", fontSize: '0.88rem' }}>
-            {years.map(y => <option key={y} value={y}>Année {y}</option>)}
-          </select>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button
+              onClick={() => setShowMyReq(true)}
+              className="btn btn-ghost btn-sm"
+              style={{ position: 'relative', fontSize: '0.78rem' }}
+              title="Voir mes demandes de staffing et leur statut"
+            >
+              📥 Mes demandes
+              {pendingReq > 0 && (
+                <span style={{
+                  marginLeft: 6, minWidth: 18, padding: '1px 6px', borderRadius: 99,
+                  background: 'var(--orange, #F59E0B)', color: 'white',
+                  fontSize: '0.64rem', fontWeight: 800,
+                }}>{pendingReq}</span>
+              )}
+            </button>
+            <select value={year} onChange={e => setYear(Number(e.target.value))}
+              style={{ padding: '7px 12px', border: '1.5px solid var(--grey-200)', borderRadius: 8, background: 'var(--white)', color: 'var(--blue-900)', fontFamily: "'Fustat', sans-serif", fontSize: '0.88rem' }}>
+              {years.map(y => <option key={y} value={y}>Année {y}</option>)}
+            </select>
+          </div>
         }
       />
 
@@ -116,8 +145,16 @@ export default function MyBu() {
         mission={modifyMission}
         collabs={allCollabs}
         demandeurId={demandeurId}
-        onSubmitted={() => alert('✓ Demande envoyée à l\'admin')}
+        onSubmitted={() => { setMyReqReload(n => n + 1); alert('✓ Demande envoyée à l\'admin'); }}
       />
+
+      {showMyReq && (
+        <MyRequestsModal
+          requests={myRequests}
+          onClose={() => setShowMyReq(false)}
+          onReload={() => setMyReqReload(n => n + 1)}
+        />
+      )}
     </div>
   );
 }
@@ -487,6 +524,35 @@ function BuStaffingTable({ bu, team, allCollabs = [], projets, year, isDirector,
   const congesTotals = projectTotals['conges'] || {};
   const congesTotal = sumPeriods(congesTotals);
 
+  // Détection des collabs sous-staffés et en congés sur la fenêtre affichée.
+  // Sous-staffé = (staffing projets hors congés) / (capacité - congés) < 70%.
+  // On exclut les congés du calcul : un collab en congés total la semaine n'est
+  // pas « sous-staffé », il est simplement indispo.
+  const understaffed = useMemo(() => {
+    const totalCap = periods.reduce((s, p) => s + workDaysInPeriod(gran, p.key, year), 0);
+    if (totalCap <= 0) return [];
+    return (team || []).map(c => {
+      const map = agg.byCollab[c.id] || {};
+      const total = sumPeriods(map);
+      const congesMap = (agg.byProject['conges'] || {})[c.id] || {};
+      const conges = sumPeriods(congesMap);
+      const capHorsConges = Math.max(0, totalCap - conges);
+      const staffHorsConges = Math.max(0, total - conges);
+      const taux = capHorsConges > 0 ? staffHorsConges / capHorsConges : 1;
+      return { collab: c, staffHorsConges, conges, capHorsConges, taux };
+    }).filter(r => r.capHorsConges > 0 && r.taux < 0.7)
+      .sort((a, b) => a.taux - b.taux);
+  }, [team, agg, periods, gran, year]);
+
+  const onConges = useMemo(() => {
+    return (team || []).map(c => {
+      const congesMap = (agg.byProject['conges'] || {})[c.id] || {};
+      const tot = sumPeriods(congesMap);
+      const totalCap = periods.reduce((s, p) => s + workDaysInPeriod(gran, p.key, year), 0);
+      return tot > 0 ? { c, tot, pctIndispo: totalCap > 0 ? tot / totalCap : 0 } : null;
+    }).filter(Boolean).sort((a, b) => b.tot - a.tot);
+  }, [team, agg, periods, gran, year]);
+
   // Vue par projet ou par collab
   const nCols = periods.length;
 
@@ -498,6 +564,87 @@ function BuStaffingTable({ bu, team, allCollabs = [], projets, year, isDirector,
 
   return (
     <div className="card" style={{ padding: 16 }}>
+      {/* Bandeau d'alerte : sous-staffés + en congés sur la fenêtre affichée */}
+      {(understaffed.length > 0 || onConges.length > 0) && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 10, marginBottom: 14 }}>
+          {understaffed.length > 0 && (
+            <div style={{
+              padding: 12, borderRadius: 10,
+              background: 'var(--bg-warning)', borderLeft: '4px solid var(--border-warning)',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                <span style={{ fontSize: '1rem' }}>🚨</span>
+                <span style={{ fontWeight: 700, color: 'var(--text-warning)', fontSize: '0.84rem' }}>
+                  À staffer sur la fenêtre affichée · {understaffed.length}
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {understaffed.slice(0, 8).map(r => (
+                  <button key={r.collab.id} onClick={() => setDetailCollab(r.collab)}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 6,
+                      padding: '4px 10px', borderRadius: 999, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                      background: 'var(--white)', color: 'var(--text-warning)', fontSize: '0.74rem', fontWeight: 700,
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+                    }}
+                    title={`${r.staffHorsConges.toFixed(1)}j staffés sur ${r.capHorsConges.toFixed(0)}j dispo (hors congés)`}>
+                    <Avatar prenom={r.collab.prenom} nom={r.collab.nom} photoUrl={r.collab.photo_url} size={18} />
+                    {r.collab.prenom} {r.collab.nom.charAt(0)}.
+                    <span style={{
+                      padding: '0 6px', borderRadius: 99, fontSize: '0.68rem', fontWeight: 800,
+                      background: r.taux < 0.3 ? 'var(--text-danger)' : 'var(--orange, #F59E0B)',
+                      color: 'white',
+                    }}>{Math.round(r.taux * 100)}%</span>
+                  </button>
+                ))}
+                {understaffed.length > 8 && (
+                  <span style={{ fontSize: '0.72rem', color: 'var(--muted)', alignSelf: 'center' }}>
+                    + {understaffed.length - 8}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+          {onConges.length > 0 && (
+            <div style={{
+              padding: 12, borderRadius: 10,
+              background: 'var(--bg-info)', borderLeft: '4px solid var(--border-info, var(--text-info))',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                <span style={{ fontSize: '1rem' }}>🏖️</span>
+                <span style={{ fontWeight: 700, color: 'var(--text-info)', fontSize: '0.84rem' }}>
+                  En congés sur la période · {onConges.length}
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {onConges.slice(0, 8).map(({ c, tot, pctIndispo }) => (
+                  <button key={c.id} onClick={() => setDetailCollab(c)}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 6,
+                      padding: '4px 10px', borderRadius: 999, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                      background: 'var(--white)', color: 'var(--text-info)', fontSize: '0.74rem', fontWeight: 700,
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+                    }}
+                    title={`${tot.toFixed(1)}j de congés sur la fenêtre`}>
+                    <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={18} />
+                    {c.prenom} {c.nom.charAt(0)}.
+                    <span style={{
+                      padding: '0 6px', borderRadius: 99, fontSize: '0.68rem', fontWeight: 800,
+                      background: 'var(--text-info)', color: 'white',
+                    }}>{tot.toFixed(1).replace('.0', '').replace('.', ',')}j</span>
+                  </button>
+                ))}
+                {onConges.length > 8 && (
+                  <span style={{ fontSize: '0.72rem', color: 'var(--muted)', alignSelf: 'center' }}>
+                    + {onConges.length - 8}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Contrôles */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
         <div style={{ display: 'flex', gap: 4, background: 'var(--offwhite)', padding: 4, borderRadius: 10 }}>
@@ -1065,6 +1212,141 @@ function CollabDetailModal({ collab, clientGroups, projectTotals, agg, periods, 
       <div style={{ fontSize: '0.74rem', color: 'var(--muted)', marginTop: 10, fontStyle: 'italic' }}>
         Clique sur un projet pour voir toute l'équipe staffée dessus.
       </div>
+    </Modal>
+  );
+}
+
+// ─── MODAL MES DEMANDES DE STAFFING ──────────────────────────────────
+// Suivi par le demandeur du statut de ses propres demandes (en attente / acceptée / rejetée).
+function MyRequestsModal({ requests, onClose, onReload }) {
+  const [filter, setFilter] = React.useState('en_attente');
+  const counts = React.useMemo(() => {
+    const c = { all: requests.length, en_attente: 0, approuve: 0, refuse: 0, annule: 0 };
+    requests.forEach(r => { if (c[r.statut] !== undefined) c[r.statut] += 1; });
+    return c;
+  }, [requests]);
+  const shown = filter === 'all' ? requests : requests.filter(r => r.statut === filter);
+  const ordered = [...shown].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+
+  const tabs = [
+    ['en_attente', 'En attente', counts.en_attente, 'var(--orange, #F59E0B)'],
+    ['approuve', 'Acceptées', counts.approuve, 'var(--text-success)'],
+    ['refuse', 'Refusées', counts.refuse, 'var(--text-danger)'],
+    ['all', 'Toutes', counts.all, 'var(--muted)'],
+  ];
+
+  const fmtJ = (j) => (j == null || j === '' ? '—' : Number(j).toFixed(2).replace(/\.?0+$/, '').replace('.', ','));
+  const statusMeta = (s) => s === 'en_attente'
+    ? { label: 'En attente', bg: 'var(--bg-warning)', c: 'var(--text-warning)' }
+    : s === 'approuve'
+      ? { label: 'Acceptée', bg: 'var(--bg-success)', c: 'var(--text-success)' }
+      : s === 'refuse'
+        ? { label: 'Refusée', bg: 'var(--bg-danger)', c: 'var(--text-danger)' }
+        : { label: s || '—', bg: 'var(--grey-50)', c: 'var(--muted)' };
+
+  return (
+    <Modal open onClose={onClose} title="Mes demandes de staffing" wide>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
+        {tabs.map(([v, l, n, col]) => {
+          const active = filter === v;
+          return (
+            <button key={v} onClick={() => setFilter(v)}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                padding: '6px 11px', borderRadius: 8, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                background: active ? 'var(--navy)' : 'var(--offwhite)',
+                color: active ? 'white' : 'var(--navy)',
+                fontWeight: 700, fontSize: '0.76rem',
+              }}>
+              {l}
+              <span style={{
+                minWidth: 18, padding: '1px 6px', borderRadius: 10, fontSize: '0.64rem', fontWeight: 800,
+                background: active ? 'rgba(255,255,255,0.22)' : col, color: 'white',
+              }}>{n}</span>
+            </button>
+          );
+        })}
+        <div style={{ flex: 1 }} />
+        <button className="btn btn-ghost btn-sm" onClick={onReload} style={{ fontSize: '0.72rem' }} title="Recharger">↻ Rafraîchir</button>
+      </div>
+
+      {ordered.length === 0 ? (
+        <div style={{ padding: 30, textAlign: 'center' }}>
+          <div style={{ fontSize: '2rem', marginBottom: 6 }}>📭</div>
+          <div style={{ color: 'var(--navy)', fontWeight: 700 }}>Aucune demande {filter !== 'all' ? `(${filter.replace('_', ' ')})` : ''}</div>
+          <div style={{ color: 'var(--muted)', fontSize: '0.82rem', marginTop: 4 }}>
+            Les demandes créées via « ✏️ Modifier staffing » apparaissent ici avec leur statut.
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '60vh', overflowY: 'auto' }}>
+          {ordered.map(r => {
+            const st = statusMeta(r.statut);
+            const m = r.missions;
+            const collab = r.collaborateurs;
+            const isPoste = r.type === 'poste';
+            const isModif = r.type === 'modification';
+            const cible = r.assignment_cible;
+            return (
+              <div key={r.id} className="card" style={{ padding: 12, borderLeft: `4px solid ${st.c}` }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 220 }}>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 2, flexWrap: 'wrap' }}>
+                      <Badge type={isModif ? 'orange' : isPoste ? 'navy' : 'pink'}>
+                        {isModif ? '✏️ Modif' : isPoste ? '💼 Poste' : '👤 Personne'}
+                      </Badge>
+                      <span style={{
+                        background: st.bg, color: st.c, padding: '2px 10px', borderRadius: 999,
+                        fontWeight: 700, fontSize: '0.72rem',
+                      }}>{st.label}</span>
+                    </div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--navy)' }}>
+                      {m?.nom || 'Projet'}
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                      {m?.clients?.nom || m?.client || '—'}
+                    </div>
+                    <div style={{ marginTop: 8, fontSize: '0.8rem' }}>
+                      {isPoste ? (
+                        <>🎯 <strong>{r.metier_demande || r.role || 'Poste'}</strong></>
+                      ) : collab ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <Avatar prenom={collab.prenom} nom={collab.nom} photoUrl={collab.photo_url} size={20} />
+                          <strong>{collab.prenom} {collab.nom}</strong>
+                        </span>
+                      ) : null}
+                      <div style={{ color: 'var(--muted)', marginTop: 3, fontSize: '0.76rem' }}>
+                        📅 {r.date_debut || '?'} → {r.date_fin || '…'}
+                        {r.jours_par_semaine ? ` · ${fmtJ(r.jours_par_semaine)}j/sem` : ''}
+                        {r.taux_demande ? ` · ${Number(r.taux_demande)}%` : ''}
+                      </div>
+                      {isModif && cible && (
+                        <div style={{ marginTop: 6, padding: 8, background: 'var(--offwhite)', borderRadius: 6, fontSize: '0.74rem' }}>
+                          <strong style={{ color: 'var(--navy)' }}>Avant → après :</strong>{' '}
+                          {fmtJ(cible.jours_par_semaine)}j/sem → <strong style={{ color: 'var(--pink)' }}>{fmtJ(r.jours_par_semaine)}j/sem</strong>
+                        </div>
+                      )}
+                      {r.motif && (
+                        <div style={{ marginTop: 6, fontSize: '0.76rem', fontStyle: 'italic', color: 'var(--muted)' }}>
+                          « {r.motif} »
+                        </div>
+                      )}
+                      {r.statut === 'refuse' && r.motif_refus && (
+                        <div style={{ marginTop: 6, padding: 8, background: 'var(--bg-danger)', color: 'var(--text-danger)', borderRadius: 6, fontSize: '0.76rem' }}>
+                          ❌ <strong>Refus :</strong> {r.motif_refus}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--muted)', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    {r.created_at && <>Envoyée le<br />{fmtDate(String(r.created_at).slice(0, 10))}</>}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </Modal>
   );
 }
