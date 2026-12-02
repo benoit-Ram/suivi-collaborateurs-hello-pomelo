@@ -72,11 +72,11 @@ export default function Sidebar() {
     { to: '/admin/objectifs', icon: '🎯', label: 'Objectifs' },
     { to: '/admin/absences', icon: '🏖️', label: 'Congés', badge: pendingAbs },
     { to: '/admin/annonces', icon: '📣', label: 'Annonces' },
-    { to: '/admin/settings', icon: '⚙️', label: 'Paramètres' },
     { to: '/admin/missions', icon: '🚀', label: 'Missions', beta: true },
     { to: '/admin/projets', icon: '🎯', label: 'Projets', beta: true },
     { to: '/admin/staffing-requests', icon: '📥', label: 'Demandes staffing', beta: true },
     { to: '/admin/rapport', icon: '📊', label: 'Rapport', beta: true },
+    { to: '/admin/settings', icon: '⚙️', label: 'Paramètres' },
   ];
 
   const sidebarContent = (
