@@ -1,5 +1,6 @@
 import { Injectable, HttpException, HttpStatus } from '@nestjs/common';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
+import { sql } from 'kysely';
 import { DatabaseService } from '../../config/database.service';
 
 // Fields that a non-admin user should never see on other collaborateurs.
@@ -104,14 +105,103 @@ export class CollaborateursService {
     }
   }
 
+  /**
+   * Supprime un collab et toutes ses traces non critiques.
+   *
+   * Historique : plusieurs FK vers collaborateurs(id) n'ont pas de clause
+   * ON DELETE (RESTRICT par défaut), ce qui faisait échouer la suppression
+   * d'un collab qui apparaît comme créateur, demandeur, référent ou qui a
+   * des time_entries / objectifs / points_suivi. Résultat côté API : 500
+   * silencieux. On nettoie désormais ces liens explicitement dans une
+   * transaction avant de supprimer le collab.
+   *
+   * Règles :
+   * - Historique perso (objectifs, points_suivi, objectif_requests du collab,
+   *   time_entries) → supprimés.
+   * - Liens d'audit/attribution (created_by, demandeur_id, traite_par,
+   *   valide_par_collab_id, referent_id client, responsable_id mission,
+   *   manager_id/valideur_conges_id sur d'autres collabs, directeur_id BU)
+   *   → mis à NULL, on garde la ligne métier.
+   *
+   * Les absences, assignments, staffing_requests (collaborateur_id),
+   * project_owners, client_responsables, BU directors Napta ont déjà
+   * ON DELETE CASCADE / SET NULL en base, pas besoin d'y toucher.
+   */
   async delete(id: string) {
-    const res = await this.database.db
-      .deleteFrom('collaborateurs')
-      .where('id', '=', id)
-      .executeTakeFirst();
-    if (res.numDeletedRows === 0n) {
-      throw new HttpException(`Collaborateur ${id} introuvable`, HttpStatus.NOT_FOUND);
+    try {
+      await this.database.db.transaction().execute(async (trx) => {
+        // 1) Vérifie que le collab existe (avant tout nettoyage).
+        const exists = await trx
+          .selectFrom('collaborateurs')
+          .select('id')
+          .where('id', '=', id)
+          .executeTakeFirst();
+        if (!exists) {
+          throw new HttpException(`Collaborateur ${id} introuvable`, HttpStatus.NOT_FOUND);
+        }
+
+        // 2) Historique perso → delete. On passe par du SQL raw pour les
+        //    tables legacy (points_suivi, objectif_requests) qui ne sont plus
+        //    dans les types Kysely côté app mais existent toujours en base.
+        await trx.deleteFrom('objectifs').where('collaborateur_id', '=', id).execute();
+        await trx.deleteFrom('time_entries').where('collaborateur_id', '=', id).execute();
+        await sql`DELETE FROM points_suivi WHERE collaborateur_id = ${id}`.execute(trx);
+        // objectif_requests où il est manager → on détache plutôt que supprimer.
+        await sql`UPDATE objectif_requests SET manager_id = NULL WHERE manager_id = ${id}`.execute(trx);
+
+        // 3) Rôles manager / valideur chez d'autres collabs → NULL.
+        await trx
+          .updateTable('collaborateurs')
+          .set({ manager_id: null })
+          .where('manager_id', '=', id)
+          .execute();
+        await trx
+          .updateTable('collaborateurs')
+          .set({ valideur_conges_id: null })
+          .where('valideur_conges_id', '=', id)
+          .execute();
+
+        // 4) Liens référent/responsable/demandeur dans les tables métier → NULL.
+        await trx.updateTable('clients').set({ referent_id: null }).where('referent_id', '=', id).execute();
+        await trx.updateTable('missions').set({ responsable_id: null }).where('responsable_id', '=', id).execute();
+
+        // 5) Tables issues des phases 2–6 qui portent des FK RESTRICT.
+        //    SQL raw avec identifier pour garder la robustesse même si la
+        //    table/colonne n'existe pas sur ce déploiement (migrations futures).
+        const tryUpdate = async (table: string, col: string) => {
+          try {
+            await sql`UPDATE ${sql.ref(table)} SET ${sql.ref(col)} = NULL WHERE ${sql.ref(col)} = ${id}`.execute(trx);
+          } catch {
+            // colonne/table absente de ce déploiement : on ignore.
+          }
+        };
+        await tryUpdate('staffing_requests', 'demandeur_id');
+        await tryUpdate('staffing_requests', 'traite_par');
+        await tryUpdate('feuille_temps', 'valide_par_collab_id');
+        await tryUpdate('project_ownership_transfers', 'demandeur_id');
+        await tryUpdate('project_ownership_transfers', 'nouveau_owner_id');
+        await tryUpdate('project_ownership_transfers', 'traite_par');
+        await tryUpdate('postes', 'created_by');
+        await tryUpdate('missions', 'created_by');
+        await tryUpdate('projets', 'created_by');
+        await tryUpdate('business_units', 'directeur_id');
+
+        // 6) Suppression finale.
+        const res = await trx.deleteFrom('collaborateurs').where('id', '=', id).executeTakeFirst();
+        if (res.numDeletedRows === 0n) {
+          throw new HttpException(`Collaborateur ${id} introuvable`, HttpStatus.NOT_FOUND);
+        }
+      });
+      return { success: true };
+    } catch (e: any) {
+      if (e instanceof HttpException) throw e;
+      // Erreur FK résiduelle non anticipée : on remonte un 409 avec la contrainte.
+      const detail = e?.detail || e?.message || 'Erreur suppression';
+      const constraint = e?.constraint ? ` (contrainte: ${e.constraint})` : '';
+      throw new HttpException(
+        `Suppression impossible${constraint}. Détail: ${detail}`,
+        HttpStatus.CONFLICT,
+      );
     }
-    return { success: true };
   }
 }
