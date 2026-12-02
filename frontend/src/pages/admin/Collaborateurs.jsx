@@ -118,7 +118,7 @@ export default function Collaborateurs() {
               } catch(e) { showToast('Erreur: '+e.message); }
             };
             const posteVide = !c.poste || /^à définir$/i.test(c.poste.trim());
-            return <tr key={c.id}>
+            return <tr key={c.id} onClick={()=>navigate(`/admin/collaborateurs/${c.id}`)} style={{cursor:'pointer'}}>
               <td style={{position:'sticky', left:0, background:'var(--white)', boxShadow:'1px 0 0 var(--lavender)', zIndex:1}}>
                 <div style={{display:'flex',alignItems:'center',gap:10}}>
                   <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={32} />
@@ -128,7 +128,7 @@ export default function Collaborateurs() {
               <td>
                 {posteVide
                   ? <button
-                      onClick={()=>openEdit(c)}
+                      onClick={(e)=>{e.stopPropagation(); openEdit(c);}}
                       title="Cliquez pour renseigner le poste"
                       style={{border:'none',background:'var(--bg-warning)',color:'var(--text-warning)',padding:'4px 10px',borderRadius:6,fontSize:'0.72rem',fontWeight:700,cursor:'pointer',fontFamily:'inherit'}}>
                       ⚠ Poste à renseigner
@@ -141,7 +141,7 @@ export default function Collaborateurs() {
                 <div style={{fontSize:'0.82rem'}}>{fmtDate(c.date_entree)}</div>
                 {c.date_entree && <div style={{fontSize:'0.68rem',color:'var(--muted)'}}>{anciennete(c.date_entree)}</div>}
               </td>
-              {isSuperAdmin && <td style={{textAlign:'center'}}>
+              {isSuperAdmin && <td style={{textAlign:'center'}} onClick={e=>e.stopPropagation()}>
                 <AccessPopover
                   isSA={isSA}
                   isAdm={isAdm}
@@ -149,8 +149,7 @@ export default function Collaborateurs() {
                   onToggle={toggle}
                 />
               </td>}
-              <td><div style={{display:'flex',gap:6}}>
-                <button className="btn btn-ghost btn-sm" onClick={()=>navigate(`/admin/collaborateurs/${c.id}`)}>Voir</button>
+              <td onClick={e=>e.stopPropagation()}><div style={{display:'flex',gap:6}}>
                 <button className="btn btn-ghost btn-sm" aria-label="Modifier" onClick={()=>openEdit(c)}>✏️</button>
                 <button className="btn btn-danger btn-sm" aria-label="Supprimer" onClick={()=>setConfirmDel(c.id)}>🗑️</button>
               </div></td>
