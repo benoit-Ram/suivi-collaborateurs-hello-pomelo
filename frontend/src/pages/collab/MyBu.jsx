@@ -124,11 +124,32 @@ export default function MyBu() {
 // ─── CALCULS PÉRIODES ─────────────────────────────────────────────────
 
 const GRAN_OPTIONS = [
+  { key: 'jour', label: 'Jour' },
   { key: 'semaine', label: 'Semaine' },
   { key: 'mois', label: 'Mois' },
   { key: 'trimestre', label: 'Trimestre' },
   { key: 'annee', label: 'Année' },
 ];
+
+/** Lundi de la semaine qui contient `date` (ou aujourd'hui). */
+function mondayOf(date) {
+  const d = new Date(date);
+  const day = d.getDay();
+  const diff = (day === 0 ? -6 : 1 - day);
+  d.setDate(d.getDate() + diff);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+/** `YYYY-MM-DD` pour la granularité journalière. */
+function dayKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+const DAY_WINDOW = 15; // 3 semaines de jours ouvrés affichées en granularité "jour"
 
 /** Jeudi de la semaine ISO d'une date (ISO 8601 : semaine = jeudi inclus). */
 function isoWeek(date) {
@@ -141,7 +162,23 @@ function isoWeek(date) {
 }
 
 /** Liste exhaustive des périodes pour la granularité et l'année. */
-function periodsFor(gran, year) {
+function periodsFor(gran, year, dayAnchor) {
+  if (gran === 'jour') {
+    const start = mondayOf(dayAnchor || new Date());
+    const out = [];
+    let d = new Date(start);
+    while (out.length < DAY_WINDOW) {
+      const g = d.getDay();
+      if (g !== 0 && g !== 6) {
+        const key = dayKey(d);
+        const label = `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
+        const sub = d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
+        out.push({ key, label, sub });
+      }
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  }
   if (gran === 'annee') return [{ key: String(year), label: String(year) }];
   if (gran === 'trimestre') return ['T1','T2','T3','T4'].map(t => ({ key: t, label: t }));
   if (gran === 'mois') {
@@ -160,8 +197,9 @@ function periodsFor(gran, year) {
   });
 }
 
-/** Clé de période pour une date, selon granularité. Null si hors année. */
+/** Clé de période pour une date, selon granularité. Null si hors fenêtre. */
 function periodKeyFor(gran, date, year) {
+  if (gran === 'jour') return dayKey(date);
   if (date.getFullYear() !== year) return null;
   if (gran === 'annee') return String(year);
   if (gran === 'trimestre') return `T${Math.floor(date.getMonth() / 3) + 1}`;
@@ -173,6 +211,7 @@ function periodKeyFor(gran, date, year) {
 
 /** Jours ouvrés d'une période (pour calculer le %). */
 function workDaysInPeriod(gran, periodKey, year) {
+  if (gran === 'jour') return 1;
   let from, to;
   if (gran === 'annee') { from = new Date(year, 0, 1); to = new Date(year, 11, 31); }
   else if (gran === 'trimestre') {
@@ -223,8 +262,10 @@ function overlapByPeriod(dateDebut, dateFin, year, gran) {
 function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
   const [assignments, setAssignments] = useState([]);
   const [synth, setSynth] = useState([]);
+  const [absences, setAbsences] = useState([]);
   const [internCatId, setInternCatId] = useState(null);
-  const [gran, setGran] = useState('mois');
+  const [gran, setGran] = useState('jour');
+  const [dayAnchor, setDayAnchor] = useState(() => mondayOf(new Date()));
   const [viewMode, setViewMode] = useState('projet'); // 'projet' | 'collab'
   const [unit, setUnit] = useState(() => {
     try { return localStorage.getItem('hp_staffing_unit') === 'pct' ? 'pct' : 'jours'; } catch { return 'jours'; }
@@ -242,15 +283,17 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
       api.getAssignments().catch(() => []),
       api.naptaSyntheticAssignments(year).catch(() => []),
       api.listCategories().catch(() => []),
-    ]).then(([a, s, cats]) => {
+      api.getAbsences({ statut: 'approuvee' }).catch(() => []),
+    ]).then(([a, s, cats, abs]) => {
       setAssignments(a || []);
       setSynth(s || []);
+      setAbsences(abs || []);
       const inter = (cats || []).find(c => c.nom === 'Projet interne');
       setInternCatId(inter ? inter.id : null);
     });
   }, [year]);
 
-  const periods = useMemo(() => periodsFor(gran, year), [gran, year]);
+  const periods = useMemo(() => periodsFor(gran, year, dayAnchor), [gran, year, dayAnchor]);
   const billableProjets = useMemo(
     () => (projets || []).filter(p => !internCatId || p.category_id !== internCatId),
     [projets, internCatId],
@@ -283,6 +326,16 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
         addByCollab(a.collaborateur_id, k, j);
       });
     });
+    // Congés approuvés — pseudo-projet 'conges' (compte dans l'occupation)
+    (absences || []).forEach(abs => {
+      if (!teamIds.has(abs.collaborateur_id)) return;
+      if (abs.statut && abs.statut !== 'approuvee') return;
+      const overlap = overlapByPeriod(abs.date_debut, abs.date_fin, year, gran);
+      Object.entries(overlap).forEach(([k, wd]) => {
+        addByProject('conges', abs.collaborateur_id, k, wd);
+        addByCollab(abs.collaborateur_id, k, wd);
+      });
+    });
     // Napta synthétique : matché par bu_nom OU bu_id, projet par nom (pas d'id natif)
     (synth || []).forEach(a => {
       if (!teamIds.has(a.collaborateur_id)) return;
@@ -302,7 +355,7 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
       });
     });
     return out;
-  }, [assignments, synth, missionIds, teamIds, gran, year, bu, billableProjets]);
+  }, [assignments, synth, absences, missionIds, teamIds, gran, year, bu, billableProjets]);
 
   // Totaux par projet et par période
   const projectTotals = useMemo(() => {
@@ -361,8 +414,42 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
     return { bg: 'var(--bg-info)', c: 'var(--text-info)' };
   };
 
+  // Totaux BU par période (tout projet + congés confondus) et capacité
+  const buTotals = useMemo(() => {
+    const out = {};
+    Object.values(agg.byCollab).forEach(map => {
+      Object.entries(map).forEach(([k, j]) => { out[k] = (out[k] || 0) + j; });
+    });
+    return out;
+  }, [agg]);
+
+  const teamSize = (team || []).length;
+  const capacityFor = (periodKey) => teamSize * workDaysInPeriod(gran, periodKey, year);
+
+  const totalBuStaff = sumPeriods(buTotals);
+  const totalBuCap = periods.reduce((s, p) => s + capacityFor(p.key), 0);
+  const totalBuRatio = totalBuCap > 0 ? totalBuStaff / totalBuCap : 0;
+
+  // Format cellule total : "4,2 / 7" en jours, "60%" en pct
+  const fmtTotalCell = (j, periodKey) => {
+    const cap = capacityFor(periodKey);
+    if (cap <= 0) return '—';
+    if (unit === 'pct') return `${Math.round((j / cap) * 100)}%`;
+    const n = (j || 0).toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
+    const d = cap.toFixed(0);
+    return `${n}/${d}`;
+  };
+
+  // Congés — pseudo projet qu'on affiche en bas du tableau (hors clientGroups)
+  const congesTotals = projectTotals['conges'] || {};
+  const congesTotal = sumPeriods(congesTotals);
+
   // Vue par projet ou par collab
   const nCols = periods.length;
+
+  const shiftDays = (n) => {
+    const d = new Date(dayAnchor); d.setDate(d.getDate() + n * 7); setDayAnchor(mondayOf(d));
+  };
 
   return (
     <div className="card" style={{ padding: 16 }}>
@@ -396,7 +483,25 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
               fontWeight: 700,
             }}>👥 Par collab</button>
         </div>
+        {gran === 'jour' && (
+          <div style={{ display: 'flex', gap: 4, alignItems: 'center', background: 'var(--offwhite)', padding: 4, borderRadius: 10 }}>
+            <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} onClick={() => shiftDays(-1)}>← Sem.</button>
+            <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} onClick={() => setDayAnchor(mondayOf(new Date()))}>Aujourd'hui</button>
+            <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} onClick={() => shiftDays(1)}>Sem. →</button>
+          </div>
+        )}
         <div style={{ flex: 1 }} />
+        {/* Total BU sur la fenêtre affichée */}
+        <div style={{ padding: '4px 10px', background: 'var(--bg-accent)', borderRadius: 10, fontSize: '0.74rem', color: 'var(--navy)', fontWeight: 700 }}
+          title="Staffing total de la BU (projets + congés) sur la fenêtre affichée">
+          {unit === 'pct'
+            ? `Taux BU ${Math.round(totalBuRatio * 100)}%`
+            : <>
+                {totalBuStaff.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j <span style={{ fontWeight: 400, color: 'var(--muted)' }}>/ {totalBuCap}j</span>
+                <span style={{ marginLeft: 6, color: totalBuRatio >= 0.9 ? 'var(--text-success)' : totalBuRatio >= 0.6 ? 'var(--text-warning)' : 'var(--text-danger)' }}>({Math.round(totalBuRatio * 100)}%)</span>
+              </>
+          }
+        </div>
         <button onClick={toggleUnit} className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }} title="Basculer jours ↔ %">
           {unit === 'jours' ? '📊 Jours' : '% Capacité'} ⇄
         </button>
@@ -409,14 +514,57 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
               <tr>
                 <th style={thStyle(1)}>Client / Projet</th>
                 {periods.map(p => (
-                  <th key={p.key} style={thPeriod}>{p.label}</th>
+                  <th key={p.key} style={thPeriod}>
+                    {p.sub && <div style={{ fontSize: '0.56rem', color: 'var(--muted)', fontWeight: 400 }}>{p.sub}</div>}
+                    {p.label}
+                  </th>
                 ))}
                 <th style={thTotal}>Total</th>
+              </tr>
+              {/* Ligne TOTAL BU : staffing / capacité par période */}
+              <tr style={{ background: 'var(--bg-highlight)' }}>
+                <td style={{ ...tdSticky, background: 'var(--bg-highlight)', fontWeight: 700, color: 'var(--navy)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  Total BU
+                </td>
+                {periods.map(p => {
+                  const j = buTotals[p.key] || 0;
+                  const cap = capacityFor(p.key);
+                  const pct = cap > 0 ? j / cap : 0;
+                  const color = pct >= 0.9 ? 'var(--text-success)' : pct >= 0.6 ? 'var(--text-warning)' : pct > 0 ? 'var(--text-danger)' : 'var(--grey-300)';
+                  return (
+                    <td key={p.key} style={{ ...tdCell, background: 'var(--bg-highlight)' }}>
+                      <div style={{ color, fontWeight: 700, fontSize: '0.72rem' }} title={`${j.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j sur ${cap}j`}>
+                        {fmtTotalCell(j, p.key)}
+                      </div>
+                    </td>
+                  );
+                })}
+                <td style={{ ...tdTotal, background: 'var(--bg-highlight)' }}>{totalBuStaff.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j</td>
               </tr>
             </thead>
             <tbody>
               {clientGroups.length === 0 && (
                 <tr><td colSpan={nCols + 2} style={{ padding: 20, textAlign: 'center', color: 'var(--muted)' }}>Aucun projet facturable rattaché à cette BU.</td></tr>
+              )}
+              {/* Ligne Congés — pseudo projet, apparaît en premier dans la vue projet */}
+              {congesTotal > 0 && (
+                <tr style={{ background: 'var(--bg-info)' }}>
+                  <td style={{ ...tdSticky, background: 'var(--bg-info)', fontWeight: 700, color: 'var(--text-info)' }}>
+                    🏖️ Congés approuvés
+                    <span style={{ marginLeft: 8, fontSize: '0.68rem', color: 'var(--muted)', fontWeight: 500 }}>(équipe)</span>
+                  </td>
+                  {periods.map(p => {
+                    const j = congesTotals[p.key] || 0;
+                    return (
+                      <td key={p.key} style={{ ...tdCell, background: 'var(--bg-info)' }}>
+                        <div style={{ color: 'var(--text-info)', fontWeight: 700 }}>
+                          {j > 0 ? fmtVal(j, p.key) : '—'}
+                        </div>
+                      </td>
+                    );
+                  })}
+                  <td style={{ ...tdTotal, background: 'var(--bg-info)' }}>{congesTotal.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j</td>
+                </tr>
               )}
               {clientGroups.map(([client, clientProjects]) => {
                 const expanded = expandedClient === client;
@@ -510,9 +658,32 @@ function BuStaffingTable({ bu, team, projets, year, isDirector, onModify }) {
               <tr>
                 <th style={thStyle(1)}>Consultant</th>
                 {periods.map(p => (
-                  <th key={p.key} style={thPeriod}>{p.label}</th>
+                  <th key={p.key} style={thPeriod}>
+                    {p.sub && <div style={{ fontSize: '0.56rem', color: 'var(--muted)', fontWeight: 400 }}>{p.sub}</div>}
+                    {p.label}
+                  </th>
                 ))}
                 <th style={thTotal}>Total</th>
+              </tr>
+              {/* Ligne TOTAL BU : staffing / capacité par période */}
+              <tr style={{ background: 'var(--bg-highlight)' }}>
+                <td style={{ ...tdSticky, background: 'var(--bg-highlight)', fontWeight: 700, color: 'var(--navy)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  Total BU
+                </td>
+                {periods.map(p => {
+                  const j = buTotals[p.key] || 0;
+                  const cap = capacityFor(p.key);
+                  const pct = cap > 0 ? j / cap : 0;
+                  const color = pct >= 0.9 ? 'var(--text-success)' : pct >= 0.6 ? 'var(--text-warning)' : pct > 0 ? 'var(--text-danger)' : 'var(--grey-300)';
+                  return (
+                    <td key={p.key} style={{ ...tdCell, background: 'var(--bg-highlight)' }}>
+                      <div style={{ color, fontWeight: 700, fontSize: '0.72rem' }} title={`${j.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j sur ${cap}j`}>
+                        {fmtTotalCell(j, p.key)}
+                      </div>
+                    </td>
+                  );
+                })}
+                <td style={{ ...tdTotal, background: 'var(--bg-highlight)' }}>{totalBuStaff.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}j</td>
               </tr>
             </thead>
             <tbody>
