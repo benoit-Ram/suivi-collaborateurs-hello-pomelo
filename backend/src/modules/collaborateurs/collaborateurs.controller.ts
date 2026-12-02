@@ -9,6 +9,10 @@ export class CollaborateursController {
   @Get()
   findAll(@Req() req: any) { return this.service.findAll(req.user); }
 
+  @Roles('admin')
+  @Get('archived')
+  listArchived() { return this.service.listArchived(); }
+
   @Get(':id')
   findOne(@Param('id') id: string, @Req() req: any) { return this.service.findOne(id, req.user); }
 
@@ -23,5 +27,5 @@ export class CollaborateursController {
 
   @Roles('admin')
   @Delete(':id')
-  delete(@Param('id') id: string) { return this.service.delete(id); }
+  delete(@Param('id') id: string, @Req() req: any) { return this.service.delete(id, req.user); }
 }

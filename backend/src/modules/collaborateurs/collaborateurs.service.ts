@@ -127,17 +127,80 @@ export class CollaborateursService {
    * project_owners, client_responsables, BU directors Napta ont déjà
    * ON DELETE CASCADE / SET NULL en base, pas besoin d'y toucher.
    */
-  async delete(id: string) {
+  /**
+   * Liste les collaborateurs archivés (anciens, supprimés) triés par date
+   * d'archivage décroissante. Admin uniquement (contrôlé côté controller).
+   */
+  async listArchived() {
+    // Défensif : si la migration 17 n'a pas encore été appliquée, on renvoie
+    // une liste vide plutôt que 500. Idem pour la snapshot d'archive dans
+    // delete() ci-dessous qui est encadré par un try/catch.
+    try {
+      const rows = await this.database.db
+        .selectFrom('collaborateurs_archive' as any)
+        .selectAll()
+        .orderBy('archived_at' as any, 'desc')
+        .execute();
+      return rows;
+    } catch {
+      return [];
+    }
+  }
+
+  async delete(id: string, requester?: any) {
     try {
       await this.database.db.transaction().execute(async (trx) => {
-        // 1) Vérifie que le collab existe (avant tout nettoyage).
-        const exists = await trx
+        // 1) Vérifie que le collab existe (avant tout nettoyage) et snapshot
+        //    l'enregistrement dans la table d'archive pour que l'admin puisse
+        //    retrouver les anciens collabs supprimés.
+        const full: any = await trx
           .selectFrom('collaborateurs')
-          .select('id')
+          .selectAll()
           .where('id', '=', id)
           .executeTakeFirst();
-        if (!exists) {
+        if (!full) {
           throw new HttpException(`Collaborateur ${id} introuvable`, HttpStatus.NOT_FOUND);
+        }
+        // Info bu + manager pour la ligne d'archive.
+        const [buRow, mgrRow, byRow] = await Promise.all([
+          full.bu_id
+            ? trx.selectFrom('business_units').select('nom').where('id', '=', full.bu_id).executeTakeFirst()
+            : Promise.resolve(null),
+          full.manager_id
+            ? trx.selectFrom('collaborateurs').select(['prenom', 'nom']).where('id', '=', full.manager_id).executeTakeFirst()
+            : Promise.resolve(null),
+          requester?.sub
+            ? trx.selectFrom('collaborateurs').select(['prenom', 'nom']).where('id', '=', requester.sub).executeTakeFirst()
+            : Promise.resolve(null),
+        ]);
+        // Snapshot dans la table archive uniquement si elle existe. Si la
+        // migration 17 n'a pas été appliquée, on log et on continue — ne pas
+        // bloquer la suppression.
+        const archiveExists = await sql<{ exists: boolean }>`
+          SELECT EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'collaborateurs_archive'
+          ) AS exists
+        `.execute(trx);
+        if (archiveExists.rows[0]?.exists) {
+          await sql`
+            INSERT INTO public.collaborateurs_archive
+              (original_id, prenom, nom, email, poste, bureau, bu_id, bu_nom,
+               manager_id, manager_nom, date_entree, date_sortie, photo_url,
+               archived_by, archived_by_nom, payload)
+            VALUES (
+              ${full.id}, ${full.prenom}, ${full.nom}, ${full.email},
+              ${full.poste ?? null}, ${full.bureau ?? null},
+              ${full.bu_id ?? null}, ${(buRow as any)?.nom ?? null},
+              ${full.manager_id ?? null},
+              ${mgrRow ? `${(mgrRow as any).prenom} ${(mgrRow as any).nom}` : null},
+              ${full.date_entree ?? null}, ${full.date_sortie ?? null},
+              ${full.photo_url ?? null},
+              ${requester?.sub ?? null},
+              ${byRow ? `${(byRow as any).prenom} ${(byRow as any).nom}` : null},
+              ${JSON.stringify(full)}::jsonb
+            )
+          `.execute(trx);
         }
 
         // 2) Historique perso → delete. On commence par lister les colonnes

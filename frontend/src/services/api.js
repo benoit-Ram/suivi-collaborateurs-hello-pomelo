@@ -55,6 +55,7 @@ export const api = {
   createCollaborateur: (data) => request('/collaborateurs', { method: 'POST', body: data }),
   updateCollaborateur: (id, data) => request(`/collaborateurs/${id}`, { method: 'PUT', body: data }),
   deleteCollaborateur: (id) => request(`/collaborateurs/${id}`, { method: 'DELETE' }),
+  getArchivedCollaborateurs: () => request('/collaborateurs/archived'),
 
   // Objectifs
   getObjectifs: (filters) => request('/objectifs?' + new URLSearchParams(filters || {})),

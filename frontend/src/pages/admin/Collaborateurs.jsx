@@ -65,6 +65,15 @@ export default function Collaborateurs() {
   const [reassignTo, setReassignTo] = useState('');
   const managedBy = confirmDel ? collabs.filter(c => c.manager_id === confirmDel) : [];
 
+  // Anciens collabs (archivés lors de la suppression)
+  const [showArchived, setShowArchived] = useState(false);
+  const [archived, setArchived] = useState(null);
+  useEffect(() => {
+    if (!showArchived || archived !== null) return;
+    api.getArchivedCollaborateurs().then(setArchived).catch(() => setArchived([]));
+  }, [showArchived, archived]);
+  const refreshArchived = () => { setArchived(null); if (showArchived) api.getArchivedCollaborateurs().then(setArchived).catch(() => setArchived([])); };
+
   const del = async () => {
     if (!confirmDel) return;
     // Reassign managed people first
@@ -73,7 +82,7 @@ export default function Collaborateurs() {
         try { await api.updateCollaborateur(m.id, { manager_id: reassignTo || null }); } catch(e) { showToast(`Erreur réassignation ${m.prenom}: ${e.message}`); }
       }
     }
-    try { await api.deleteCollaborateur(confirmDel); await reload(); showToast('Supprimé'); } catch(e) { showToast('Erreur: '+e.message); }
+    try { await api.deleteCollaborateur(confirmDel); await reload(); refreshArchived(); showToast('Supprimé (archivé)'); } catch(e) { showToast('Erreur: '+e.message); }
     setConfirmDel(null); setReassignTo('');
   };
 
@@ -149,6 +158,66 @@ export default function Collaborateurs() {
           })}</tbody>
         </table>
       </div>
+      {/* Anciens collaborateurs (archivés lors de leur suppression) */}
+      <div style={{ marginTop: 20 }}>
+        <button
+          onClick={() => setShowArchived(s => !s)}
+          className="btn btn-ghost btn-sm"
+          style={{ fontSize: '0.78rem' }}
+        >
+          {showArchived ? '▾' : '▸'} Anciens collaborateurs {archived && archived.length > 0 ? `(${archived.length})` : ''}
+        </button>
+        {showArchived && (
+          <div className="card" style={{ marginTop: 8, overflow: 'auto', maxHeight: 420 }}>
+            {archived === null ? (
+              <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)', fontSize: '0.86rem' }}>Chargement…</div>
+            ) : archived.length === 0 ? (
+              <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)', fontSize: '0.86rem', fontStyle: 'italic' }}>
+                Aucun collaborateur n'a été archivé (= aucune suppression enregistrée depuis le déploiement de l'archive).
+              </div>
+            ) : (
+              <table style={{ minWidth: 820 }}>
+                <thead style={{ position: 'sticky', top: 0, background: 'var(--white)', zIndex: 2, boxShadow: '0 1px 0 var(--lavender)' }}>
+                  <tr>
+                    <th>Collaborateur</th>
+                    <th>Poste</th>
+                    <th>BU</th>
+                    <th>Manager</th>
+                    <th>Entrée → sortie</th>
+                    <th>Archivé le</th>
+                    <th>Par</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {archived.map(a => (
+                    <tr key={a.archive_id}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <Avatar prenom={a.prenom} nom={a.nom} photoUrl={a.photo_url} size={28} />
+                          <div>
+                            <div style={{ fontWeight: 700 }}>{a.prenom} {a.nom}</div>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>{a.email || '—'}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>{a.poste || '—'}</td>
+                      <td>{a.bu_nom || <span style={{ color: 'var(--muted)' }}>—</span>}</td>
+                      <td>{a.manager_nom || <span style={{ color: 'var(--muted)' }}>—</span>}</td>
+                      <td style={{ fontSize: '0.82rem' }}>
+                        {fmtDate(a.date_entree) || '—'}
+                        {a.date_sortie ? ` → ${fmtDate(a.date_sortie)}` : ''}
+                      </td>
+                      <td style={{ fontSize: '0.82rem' }}>{fmtDate(String(a.archived_at).slice(0, 10))}</td>
+                      <td style={{ fontSize: '0.82rem' }}>{a.archived_by_nom || <span style={{ color: 'var(--muted)' }}>—</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+      </div>
+
       <Modal open={modalOpen} onClose={()=>setModalOpen(false)} title={editing ? 'Modifier' : 'Ajouter'}>
         <div className="form-grid">
           {[['prenom','Prénom *'],['nom','Nom *'],['poste','Poste *'],['email','Email'],['telephone','Tél'],['date_entree','Date entrée','date']].map(([k,l,t])=>(
