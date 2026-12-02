@@ -59,40 +59,111 @@ export default function Objectifs() {
       </div>
 
       {tab === 'individuel' && <div>
-        <select value={selectedCollab} onChange={e => setSelectedCollab(e.target.value)} style={{ border:'1.5px solid var(--lavender)', borderRadius:10, padding:'10px 14px', fontFamily:'inherit', fontSize:'0.9rem', marginBottom:16, minWidth:300 }}>
-          <option value="">— Tous les collaborateurs —</option>
-          {collabs.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom} — {c.poste}</option>)}
-        </select>
+        <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',marginBottom:16}}>
+          <select value={selectedCollab} onChange={e => setSelectedCollab(e.target.value)} style={{ border:'1.5px solid var(--lavender)', borderRadius:10, padding:'10px 14px', fontFamily:'inherit', fontSize:'0.9rem', minWidth:280 }}>
+            <option value="">— Tous les collaborateurs —</option>
+            {collabs.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom} — {c.poste}</option>)}
+          </select>
+          <div style={{fontSize:'0.78rem',color:'var(--muted)'}}>
+            Le tableau liste tous les collaborateurs avec leurs objectifs. Statut et progression sont éditables en ligne.
+          </div>
+        </div>
 
-        {(selectedCollab ? [collabs.find(c => c.id === selectedCollab)].filter(Boolean) : collabs).map(c => {
-          const objs = c.objectifs || [];
-          if (!objs.length && !selectedCollab) return null;
-          return (
-            <div key={c.id} style={{ marginBottom:24 }}>
-              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
-                <div style={{ fontWeight:700, color:'var(--blue)', cursor:'pointer' }} onClick={()=>navigate(`/admin/collaborateurs/${c.id}`)}>{c.prenom} {c.nom} — {objs.length} objectif{objs.length>1?'s':''}</div>
-                <button className="btn btn-primary btn-sm" onClick={()=>{setObjCollabId(c.id);setEditingObj(null);setObjForm({titre:'',description:'',date_debut:'',date_fin:'',statut:'en-cours',progression:0,recurrence:''});setObjModal(true);}}>+ Objectif</button>
-              </div>
-              {objs.map((o,i) => (
-                <div key={o.id} className="card" style={{ marginBottom:8, padding:14, borderLeft:`4px solid ${o.statut==='atteint'?'var(--green)':'var(--pink)'}` }}>
-                  <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:6 }}>
-                    <span style={{ fontWeight:700, color:'var(--navy)', flex:1 }}>{o.titre}</span>
-                    <Badge type={STATUS_COLORS[o.statut]}>{STATUS_LABELS[o.statut]}</Badge>
-                    {o.recurrence && <Badge type="blue">🔄</Badge>}
-                    <button className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} aria-label="Modifier" onClick={()=>{setObjCollabId(c.id);setEditingObj(o.id);setObjForm({titre:o.titre,description:o.description||'',date_debut:o.date_debut||'',date_fin:o.date_fin||'',statut:o.statut,progression:o.progression||0,recurrence:o.recurrence||''});setObjModal(true);}}>✏️</button>
-                    <button className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} aria-label="Supprimer" onClick={async()=>{if(!window.confirm('Supprimer ?'))return;await api.deleteObjectif(o.id);await reload();showToast('Supprimé');}}>🗑️</button>
-                  </div>
-                  <ProgressBar value={o.statut==='atteint'?100:(o.progression||0)} />
-                  <div style={{ fontSize:'0.72rem', color:'var(--muted)', marginTop:4 }}>📅 {fmtDate(o.date_debut)} → {fmtDate(o.date_fin)}</div>
-                  {o.historique?.length>0 && <details style={{marginTop:6}}><summary style={{fontSize:'0.72rem',color:'var(--muted)',cursor:'pointer',fontWeight:700}}>📜 Historique ({o.historique.length})</summary>
-                    {[...o.historique].reverse().map((h,hi)=><div key={hi} style={{display:'flex',gap:8,padding:'4px 8px',background:'var(--offwhite)',borderRadius:6,marginTop:4,fontSize:'0.75rem'}}><span style={{color:'var(--muted)',fontWeight:600,minWidth:70}}>{fmtDate(h.date)}</span><div><strong>{h.auteur}</strong>{h.changes?.map((ch,ci)=><div key={ci} style={{color:'var(--muted)'}}>{ch.champ}: <span style={{textDecoration:'line-through',color:'var(--red)'}}>{ch.avant}</span> → <span style={{color:'var(--green)',fontWeight:600}}>{ch.apres}</span></div>)}</div></div>)}
-                  </details>}
-                </div>
-              ))}
-              {objs.length===0 && <p style={{color:'var(--muted)',fontSize:'0.82rem',fontStyle:'italic'}}>Aucun objectif</p>}
-            </div>
-          );
-        })}
+        <div className="card" style={{padding:0,overflowX:'auto'}}>
+          <table style={{width:'100%',borderCollapse:'separate',borderSpacing:0,fontSize:'0.82rem',minWidth:860}}>
+            <thead>
+              <tr style={{background:'var(--grey-50)'}}>
+                <th style={{padding:'10px 12px',textAlign:'left',borderBottom:'2px solid var(--grey-100)',minWidth:180}}>Collaborateur</th>
+                <th style={{padding:'10px 12px',textAlign:'left',borderBottom:'2px solid var(--grey-100)'}}>Objectif</th>
+                <th style={{padding:'10px 12px',textAlign:'left',borderBottom:'2px solid var(--grey-100)',minWidth:130}}>Statut</th>
+                <th style={{padding:'10px 12px',textAlign:'left',borderBottom:'2px solid var(--grey-100)',minWidth:180}}>Progression</th>
+                <th style={{padding:'10px 12px',textAlign:'left',borderBottom:'2px solid var(--grey-100)',minWidth:150}}>Dates</th>
+                <th style={{padding:'10px 12px',textAlign:'right',borderBottom:'2px solid var(--grey-100)',minWidth:110}}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(selectedCollab ? [collabs.find(c => c.id === selectedCollab)].filter(Boolean) : collabs).map(c => {
+                const objs = c.objectifs || [];
+                const nRows = Math.max(objs.length, 1);
+                return (
+                  <React.Fragment key={c.id}>
+                    {objs.length === 0 ? (
+                      <tr style={{borderTop:'1px solid var(--grey-100)'}}>
+                        <td style={{padding:'10px 12px',verticalAlign:'top'}}>
+                          <div style={{fontWeight:700,color:'var(--blue)',cursor:'pointer'}} onClick={()=>navigate(`/admin/collaborateurs/${c.id}`)}>{c.prenom} {c.nom}</div>
+                          <div style={{fontSize:'0.7rem',color:'var(--muted)'}}>{c.poste || '—'}</div>
+                        </td>
+                        <td colSpan={4} style={{padding:'10px 12px',color:'var(--muted)',fontStyle:'italic'}}>Aucun objectif</td>
+                        <td style={{padding:'10px 12px',textAlign:'right'}}>
+                          <button className="btn btn-primary btn-sm" onClick={()=>{setObjCollabId(c.id);setEditingObj(null);setObjForm({titre:'',description:'',date_debut:'',date_fin:'',statut:'en-cours',progression:0,recurrence:''});setObjModal(true);}}>+ Objectif</button>
+                        </td>
+                      </tr>
+                    ) : objs.map((o, idx) => (
+                      <tr key={o.id} style={{borderTop: idx === 0 ? '1px solid var(--grey-100)' : '1px solid var(--grey-50)'}}>
+                        {idx === 0 && (
+                          <td rowSpan={nRows} style={{padding:'10px 12px',verticalAlign:'top',borderRight:'1px solid var(--grey-100)'}}>
+                            <div style={{fontWeight:700,color:'var(--blue)',cursor:'pointer'}} onClick={()=>navigate(`/admin/collaborateurs/${c.id}`)}>{c.prenom} {c.nom}</div>
+                            <div style={{fontSize:'0.7rem',color:'var(--muted)',marginBottom:6}}>{c.poste || '—'}</div>
+                            <button className="btn btn-primary btn-sm" style={{fontSize:'0.7rem',padding:'4px 8px'}} onClick={()=>{setObjCollabId(c.id);setEditingObj(null);setObjForm({titre:'',description:'',date_debut:'',date_fin:'',statut:'en-cours',progression:0,recurrence:''});setObjModal(true);}}>+ Objectif</button>
+                          </td>
+                        )}
+                        <td style={{padding:'8px 12px'}}>
+                          <div style={{fontWeight:600,color:'var(--navy)'}}>{o.titre}</div>
+                          {o.recurrence && <Badge type="blue">🔄 {o.recurrence}</Badge>}
+                        </td>
+                        <td style={{padding:'8px 12px'}}>
+                          <select
+                            value={o.statut}
+                            onChange={async e => {
+                              const nextStatut = e.target.value;
+                              const nextProg = nextStatut === 'atteint' ? 100 : (o.progression || 0);
+                              const changes = [{champ:'Statut',avant:STATUS_LABELS[o.statut],apres:STATUS_LABELS[nextStatut]}];
+                              if (nextStatut === 'atteint' && (o.progression||0) !== 100) changes.push({champ:'Progression',avant:(o.progression||0)+'%',apres:'100%'});
+                              const hist = [...(o.historique||[]), {date:new Date().toISOString().split('T')[0],auteur:'Admin',changes}];
+                              try { await api.updateObjectif(o.id, {statut:nextStatut, progression:nextProg, historique:hist}); await reload(); showToast('Statut mis à jour'); } catch(err){ showToast('Erreur: '+err.message); }
+                            }}
+                            style={{padding:'4px 8px',border:'1px solid var(--lavender)',borderRadius:6,fontSize:'0.78rem',fontFamily:'inherit'}}>
+                            {Object.entries(STATUS_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+                          </select>
+                        </td>
+                        <td style={{padding:'8px 12px',minWidth:160}}>
+                          <div style={{display:'flex',alignItems:'center',gap:8}}>
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              value={o.statut==='atteint' ? 100 : (o.progression||0)}
+                              onChange={async e => {
+                                const v = Math.max(0, Math.min(100, parseInt(e.target.value)||0));
+                                if (v === (o.progression||0)) return;
+                                const changes = [{champ:'Progression',avant:(o.progression||0)+'%',apres:v+'%'}];
+                                const hist = [...(o.historique||[]), {date:new Date().toISOString().split('T')[0],auteur:'Admin',changes}];
+                                try { await api.updateObjectif(o.id, {progression:v, historique:hist}); await reload(); } catch(err){ showToast('Erreur: '+err.message); }
+                              }}
+                              disabled={o.statut==='atteint'}
+                              style={{width:58,padding:'4px 6px',border:'1px solid var(--lavender)',borderRadius:6,fontSize:'0.78rem',textAlign:'right',fontFamily:'inherit'}}
+                            />
+                            <span style={{fontSize:'0.72rem',color:'var(--muted)'}}>%</span>
+                            <div style={{flex:1,minWidth:60}}>
+                              <ProgressBar value={o.statut==='atteint'?100:(o.progression||0)} />
+                            </div>
+                          </div>
+                        </td>
+                        <td style={{padding:'8px 12px',fontSize:'0.72rem',color:'var(--muted)'}}>
+                          {fmtDate(o.date_debut)} → {fmtDate(o.date_fin)}
+                        </td>
+                        <td style={{padding:'8px 12px',textAlign:'right'}}>
+                          <button className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} aria-label="Modifier" onClick={()=>{setObjCollabId(c.id);setEditingObj(o.id);setObjForm({titre:o.titre,description:o.description||'',date_debut:o.date_debut||'',date_fin:o.date_fin||'',statut:o.statut,progression:o.progression||0,recurrence:o.recurrence||''});setObjModal(true);}}>✏️</button>
+                          <button className="btn btn-danger btn-sm" style={{padding:'4px 8px',marginLeft:4}} aria-label="Supprimer" onClick={async()=>{if(!window.confirm('Supprimer ?'))return;try{await api.deleteObjectif(o.id);await reload();showToast('Supprimé');}catch(err){showToast('Erreur: '+err.message);}}}>🗑️</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
         <Modal open={objModal} onClose={()=>setObjModal(false)} title={editingObj?'Modifier l\'objectif':'Nouvel objectif'}>
           <div className="form-grid">
             <div className="form-field full"><label>Titre *</label><input value={objForm.titre||''} onChange={e=>setObjForm({...objForm,titre:e.target.value})} /></div>
