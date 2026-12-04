@@ -14,9 +14,6 @@ import { StaffingTimeline } from '../../../components/StaffingTimeline';
  * - Sélecteur d'année
  *
  * Props: collabId (uuid du collab courant), collabs (liste complète pour le dropdown)
- *
- * NB: l'ancien système (temps entries, assignments, missions app) est conservé
- * dans MissionsTab.legacy.jsx pour référence.
  */
 export default function MissionsTab({ collabId, collabs }) {
   const [targetId, setTargetId] = useState(collabId);

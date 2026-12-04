@@ -13,9 +13,6 @@ import { useData } from '../../services/DataContext';
  * - Liste agrégée des projets avec total jours + nb collabs
  * - Pour chaque projet, détail des collabs staffés avec jours cumulés
  * - Édition inline des lignes de staffing (modifier jours, supprimer, réassigner)
- *
- * NB: l'ancienne page admin (missions app, assignments, suivi financier, timeline)
- * est conservée dans Missions.legacy.jsx.
  */
 export default function Missions() {
   const { collabs, showToast } = useData();
