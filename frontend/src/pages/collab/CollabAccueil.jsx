@@ -18,13 +18,28 @@ import Rapport from '../admin/Rapport';
 
 export default function CollabAccueil() {
   const { user: authUser, collabs: authCollabs, isAdmin } = useAuth();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const impersonateId = isAdmin ? (searchParams.get('impersonate') || null) : null;
   const [collabs, setCollabs] = useState([]);
   const [absences, setAbsences] = useState([]);
   const [settings, setSettings] = useState({});
   const [selectedId, setSelectedId] = useState('');
-  const [tab, setTab] = useState('accueil');
+  const validTabs = ['accueil', 'missions', 'feuille-temps', 'evaluations', 'ma-bu', 'rapport', 'objectifs', 'conges', 'management'];
+  const initialTab = validTabs.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'accueil';
+  const [tab, setTab] = useState(initialTab);
+  // Sync tab → URL (sans toucher impersonate ni autres params)
+  const changeTab = (next) => {
+    setTab(next);
+    const sp = new URLSearchParams(searchParams);
+    sp.set('tab', next);
+    setSearchParams(sp, { replace: true });
+  };
+  // Sync URL → tab quand l'utilisateur navigue (deep-link externe)
+  useEffect(() => {
+    const urlTab = searchParams.get('tab');
+    if (urlTab && validTabs.includes(urlTab) && urlTab !== tab) setTab(urlTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
   const [hasScope, setHasScope] = useState(false);
 
   // Détecte si l'utilisateur (ou l'impersonné) a un scope rapport
@@ -33,9 +48,10 @@ export default function CollabAccueil() {
     api.getRapportScope(impersonateId).then(sc => setHasScope(!!sc && (sc.is_admin || (sc.mission_ids && sc.mission_ids.length > 0)))).catch(() => setHasScope(false));
   }, [impersonateId]);
   useEffect(() => {
-    const goHome = () => setTab('accueil');
+    const goHome = () => changeTab('accueil');
     window.addEventListener('collab-go-home', goHome);
     return () => window.removeEventListener('collab-go-home', goHome);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const [loading, setLoading] = useState(true);
@@ -43,8 +59,8 @@ export default function CollabAccueil() {
   const [staffingGlobal, setStaffingGlobal] = useState(null);
   const [isReferent, setIsReferent] = useState(false);
 
-  // Expose setTab for notification navigation
-  useEffect(() => { window.__collabSetTab = setTab; return () => { delete window.__collabSetTab; }; }, []);
+  // Expose changeTab (qui sync aussi l'URL) pour la navigation depuis notifications/layout
+  useEffect(() => { window.__collabSetTab = changeTab; return () => { delete window.__collabSetTab; }; });
 
   // Expose data for notification system in CollabLayout
   useEffect(() => {
@@ -216,6 +232,7 @@ export default function CollabAccueil() {
   // Les objectifs sont visibles pour tous les collabs : l'admin les écrit,
   // chacun les consulte depuis son espace et peut proposer une progression.
   const tabs = [];
+  tabs.push(['accueil', '🏠 Accueil']);
   tabs.push(['missions', '🚀 Mes missions']);
   tabs.push(['feuille-temps', '⏱️ Feuille de temps']);
   tabs.push(['evaluations', '⭐ Mes évaluations']);
@@ -233,11 +250,11 @@ export default function CollabAccueil() {
       {/* Profile card */}
 
       <div style={{display:'flex',alignItems:'center',gap:14,marginBottom:16,background:'var(--bg-highlight)',borderRadius:16,padding:'clamp(14px, 3vw, 24px)',border:'1.5px solid var(--border-highlight)',flexWrap:'wrap'}}>
-        <div onClick={() => setTab('accueil')} style={{cursor:'pointer'}} title="Revenir à l'accueil">
+        <div onClick={() => changeTab('accueil')} style={{cursor:'pointer'}} title="Revenir à l'accueil">
           <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={64} />
         </div>
         <div style={{flex:1,minWidth:0}}>
-          <div onClick={() => setTab('accueil')} style={{fontSize:'1.2rem',fontWeight:700,color:'var(--navy)',cursor:'pointer'}} title="Revenir à l'accueil">{c.prenom} {c.nom}</div>
+          <div onClick={() => changeTab('accueil')} style={{fontSize:'1.2rem',fontWeight:700,color:'var(--navy)',cursor:'pointer'}} title="Revenir à l'accueil">{c.prenom} {c.nom}</div>
           <div style={{fontSize:'0.85rem',color:'var(--muted)',marginTop:2}}>{c.poste}</div>
           {/* Compétences self-tag */}
           <div style={{display:'flex',gap:4,flexWrap:'wrap',marginTop:8}}>
@@ -269,7 +286,7 @@ export default function CollabAccueil() {
 
       <div className="tabs-scroll" style={{display:'flex',gap:6,marginBottom:24,background:'var(--offwhite)',padding:6,borderRadius:12,overflowX:'auto',WebkitOverflowScrolling:'touch'}}>
         {tabs.map(([k,l]) => (
-          <button key={k} onClick={()=>{setTab(k); if(k==='conges') loadAbsences(selectedId);}} style={{position:'relative',flex:'1 0 auto',padding:'10px 14px',borderRadius:10,border:'none',fontFamily:'inherit',fontSize:'0.78rem',fontWeight:700,cursor:'pointer',whiteSpace:'nowrap',background:tab===k?'var(--pink)':'transparent',color:tab===k?'white':'var(--muted)',border:tab===k?'none':'1.5px solid var(--lavender)',boxShadow:tab===k?'0 4px 14px rgba(255,50,133,0.3)':'none'}}>
+          <button key={k} onClick={()=>{changeTab(k); if(k==='conges') loadAbsences(selectedId);}} style={{position:'relative',flex:'1 0 auto',padding:'10px 14px',borderRadius:10,border:'none',fontFamily:'inherit',fontSize:'0.78rem',fontWeight:700,cursor:'pointer',whiteSpace:'nowrap',background:tab===k?'var(--pink)':'transparent',color:tab===k?'white':'var(--muted)',border:tab===k?'none':'1.5px solid var(--lavender)',boxShadow:tab===k?'0 4px 14px rgba(255,50,133,0.3)':'none'}}>
             {l}
             {k==='missions' && <span style={{marginLeft:4,padding:'1px 5px',borderRadius:4,fontSize:'0.55rem',fontWeight:800,background:'#FDE68A',color:'#92400E',verticalAlign:'middle'}}>bêta</span>}
             {k==='management' && pendingCount > 0 && <span style={{position:'absolute',top:-4,right:-4,background:'var(--orange)',color:'white',borderRadius:'50%',width:20,height:20,display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:'0.65rem',fontWeight:800,boxShadow:'0 2px 6px rgba(249,115,22,0.4)'}}>{pendingCount}</span>}
@@ -292,7 +309,7 @@ export default function CollabAccueil() {
             <div style={{display:'flex',flexDirection:'column',gap:8}}>
               {todoEvalCount > 0 && (
                 <button
-                  onClick={()=>setTab('evaluations')}
+                  onClick={()=>changeTab('evaluations')}
                   style={{display:'flex',alignItems:'center',gap:12,padding:'10px 14px',background:'var(--bg-info)',borderRadius:10,cursor:'pointer',border:'none',textAlign:'left',fontFamily:'inherit',width:'100%'}}>
                   <span style={{fontSize:'1.2rem'}}>⭐</span>
                   <div style={{flex:1}}>
@@ -304,7 +321,7 @@ export default function CollabAccueil() {
               )}
               {pendingCount > 0 && (
                 <button
-                  onClick={()=>setTab('management')}
+                  onClick={()=>changeTab('management')}
                   style={{display:'flex',alignItems:'center',gap:12,padding:'10px 14px',background:'var(--bg-warning)',borderRadius:10,cursor:'pointer',border:'none',textAlign:'left',fontFamily:'inherit',width:'100%'}}>
                   <span style={{fontSize:'1.2rem'}}>🔔</span>
                   <div style={{flex:1}}>
