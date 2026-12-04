@@ -1,10 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// NOTE: en prod le service systemd `hp-frontend` lance `vite --host` (mode dev).
-// On désactive l'overlay HMR pour que les erreurs serveur Vite (ex: requêtes bot
-// avec URL malformée → "Invalid URL" dans viteServeStaticMiddleware) ne remontent
-// pas en plein écran chez les 120 users.
+// La prod est servie par nginx sur le build Vite (voir Dockerfile stage runtime)
+// derrière Traefik, donc les settings `server.*` ci-dessous ne touchent que le
+// dev local (npm run dev). L'overlay HMR reste off pour que les erreurs côté
+// Vite dev (ex. URL malformée depuis un bot) ne surgissent pas en plein écran.
 export default defineConfig({
   plugins: [react()],
   server: {

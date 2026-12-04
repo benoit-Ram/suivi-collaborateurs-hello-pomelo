@@ -121,4 +121,4 @@ Tables principales : `collaborateurs`, `objectifs`, `points_suivi`, `absences`, 
 - Les entretiens mensuels sont auto-créés par le DataContext au chargement si absents pour le mois courant
 - Un entretien est verrouillé (non modifiable) après le 5 du mois suivant
 - Lors de la suppression d'un collaborateur manager, proposer la réassignation de ses managés
-- Le VPS de production (`141.94.92.9`) nécessite `--host 0.0.0.0` pour Vite et le binding NestJS
+- La prod est servie en Docker sur DigitalOcean : build Vite statique derrière nginx (voir `frontend/Dockerfile` + `frontend/nginx.conf`), backend NestJS en conteneur, routing Traefik via `rh.pomelo-dev.fr`. Déploiement automatique sur push master via `.github/workflows/deploy.yml`.
