@@ -13,7 +13,6 @@ import Organigramme from './pages/admin/Organigramme';
 import Absences from './pages/admin/Absences';
 import Missions from './pages/admin/Missions';
 import MissionDetail from './pages/admin/MissionDetail';
-import Projets from './pages/admin/Projets';
 import StaffingRequests from './pages/admin/StaffingRequests';
 import Staffing from './pages/admin/Staffing';
 import Rapport from './pages/admin/Rapport';
@@ -65,7 +64,8 @@ function AppContent() {
           <Route path="absences" element={<Absences />} />
           <Route path="missions" element={<Missions />} />
           <Route path="missions/:id" element={<MissionDetail />} />
-          <Route path="projets" element={<Projets />} />
+          <Route path="projets" element={<Navigate to="/admin/missions" replace />} />
+          <Route path="projets/:id" element={<Navigate to="/admin/missions" replace />} />
           <Route path="staffing" element={<Staffing />} />
           <Route path="staffing-requests" element={<StaffingRequests />} />
           <Route path="rapport" element={<Rapport />} />

@@ -726,8 +726,8 @@ function EmptyStateWithImport({ year }) {
             Si tu vois cet écran : soit les imports Napta ne couvrent pas {year}, soit les filtres sont trop restrictifs.
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <a href="/admin/missions" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none' }}>📥 Importer un CSV Napta</a>
-            <a href="/admin/projets" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none' }}>+ Créer un projet natif</a>
+            <a href="/admin/settings" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none' }}>📥 Importer un CSV Napta</a>
+            <a href="/admin/missions" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none' }}>+ Créer une mission</a>
           </div>
         </div>
       </div>

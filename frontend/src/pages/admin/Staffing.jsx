@@ -9,11 +9,10 @@ import { PageHeader, Avatar, Badge, Modal, fmtDate } from '../../components/UI';
  *
  * Vue calendrier collabs × périodes à l'échelle de la boîte entière.
  * Agrège assignments natifs + Napta synthétique + absences, avec filtres
- * transverses (BU, bureau, poste, client, projet, statut), édition inline
+ * transverses (BU, bureau, poste, client, mission, statut), édition inline
  * cellule et modal d'ajout/modification en bloc.
  *
- * NB : complémentaire à /admin/missions (fiche d'une mission avec infos
- * riches) et /admin/projets (CRUD liste des projets + owners).
+ * NB : complémentaire à /admin/missions (liste et fiche riche).
  */
 export default function Staffing() {
   const { showToast } = useData();

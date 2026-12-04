@@ -186,20 +186,20 @@ export default function Dashboard() {
         <div className="card" style={{marginBottom:24,borderLeft:'4px solid var(--blue)',padding:'20px 24px'}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}>
             <h3 style={{fontSize:'0.85rem',fontWeight:700,color:'var(--navy)',textTransform:'uppercase'}}>🚀 Missions ({missionStats.active} en cours)</h3>
-            <button className="btn btn-ghost btn-sm" onClick={()=>navigate('/admin/projets')}>Voir tout →</button>
+            <button className="btn btn-ghost btn-sm" onClick={()=>navigate('/admin/missions')}>Voir tout →</button>
           </div>
           {missionStats.nonStaffed > 0 && missionStats.hasData && (
             <div style={{display:'flex',alignItems:'center',gap:8,padding:'10px 12px',borderRadius:10,marginBottom:6,background:'var(--bg-info)'}}>
               <span>👤</span>
               <span style={{flex:1,fontSize:'0.82rem',fontWeight:600,color:'var(--text-info)'}}>{missionStats.nonStaffed} collaborateur{missionStats.nonStaffed>1?'s':''} non staffé{missionStats.nonStaffed>1?'s':''}</span>
-              <button className="btn btn-primary btn-sm" onClick={()=>navigate('/admin/projets')}>+ Staffer</button>
+              <button className="btn btn-primary btn-sm" onClick={()=>navigate('/admin/missions')}>+ Staffer</button>
               <button className="btn btn-ghost btn-sm" onClick={()=>navigate('/admin/collaborateurs')}>Liste</button>
             </div>
           )}
           {missionAlerts.map((a,i) => (
             <div key={i} style={{display:'flex',alignItems:'center',gap:8,padding:'10px 12px',borderRadius:10,marginBottom:6,fontSize:'0.82rem',fontWeight:600,background:a.type==='danger'?'var(--bg-danger)':'var(--bg-warning)',color:a.type==='danger'?'var(--text-danger)':'var(--text-warning)'}}>
               <span>{a.icon}</span><span style={{flex:1}}>{a.text}</span>
-              <button className="btn btn-ghost btn-sm" onClick={()=>navigate(`/admin/projets?id=${a.id}`)}>Ouvrir →</button>
+              <button className="btn btn-ghost btn-sm" onClick={()=>navigate(`/admin/missions/${a.id}`)}>Ouvrir →</button>
             </div>
           ))}
         </div>
