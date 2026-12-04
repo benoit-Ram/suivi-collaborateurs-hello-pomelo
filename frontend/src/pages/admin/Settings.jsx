@@ -3,7 +3,15 @@ import { useData } from '../../services/DataContext';
 import { useAuth } from '../../services/AuthContext';
 import { api } from '../../services/api';
 import { PageHeader, Badge, Avatar, Modal, fmtDate, DEFAULT_ABSENCE_TYPES } from '../../components/UI';
-import { generateGuideAdmin, generateGuideCollab } from '../../components/GuidePDF';
+// GuidePDF est lourd (~62 KB source) : chargé uniquement au clic du bouton.
+const openGuideAdmin = async () => {
+  const { generateGuideAdmin } = await import('../../components/GuidePDF');
+  generateGuideAdmin();
+};
+const openGuideCollab = async () => {
+  const { generateGuideCollab } = await import('../../components/GuidePDF');
+  generateGuideCollab();
+};
 
 const DEFAULT_MISSION_ROLES = [
   { label: 'Directeur Projet', tjm: 900 },
@@ -190,8 +198,8 @@ export default function Settings() {
       <div className="card" style={{marginBottom:24}}>
         <p style={{color:'var(--muted)',fontSize:'0.82rem',marginBottom:14}}>Generez les guides au format PDF pour vos equipes. Un document HTML s'ouvrira dans un nouvel onglet — utilisez <strong>Ctrl+P</strong> pour l'imprimer ou le sauvegarder en PDF.</p>
         <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
-          <button className="btn btn-primary" onClick={generateGuideAdmin}>📥 Guide Administrateur</button>
-          <button className="btn btn-navy" onClick={generateGuideCollab}>📥 Guide Collaborateur</button>
+          <button className="btn btn-primary" onClick={openGuideAdmin}>📥 Guide Administrateur</button>
+          <button className="btn btn-navy" onClick={openGuideCollab}>📥 Guide Collaborateur</button>
         </div>
       </div>
 

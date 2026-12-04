@@ -2,7 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth } from '../../services/AuthContext';
 import { fmtDate, useDarkMode } from '../../components/UI';
-import { generateGuideCollab } from '../../components/GuidePDF';
+// GuidePDF est lourd (~62 KB source) : chargé uniquement au clic du bouton.
+const openGuideCollab = async () => {
+  const { generateGuideCollab } = await import('../../components/GuidePDF');
+  generateGuideCollab();
+};
 import { api } from '../../services/api';
 
 /** Compute relative time label in French */
@@ -155,7 +159,7 @@ export default function CollabLayout() {
               {dark ? '☀️' : '🌙'}
             </button>
             {/* Guide PDF */}
-            <button onClick={generateGuideCollab} title="Guide utilisateur" aria-label="Guide utilisateur"
+            <button onClick={openGuideCollab} title="Guide utilisateur" aria-label="Guide utilisateur"
               style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', width: 36, height: 36, borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.85rem', flexShrink: 0, transition: 'all 0.15s' }}
               onMouseOver={e => e.currentTarget.style.background = 'rgba(255,50,133,0.3)'}
               onMouseOut={e => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}>
