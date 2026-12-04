@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useAuth } from '../../services/AuthContext';
+import { useData } from '../../services/DataContext';
 import { Avatar, Badge, ProgressBar, EmptyState, FadeIn, Skeleton, fmtDate, calculateSolde, getAbsenceDays, STATUS_LABELS, STATUS_COLORS } from '../../components/UI';
 import { getBuObjectives } from './utils/questions';
 import ObjCard from './components/ObjCard';
@@ -18,6 +19,7 @@ import Rapport from '../admin/Rapport';
 
 export default function CollabAccueil() {
   const { user: authUser, collabs: authCollabs, isAdmin } = useAuth();
+  const { showToast } = useData();
   const [searchParams, setSearchParams] = useSearchParams();
   const impersonateId = isAdmin ? (searchParams.get('impersonate') || null) : null;
   const [collabs, setCollabs] = useState([]);
@@ -306,7 +308,7 @@ export default function CollabAccueil() {
                 {comp}
                 <button onClick={async()=>{
                   const next = (c.competences||[]).filter(x=>x!==comp);
-                  try { await api.updateCollaborateur(c.id,{competences:next}); const data=await api.getCollaborateurs(); setCollabs(data||[]); } catch(e) { alert('Erreur: '+e.message); }
+                  try { await api.updateCollaborateur(c.id,{competences:next}); const data=await api.getCollaborateurs(); setCollabs(data||[]); } catch(e) { showToast('Erreur : '+e.message); }
                 }} style={{background:'none',border:'none',cursor:'pointer',color:'var(--text-info)',fontSize:'0.7rem',padding:0,lineHeight:1}}>×</button>
               </span>
             ))}
@@ -316,7 +318,7 @@ export default function CollabAccueil() {
               return <select onChange={async(e)=>{
                 const val = e.target.value; if (!val) return;
                 const next = [...(c.competences||[]), val];
-                try { await api.updateCollaborateur(c.id,{competences:next}); const data=await api.getCollaborateurs(); setCollabs(data||[]); } catch(err) { alert('Erreur: '+err.message); }
+                try { await api.updateCollaborateur(c.id,{competences:next}); const data=await api.getCollaborateurs(); setCollabs(data||[]); } catch(err) { showToast('Erreur : '+err.message); }
                 e.target.value = '';
               }} style={{padding:'2px 6px',borderRadius:6,fontSize:'0.68rem',border:'1px dashed var(--lavender)',background:'transparent',color:'var(--muted)',cursor:'pointer'}}>
                 <option value="">+ Compétence</option>

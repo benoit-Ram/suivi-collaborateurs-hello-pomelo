@@ -94,8 +94,8 @@ FRONTEND_URL=http://localhost:3000   # Pour CORS
 ### Gestion des erreurs
 
 - Les appels API dans les composants doivent toujours être wrappés dans `try/catch`
-- Utiliser `showToast('message')` (via DataContext) pour le feedback utilisateur dans les pages admin
-- Utiliser `alert()` pour les erreurs critiques dans le portail collab (pas de toast disponible)
+- Utiliser `showToast('message')` (via DataContext) pour le feedback utilisateur, admin comme collab (le `<Toast>` global est monté dans `App.jsx` au-dessus des Routes, donc visible partout)
+- Pour les confirmations destructives, utiliser `<ConfirmModal>` de `components/UI.jsx` plutôt que `window.confirm()` : rendu cohérent avec le reste de l'app et accessible en dark mode
 - Ne jamais laisser un `catch(e) {}` vide — au minimum logger avec `console.error`
 
 ### CSS & Dark mode

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../../../services/api';
+import { useData } from '../../../services/DataContext';
 
 /**
  * Feuille de temps — vue hebdomadaire par projet.
@@ -54,6 +55,7 @@ const STATUT_CONFIG = {
 };
 
 export default function FeuilleTempsTab({ currentCollab }) {
+  const { showToast } = useData();
   const [weekStart, setWeekStart] = useState(startOfWeek(new Date()));
   const [weekEnd, setWeekEnd] = useState(() => { const d = new Date(startOfWeek(new Date())); d.setDate(d.getDate() + 4); return d; });
   const [naptaRows, setNaptaRows] = useState(null);
@@ -114,7 +116,7 @@ export default function FeuilleTempsTab({ currentCollab }) {
     try {
       await api.upsertSetting(`feuille_temps:${currentCollab.id}`, nextStored);
     } catch (e) {
-      alert('Erreur sauvegarde : ' + (e.message || e));
+      showToast('Erreur sauvegarde : ' + (e.message || e));
     } finally { setSaving(false); }
   };
 

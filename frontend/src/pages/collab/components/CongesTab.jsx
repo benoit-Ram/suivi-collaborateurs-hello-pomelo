@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../../../services/api';
 import { useData } from '../../../services/DataContext';
-import { Badge, FadeIn, Modal, fmtDate, countWorkDays, absenceDays, ABS_TYPES, getAbsenceTypes, absenceDeductsSolde } from '../../../components/UI';
+import { Badge, FadeIn, Modal, ConfirmModal, fmtDate, countWorkDays, absenceDays, ABS_TYPES, getAbsenceTypes, absenceDeductsSolde } from '../../../components/UI';
 import LeaveCalendar from './LeaveCalendar';
 import TeamCalendar from './TeamCalendar';
 
@@ -16,6 +16,7 @@ function CongesTab({ c, absences, solde, onReload, settings }) {
   const [cancelMotif, setCancelMotif] = useState('');
   const [cancelLoading, setCancelLoading] = useState(false);
   const [editingId, setEditingId] = useState(null); // editing a pending request
+  const [deleteId, setDeleteId] = useState(null); // confirm deletion of a pending request
 
   const submitCancel = async () => {
     if (!cancelMotif.trim()) return;
@@ -140,7 +141,7 @@ function CongesTab({ c, absences, solde, onReload, settings }) {
               <Badge type={a.statut==='annulation_demandee'?'pink':'orange'}>{a.statut==='annulation_demandee'?'🔄 Annulation':'⏳ En attente'}</Badge>
               {a.statut==='en_attente' && <div style={{display:'flex',gap:4}}>
                 <button className="btn btn-ghost btn-sm" style={{padding:'4px 10px',fontSize:'0.68rem'}} onClick={()=>{setEditingId(a.id);setForm({type:a.type,date_debut:a.date_debut,date_fin:a.date_fin,demi_journee:a.demi_journee||'',commentaire:a.commentaire||''});window.scrollTo({top:0,behavior:'smooth'});}}>✏️ Modifier</button>
-                <button className="btn btn-danger btn-sm" style={{padding:'4px 10px',fontSize:'0.68rem'}} onClick={async()=>{if(!confirm('Supprimer cette demande ?'))return;try{await api.deleteAbsence(a.id);onReload();}catch(e){setError('Erreur: '+e.message);}}}>✕</button>
+                <button className="btn btn-danger btn-sm" style={{padding:'4px 10px',fontSize:'0.68rem'}} onClick={()=>setDeleteId(a.id)}>✕</button>
               </div>}
             </div>
           </div>
@@ -159,6 +160,17 @@ function CongesTab({ c, absences, solde, onReload, settings }) {
           <button className="btn btn-danger" onClick={submitCancel} disabled={cancelLoading||!cancelMotif.trim()}>{cancelLoading?'⏳...':'Demander l\'annulation'}</button>
         </div>
       </Modal>
+
+      {/* Delete confirmation (pending request) */}
+      <ConfirmModal
+        open={!!deleteId}
+        onClose={()=>setDeleteId(null)}
+        onConfirm={async()=>{
+          try { await api.deleteAbsence(deleteId); onReload(); }
+          catch(e) { setError('Erreur : '+e.message); showToast('Erreur : '+e.message); }
+        }}
+        message="Supprimer cette demande de congé ?"
+      />
 
       {/* Historique (approuvés + refusés) */}
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>

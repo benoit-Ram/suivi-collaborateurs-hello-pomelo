@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../../services/api';
+import { useData } from '../../../services/DataContext';
 import { Badge, ProgressBar, STATUS_COLORS, STATUS_LABELS, fmtDate } from '../../../components/UI';
 
 export default function ObjCard({ o, i, collabId, managerId }) {
+  const { showToast } = useData();
   const pct = o.statut==='atteint'?100:(o.progression||0);
   const colors = { 'en-cours':'linear-gradient(90deg,var(--pink),var(--blue))', 'atteint':'var(--green)', 'non-atteint':'var(--orange)', 'en-attente':'var(--lavender)' };
   const hist = o.historique || [];
@@ -38,7 +40,7 @@ export default function ObjCard({ o, i, collabId, managerId }) {
       setSent(true);
       setShowForm(false);
       setComment('');
-    } catch(e) { alert('Erreur: ' + e.message); }
+    } catch(e) { showToast('Erreur : ' + e.message); }
     setSubmitting(false);
   };
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../../services/api';
 import { useData } from '../../../services/DataContext';
-import { Avatar, Badge, Modal, ProgressBar, EmptyState, fmtDate, absenceDays, ABS_TYPES, ABS_STATUTS, STATUS_COLORS, STATUS_LABELS } from '../../../components/UI';
+import { Avatar, Badge, Modal, ConfirmModal, ProgressBar, EmptyState, fmtDate, absenceDays, ABS_TYPES, ABS_STATUTS, STATUS_COLORS, STATUS_LABELS } from '../../../components/UI';
 import { StaffingConflict } from '../../../components/StaffingConflict';
 import ManagerTeamCalendar from './ManagerTeamCalendar';
 
@@ -43,6 +43,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
   const [objModal, setObjModal] = useState(false);
   const [editingObj, setEditingObj] = useState(null);
   const [objForm, setObjForm] = useState({});
+  const [deleteObjId, setDeleteObjId] = useState(null);
 
   const loadMemberAbs = async (id) => { const data = await api.getAbsences({collaborateur_id:id}); setMemberAbs(data||[]); };
   const managerName = manager.prenom+' '+manager.nom;
@@ -235,8 +236,10 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
     }
   };
 
-  const deleteObj = async (oid) => {
-    if (!window.confirm('Supprimer ?')) return;
+  const deleteObj = (oid) => setDeleteObjId(oid);
+  const confirmDeleteObj = async () => {
+    const oid = deleteObjId;
+    if (!oid) return;
     try {
       await api.deleteObjectif(oid);
       const fresh = await api.getCollaborateur(m.id);
@@ -353,6 +356,13 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
           <button className="btn btn-danger" onClick={submitRefuse} disabled={refuseLoading || !refuseMotif.trim()}>{refuseLoading ? '⏳ En cours...' : '✕ Refuser'}</button>
         </div>
       </Modal>
+
+      <ConfirmModal
+        open={!!deleteObjId}
+        onClose={()=>setDeleteObjId(null)}
+        onConfirm={confirmDeleteObj}
+        message="Supprimer cet objectif ?"
+      />
     </div>
   );
 }

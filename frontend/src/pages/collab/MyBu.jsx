@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader, Avatar, Badge, StatCard, EmptyState, Modal, fmtDate } from '../../components/UI';
 import { api } from '../../services/api';
 import { useAuth } from '../../services/AuthContext';
+import { useData } from '../../services/DataContext';
 import StaffingModifyModal from '../../components/StaffingModifyModal';
 
 /**
@@ -20,6 +21,7 @@ export default function MyBu() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { isAdmin, user } = useAuth();
+  const { showToast } = useData();
   const impersonateId = isAdmin ? searchParams.get('impersonate') : null;
   const [data, setData] = useState(null);
   const [year, setYear] = useState(new Date().getFullYear());
@@ -59,7 +61,7 @@ export default function MyBu() {
       const mission = await api.getMission(projetId);
       setModifyMission(mission);
     } catch (e) {
-      alert('Erreur : ' + (e?.message || 'Impossible de charger le projet'));
+      showToast('Erreur : ' + (e?.message || 'Impossible de charger la mission'));
     }
   };
 
@@ -145,7 +147,7 @@ export default function MyBu() {
         mission={modifyMission}
         collabs={allCollabs}
         demandeurId={demandeurId}
-        onSubmitted={() => { setMyReqReload(n => n + 1); alert('✓ Demande envoyée à l\'admin'); }}
+        onSubmitted={() => { setMyReqReload(n => n + 1); showToast('Demande envoyée à l\'admin'); }}
       />
 
       {showMyReq && (
