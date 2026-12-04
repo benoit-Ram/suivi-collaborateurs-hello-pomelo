@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
-import { Avatar, Badge, ProgressBar, EmptyState, Modal, FadeIn, Tabs, fmtDate, STATUS_LABELS, STATUS_COLORS } from '../../components/UI';
+import { Avatar, Badge, ProgressBar, EmptyState, Modal, FadeIn, Tabs, fmtDate, STATUS_LABELS, STATUS_COLORS, calculateSolde } from '../../components/UI';
 import SynthesePDFModal from '../../components/SynthesePDFModal';
 import { StaffingTimeline } from '../../components/StaffingTimeline';
 
@@ -21,8 +21,22 @@ function exportCollabCSV(c, getManagerName, buNom) {
 export default function CollabProfile() {
   const { id } = useParams();
   const { collabs, absences, settings, showToast, getManagerName, reload } = useData();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [pdfModal, setPdfModal] = useState(false);
-  const [tab, setTab] = useState('objectifs');
+  const validTabs = ['objectifs', 'missions', 'onboarding'];
+  const initialTab = validTabs.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'objectifs';
+  const [tab, setTab] = useState(initialTab);
+  const changeTab = (next) => {
+    setTab(next);
+    const sp = new URLSearchParams(searchParams);
+    sp.set('tab', next);
+    setSearchParams(sp, { replace: true });
+  };
+  useEffect(() => {
+    const urlTab = searchParams.get('tab');
+    if (urlTab && validTabs.includes(urlTab) && urlTab !== tab) setTab(urlTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
   const [objModal, setObjModal] = useState(false);
   const [objForm, setObjForm] = useState({});
   const [editingObj, setEditingObj] = useState(null);
@@ -90,13 +104,14 @@ export default function CollabProfile() {
         <div style={{ flex:1 }}>
           <div style={{ fontSize:'1.3rem', fontWeight:700, color:'var(--navy)' }}>{c.prenom} {c.nom}</div>
           <div style={{ fontSize:'0.88rem', color:'var(--muted)', marginTop:2 }}>{c.poste}</div>
+          <StatusChip c={c} absences={absences} settings={settings} onGoTab={() => changeTab('missions')} navigate={navigate} />
           <div style={{ display:'flex', gap:14, flexWrap:'wrap', marginTop:10, fontSize:'0.78rem', color:'var(--muted)', fontWeight:600 }}>
             {c.email && <span>✉️ {c.email}</span>}
             {c.date_entree && <span>📅 {fmtDate(c.date_entree)}</span>}
             {c.bureau && <span>🏢 {c.bureau}</span>}
-            {buNom && <span>👥 {buNom}</span>}
+            {buNom && <LinkSpan title="Filtrer la liste des collaborateurs sur cette BU" onClick={() => navigate(`/admin/collaborateurs?bu=${c.bu_id}`)}>👥 {buNom}</LinkSpan>}
             {c.contrat && <span>📄 {c.contrat}</span>}
-            {manager && <span>👔 {manager}</span>}
+            {manager && c.manager_id && <LinkSpan title="Ouvrir la fiche du manager" onClick={() => navigate(`/admin/collaborateurs/${c.manager_id}`)}>👔 {manager}</LinkSpan>}
             {c.date_fin_essai && <span>⏰ Fin PE: {fmtDate(c.date_fin_essai)}</span>}
             {c.google_drive && <a href={c.google_drive} target="_blank" rel="noreferrer" style={{color:'var(--blue)'}}>📁 Drive</a>}
           </div>
@@ -113,7 +128,7 @@ export default function CollabProfile() {
         </div>
       </div>
 
-      <Tabs items={tabs} active={tab} onChange={setTab} />
+      <Tabs items={tabs} active={tab} onChange={changeTab} />
 
       {tab === 'objectifs' && <FadeIn><div>
         <div style={{ display:'flex', justifyContent:'flex-end', marginBottom:16 }}><button className="btn btn-primary btn-sm" onClick={openAddObj}>+ Objectif</button></div>
@@ -299,5 +314,101 @@ function CollabMissionsTab({ collabId }) {
       </div>
       <StaffingTimeline collabId={collabId} year={year} />
     </div>
+  );
+}
+
+/**
+ * Status-chip : une ligne compacte qui résume l'état RH du collab.
+ * Chaque chip peut être cliquable vers l'onglet ou la page utile.
+ */
+function StatusChip({ c, absences, settings, onGoTab, navigate }) {
+  const [staffing, setStaffing] = useState(null); // { pct, count } mois courant
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getAssignments({ collaborateur_id: c.id })
+      .then(all => {
+        if (cancelled) return;
+        const now = new Date();
+        const yy = now.getFullYear(), mm = now.getMonth();
+        const monthStart = `${yy}-${String(mm + 1).padStart(2, '0')}-01`;
+        const monthEnd = new Date(yy, mm + 1, 0).toISOString().slice(0, 10);
+        const active = (all || []).filter(a => {
+          const aEnd = a.date_fin || '9999-12-31';
+          return a.date_debut <= monthEnd && aEnd >= monthStart;
+        });
+        const totalPct = active.reduce((s, a) => s + (Number(a.taux_staffing) || 0), 0);
+        setStaffing({ pct: Math.round(totalPct), count: active.length });
+      })
+      .catch(() => { if (!cancelled) setStaffing({ pct: 0, count: 0 }); });
+    return () => { cancelled = true; };
+  }, [c.id]);
+
+  const myAbs = (absences || []).filter(a => a.collaborateur_id === c.id);
+  const solde = calculateSolde(c, myAbs, settings).solde;
+  const pending = myAbs.filter(a => a.statut === 'en_attente' || a.statut === 'annulation_demandee').length;
+  const today = new Date();
+  const peDate = c.date_fin_essai ? new Date(c.date_fin_essai) : null;
+  const peDaysLeft = peDate ? Math.round((peDate - today) / 86400000) : null;
+  const pePending = peDaysLeft != null && peDaysLeft >= 0 && peDaysLeft <= 90;
+
+  const monthShort = new Date().toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '');
+  const staffColor = staffing == null ? 'var(--muted)'
+    : staffing.pct > 100 ? 'var(--text-danger)'
+    : staffing.pct >= 80 ? 'var(--text-success)'
+    : staffing.pct >= 40 ? 'var(--navy)'
+    : 'var(--text-warning)';
+
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
+      <Chip bg="var(--bg-success)" color="var(--text-success)">● Actif</Chip>
+      {pePending && (
+        <Chip bg="var(--bg-warning)" color="var(--text-warning)" title={`Fin de période d'essai dans ${peDaysLeft}j`}>
+          ⏰ PE → {fmtDate(c.date_fin_essai)}
+        </Chip>
+      )}
+      <Chip bg="var(--offwhite)" color={staffColor} onClick={onGoTab} title="Voir le détail des missions">
+        🚀 {staffing == null ? '…' : `${staffing.pct}% staffé ${monthShort}`}
+      </Chip>
+      <Chip bg="var(--offwhite)" color="var(--navy)" title="Solde de congés estimé à ce jour">
+        🏖️ Solde {solde}j
+      </Chip>
+      {pending > 0 && (
+        <Chip bg="var(--bg-warning)" color="var(--text-warning)" onClick={() => navigate('/admin/absences')} title="Voir les demandes en attente">
+          ⏳ {pending} en attente
+        </Chip>
+      )}
+    </div>
+  );
+}
+
+function Chip({ children, bg, color, onClick, title }) {
+  const common = {
+    padding: '3px 8px', borderRadius: 999, fontSize: '0.72rem', fontWeight: 700,
+    background: bg, color, border: '1px solid transparent',
+    fontFamily: 'inherit',
+  };
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} title={title}
+        style={{ ...common, cursor: 'pointer' }}>
+        {children}
+      </button>
+    );
+  }
+  return <span style={common} title={title}>{children}</span>;
+}
+
+/** Span cliquable, même style que les infos du header. */
+function LinkSpan({ children, onClick, title }) {
+  return (
+    <button type="button" onClick={onClick} title={title}
+      style={{
+        background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+        color: 'inherit', fontFamily: 'inherit', fontSize: 'inherit',
+        fontWeight: 'inherit', textDecoration: 'underline', textUnderlineOffset: 2,
+      }}>
+      {children}
+    </button>
   );
 }

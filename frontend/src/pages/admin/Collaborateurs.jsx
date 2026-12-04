@@ -18,10 +18,13 @@ export default function Collaborateurs() {
   const [form, setForm] = useState({});
   const [businessUnits, setBusinessUnits] = useState([]);
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const buFilter = searchParams.get('bu') || '';
 
   useEffect(() => { api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([])); }, []);
   const buById = useMemo(() => Object.fromEntries((businessUnits||[]).map(b => [b.id, b])), [businessUnits]);
+  const buFilterNom = buFilter ? (buById[buFilter]?.nom) : null;
+  const clearBuFilter = () => { const sp = new URLSearchParams(searchParams); sp.delete('bu'); setSearchParams(sp, { replace: true }); };
 
   // Auto-open edit modal from URL param
   useEffect(() => {
@@ -35,7 +38,9 @@ export default function Collaborateurs() {
   const sort = (key) => { if (sortKey === key) setSortAsc(!sortAsc); else { setSortKey(key); setSortAsc(true); } };
   const sortIcon = (key) => sortKey === key ? (sortAsc ? ' ▲' : ' ▼') : ' ↕';
 
-  let list = collabs.filter(c => !search || (c.prenom+' '+c.nom+' '+c.poste+' '+(c.email||'')).toLowerCase().includes(search.toLowerCase()));
+  let list = collabs
+    .filter(c => !buFilter || c.bu_id === buFilter)
+    .filter(c => !search || (c.prenom+' '+c.nom+' '+c.poste+' '+(c.email||'')).toLowerCase().includes(search.toLowerCase()));
   list = [...list].sort((a, b) => {
     let va, vb;
     if (sortKey === 'nom') { va = (a.nom||'').toLowerCase(); vb = (b.nom||'').toLowerCase(); }
@@ -89,6 +94,10 @@ export default function Collaborateurs() {
   return (
     <div>
       <PageHeader title="Collaborateurs" subtitle="Gérer les membres de l'équipe" />
+      {buFilter && <div style={{ marginBottom: 10, padding: '6px 12px', background: 'var(--bg-info)', color: 'var(--text-info)', borderRadius: 8, fontSize: '0.82rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+        🔎 Filtré sur BU : {buFilterNom || buFilter}
+        <button type="button" onClick={clearBuFilter} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontWeight: 700, fontSize: '0.9rem', padding: 0 }} title="Retirer le filtre">✕</button>
+      </div>}
       <div style={{ display:'flex', justifyContent:'space-between', gap:10, marginBottom:16, flexWrap:'wrap' }}>
         <input type="text" placeholder="🔍 Rechercher..." value={search} onChange={e => setSearch(e.target.value)}
           style={{ flex:1, maxWidth:400, border:'1.5px solid var(--lavender)', borderRadius:10, padding:'10px 16px', fontFamily:'inherit', fontSize:'0.9rem', outline:'none', background:'var(--offwhite)', color:'var(--navy)' }} />
