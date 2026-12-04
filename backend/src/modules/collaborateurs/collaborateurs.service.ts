@@ -116,8 +116,7 @@ export class CollaborateursService {
    * transaction avant de supprimer le collab.
    *
    * Règles :
-   * - Historique perso (objectifs, points_suivi, objectif_requests du collab,
-   *   time_entries) → supprimés.
+   * - Historique perso (objectifs, points_suivi, time_entries) → supprimés.
    * - Liens d'audit/attribution (created_by, demandeur_id, traite_par,
    *   valide_par_collab_id, referent_id client, responsable_id mission,
    *   manager_id/valideur_conges_id sur d'autres collabs, directeur_id BU)
@@ -220,9 +219,6 @@ export class CollaborateursService {
         await trx.deleteFrom('time_entries').where('collaborateur_id', '=', id).execute();
         if (hasCol('points_suivi', 'collaborateur_id')) {
           await sql`DELETE FROM points_suivi WHERE collaborateur_id = ${id}`.execute(trx);
-        }
-        if (hasCol('objectif_requests', 'manager_id')) {
-          await sql`UPDATE objectif_requests SET manager_id = NULL WHERE manager_id = ${id}`.execute(trx);
         }
 
         // 3) Rôles manager / valideur chez d'autres collabs → NULL.

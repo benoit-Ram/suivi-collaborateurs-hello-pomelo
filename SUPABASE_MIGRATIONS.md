@@ -334,6 +334,26 @@ ALTER TABLE collaborateurs ALTER COLUMN missions_access SET DEFAULT false;
 Côté settings, les questions `questions_manager` / `questions_collab` acceptent un champ optionnel
 `groupes: ['staffable'] | ['support'] | ['staffable','support']`. Absence du champ = visible par tous.
 
+## Migration v22 — Simplification des objectifs
+
+À appliquer après le déploiement du backend v22+ (les colonnes et la
+table ne sont plus lues par l'app).
+
+```sql
+-- Les objectifs n'ont plus de progression ni de récurrence.
+-- Le statut (en-cours, atteint, non-atteint, en-attente) suffit.
+-- L'index d'unicité sur (parent_id, periode) part avec les colonnes.
+DROP INDEX IF EXISTS uniq_objectif_parent_periode;
+ALTER TABLE objectifs DROP COLUMN IF EXISTS progression;
+ALTER TABLE objectifs DROP COLUMN IF EXISTS recurrence;
+ALTER TABLE objectifs DROP COLUMN IF EXISTS parent_id;
+ALTER TABLE objectifs DROP COLUMN IF EXISTS periode;
+
+-- La table objectif_requests portait les propositions de progression
+-- validées par le manager. Le workflow disparaît en même temps.
+DROP TABLE IF EXISTS objectif_requests;
+```
+
 ## Migration v15 — Demandes de staffing
 
 ```sql

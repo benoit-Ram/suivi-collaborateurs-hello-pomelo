@@ -15,7 +15,7 @@ set -euo pipefail
 SOURCE_URL="${SUPABASE_DB_URL:?SUPABASE_DB_URL requis (postgres://postgres:...@db.xxx.supabase.co:5432/postgres)}"
 TARGET_URL="${DO_DB_URL:?DO_DB_URL requis (postgres://doadmin:...@xxx.db.ondigitalocean.com:25060/suivi_collaborateurs?sslmode=require)}"
 DUMP_FILE="${DUMP_FILE:-/tmp/suivi-collaborateurs-$(date +%Y%m%d-%H%M%S).dump}"
-TABLES="${TABLES:-public.collaborateurs public.clients public.missions public.objectifs public.points_suivi public.absences public.objectif_requests public.activity_log public.assignments public.time_entries public.staffing_requests public.settings}"
+TABLES="${TABLES:-public.collaborateurs public.clients public.missions public.objectifs public.points_suivi public.absences public.activity_log public.assignments public.time_entries public.staffing_requests public.settings}"
 
 echo "─────────────────────────────────────────────────"
 echo " Migration Supabase → DO Managed PostgreSQL"

@@ -116,22 +116,13 @@ CREATE TABLE IF NOT EXISTS public.objectifs (
   description text,
   echeance date,
   statut text DEFAULT 'en-attente',
-  progression integer DEFAULT 0,
   created_at timestamptz DEFAULT now(),
   date_debut date,
   date_fin date,
-  recurrence text,
-  historique jsonb DEFAULT '[]'::jsonb,
-  parent_id uuid REFERENCES public.objectifs(id) ON DELETE SET NULL,
-  periode text
+  historique jsonb DEFAULT '[]'::jsonb
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uniq_objectif_parent_periode
-  ON public.objectifs (parent_id, periode)
-  WHERE parent_id IS NOT NULL AND periode IS NOT NULL;
-
 CREATE INDEX IF NOT EXISTS idx_objectifs_collaborateur_id ON public.objectifs(collaborateur_id);
-CREATE INDEX IF NOT EXISTS idx_objectifs_parent_id ON public.objectifs(parent_id);
 
 -- ═══════════════════════════════════════════════════════════════
 -- 5. POINTS_SUIVI (entretiens RH)
@@ -181,27 +172,7 @@ CREATE INDEX IF NOT EXISTS idx_absences_statut ON public.absences(statut);
 CREATE INDEX IF NOT EXISTS idx_absences_dates ON public.absences(date_debut, date_fin);
 
 -- ═══════════════════════════════════════════════════════════════
--- 7. OBJECTIF_REQUESTS
--- ═══════════════════════════════════════════════════════════════
-CREATE TABLE IF NOT EXISTS public.objectif_requests (
-  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
-  objectif_id uuid REFERENCES public.objectifs(id) ON DELETE CASCADE,
-  collaborateur_id uuid REFERENCES public.collaborateurs(id) ON DELETE CASCADE,
-  manager_id uuid REFERENCES public.collaborateurs(id),
-  type text NOT NULL,
-  data jsonb,
-  statut text DEFAULT 'en_attente',
-  motif text,
-  motif_refus text,
-  created_at timestamptz DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS idx_objectif_requests_objectif_id ON public.objectif_requests(objectif_id);
-CREATE INDEX IF NOT EXISTS idx_objectif_requests_collaborateur_id ON public.objectif_requests(collaborateur_id);
-CREATE INDEX IF NOT EXISTS idx_objectif_requests_statut ON public.objectif_requests(statut);
-
--- ═══════════════════════════════════════════════════════════════
--- 8. ACTIVITY_LOG
+-- 7. ACTIVITY_LOG
 -- ═══════════════════════════════════════════════════════════════
 CREATE TABLE IF NOT EXISTS public.activity_log (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,

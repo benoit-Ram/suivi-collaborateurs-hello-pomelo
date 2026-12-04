@@ -20,7 +20,6 @@ export interface Database {
   missions: MissionsTable;
   objectifs: ObjectifsTable;
   absences: AbsencesTable;
-  objectif_requests: ObjectifRequestsTable;
   activity_log: ActivityLogTable;
   assignments: AssignmentsTable;
   time_entries: TimeEntriesTable;
@@ -177,14 +176,10 @@ export interface ObjectifsTable {
   description: string | null;
   echeance: PgDate | null;
   statut: Generated<string>;
-  progression: Generated<number>;
   created_at: Generated<Date>;
   date_debut: PgDate | null;
   date_fin: PgDate | null;
-  recurrence: string | null;
   historique: Generated<any[] | any>;
-  parent_id: string | null;
-  periode: string | null;
 }
 
 export interface AbsencesTable {
@@ -201,19 +196,6 @@ export interface AbsencesTable {
   approved_by: string | null;
   approved_at: Date | null;
   commentaire_annulation: string | null;
-}
-
-export interface ObjectifRequestsTable {
-  id: Generated<string>;
-  objectif_id: string | null;
-  collaborateur_id: string | null;
-  manager_id: string | null;
-  type: string;
-  data: any | null;
-  statut: Generated<string>;
-  motif: string | null;
-  motif_refus: string | null;
-  created_at: Generated<Date>;
 }
 
 export interface ActivityLogTable {
