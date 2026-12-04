@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Avatar } from '../../components/UI';
+import { Avatar } from './UI';
 
 // Dimensions d'une carte collab
 const CARD_W = 180;

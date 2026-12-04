@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
 import { Avatar, PageHeader, Modal, escapeHtml } from '../../components/UI';
-import OrgChart from './OrgChart';
+import OrgChart from '../../components/OrgChart';
 
 function TreeNode({ c, childrenMap, depth, navigate }) {
   const children = childrenMap[c.id] || [];
