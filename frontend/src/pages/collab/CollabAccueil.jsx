@@ -24,9 +24,17 @@ export default function CollabAccueil() {
   const [absences, setAbsences] = useState([]);
   const [settings, setSettings] = useState({});
   const [selectedId, setSelectedId] = useState('');
-  const validTabs = ['accueil', 'missions', 'feuille-temps', 'evaluations', 'ma-bu', 'rapport', 'objectifs', 'conges', 'management'];
-  const initialTab = validTabs.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'accueil';
+  const validTabs = ['accueil', 'activite', 'missions', 'feuille-temps', 'evaluations', 'ma-bu', 'rapport', 'objectifs', 'conges', 'management'];
+  // Alias de compatibilité : les anciens liens ?tab=missions/feuille-temps continuent
+  // d'ouvrir le bon onglet (nouvel onglet fusionné "Mon activité" avec la bonne sous-vue).
+  const tabAliases = { 'missions': { tab: 'activite', sub: 'missions' }, 'feuille-temps': { tab: 'activite', sub: 'temps' } };
+  const rawTab = searchParams.get('tab');
+  const alias = tabAliases[rawTab];
+  const resolvedTab = alias ? alias.tab : (validTabs.includes(rawTab) ? rawTab : 'accueil');
+  const initialTab = resolvedTab;
+  const initialSub = alias ? alias.sub : (searchParams.get('sub') || 'missions');
   const [tab, setTab] = useState(initialTab);
+  const [activiteSub, setActiviteSub] = useState(initialSub);
   // Sync tab → URL (sans toucher impersonate ni autres params)
   const changeTab = (next) => {
     setTab(next);
@@ -37,7 +45,15 @@ export default function CollabAccueil() {
   // Sync URL → tab quand l'utilisateur navigue (deep-link externe)
   useEffect(() => {
     const urlTab = searchParams.get('tab');
+    const al = tabAliases[urlTab];
+    if (al) {
+      if (al.tab !== tab) setTab(al.tab);
+      if (al.sub !== activiteSub) setActiviteSub(al.sub);
+      return;
+    }
     if (urlTab && validTabs.includes(urlTab) && urlTab !== tab) setTab(urlTab);
+    const urlSub = searchParams.get('sub');
+    if (urlSub && urlSub !== activiteSub) setActiviteSub(urlSub);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
   const [hasScope, setHasScope] = useState(false);
@@ -235,14 +251,14 @@ export default function CollabAccueil() {
   // l'orga (BU, équipe, rapport). L'accueil ouvre la navigation.
   const tabs = [];
   tabs.push(['accueil', '🏠 Accueil']);
-  tabs.push(['missions', '🚀 Mes missions']);
-  tabs.push(['feuille-temps', '⏱️ Feuille de temps']);
+  tabs.push(['activite', '🚀 Mon activité']);
   tabs.push(['objectifs', isManager ? '🎯 Mes objectifs' : '🎯 Objectifs']);
   tabs.push(['conges', isManager ? '🏖️ Mes congés' : '🏖️ Congés']);
   tabs.push(['evaluations', '⭐ Mes évaluations']);
   // Sous-titre contextuel sous la tab bar pour dire ce que l'onglet permet.
   const tabSubtitles = {
     accueil: `Ta vue du jour : annonces, actions à faire, solde de congés, prochaines absences, objectifs clefs.`,
+    activite: `Tes projets de la semaine et le temps passé dessus. Deux facettes de la même activité.`,
     missions: `Les projets sur lesquels tu es staffé·e cette année, importés depuis Napta.`,
     'feuille-temps': `Déclare le temps passé par jour et par mission. À remplir chaque fin de semaine.`,
     evaluations: `Donne ton feedback aux personnes avec qui tu as travaillé. Le périmètre est défini par la direction.`,
@@ -423,9 +439,33 @@ export default function CollabAccueil() {
         )}
       </div></FadeIn>}
 
-      {/* MISSIONS (Napta) */}
-      {tab==='missions' && <FadeIn><MissionsTab collabId={c.id} isResponsable={false} collabs={collabs} /></FadeIn>}
+      {/* ACTIVITÉ (fusion missions + feuille de temps avec sous-tabs) */}
+      {tab==='activite' && <FadeIn><div>
+        <div style={{ display: 'flex', gap: 6, marginBottom: 14, padding: 4, background: 'var(--offwhite)', borderRadius: 10, maxWidth: 420 }}>
+          {[['missions', '🚀 Mes missions'], ['temps', '⏱️ Feuille de temps']].map(([k, l]) => (
+            <button key={k}
+              onClick={() => {
+                setActiviteSub(k);
+                const sp = new URLSearchParams(searchParams);
+                sp.set('tab', 'activite'); sp.set('sub', k);
+                setSearchParams(sp, { replace: true });
+              }}
+              style={{
+                flex: 1, padding: '8px 14px', borderRadius: 7, border: 'none', cursor: 'pointer',
+                fontFamily: 'inherit', fontSize: '0.78rem', fontWeight: 700,
+                background: activiteSub === k ? 'var(--pink)' : 'transparent',
+                color: activiteSub === k ? 'white' : 'var(--navy)',
+              }}>
+              {l}
+            </button>
+          ))}
+        </div>
+        {activiteSub === 'missions' && <MissionsTab collabId={c.id} isResponsable={false} collabs={collabs} />}
+        {activiteSub === 'temps' && <FeuilleTempsTab currentCollab={c} />}
+      </div></FadeIn>}
 
+      {/* Anciens onglets séparés — accessibles via deep-link direct pour compat */}
+      {tab==='missions' && <FadeIn><MissionsTab collabId={c.id} isResponsable={false} collabs={collabs} /></FadeIn>}
       {tab==='feuille-temps' && <FadeIn><FeuilleTempsTab currentCollab={c} /></FadeIn>}
 
       {/* ÉVALUATIONS (Phase 2) */}
