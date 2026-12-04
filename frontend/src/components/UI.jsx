@@ -388,6 +388,22 @@ export function calculateSolde(collab, absences, settings) {
   return { soldeInit, acq, moisAcq, acquis, pris, anchor: anchorStr, solde: Math.round((soldeInit + acquis - pris) * 100) / 100 };
 }
 
+// ── DARK MODE HOOK ──
+// Source de vérité unique pour le mode sombre : stocké dans localStorage sous
+// 'hp_theme' et appliqué sur <html data-theme="dark">. Utilisé par la Sidebar
+// admin et par l'entête du portail collab.
+export function useDarkMode() {
+  const [dark, setDark] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem('hp_theme') === 'dark';
+  });
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : '');
+    localStorage.setItem('hp_theme', dark ? 'dark' : 'light');
+  }, [dark]);
+  return [dark, setDark];
+}
+
 // ── KEYBOARD SHORTCUT HOOK ──
 export function useKeyboard(key, callback) {
   useEffect(() => {

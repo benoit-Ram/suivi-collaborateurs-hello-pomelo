@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth } from '../../services/AuthContext';
-import { fmtDate } from '../../components/UI';
+import { fmtDate, useDarkMode } from '../../components/UI';
 import { generateGuideCollab } from '../../components/GuidePDF';
 import { api } from '../../services/api';
 
@@ -65,6 +65,7 @@ export default function CollabLayout() {
   const [searchParams] = useSearchParams();
   const [notifs, setNotifs] = useState([]);
   const [showPanel, setShowPanel] = useState(false);
+  const [dark, setDark] = useDarkMode();
   const panelRef = useRef(null);
   const [hasScope, setHasScope] = useState(false);
   const [isBuDirector, setIsBuDirector] = useState(false);
@@ -146,6 +147,13 @@ export default function CollabLayout() {
               </button>
             )}
             {/* Ma BU et Mon rapport sont désormais des onglets dans CollabAccueil, pas des boutons header */}
+            {/* Dark mode toggle */}
+            <button onClick={() => setDark(!dark)} title={dark ? 'Passer en mode clair' : 'Passer en mode sombre'} aria-label="Mode sombre"
+              style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', width: 32, height: 32, borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.9rem', flexShrink: 0, transition: 'all 0.15s' }}
+              onMouseOver={e => e.currentTarget.style.background = 'rgba(255,50,133,0.3)'}
+              onMouseOut={e => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}>
+              {dark ? '☀️' : '🌙'}
+            </button>
             {/* Guide PDF */}
             <button onClick={generateGuideCollab} title="Guide utilisateur" aria-label="Guide utilisateur"
               style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', width: 32, height: 32, borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.85rem', flexShrink: 0, transition: 'all 0.15s' }}

@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useData } from '../services/DataContext';
 import { useAuth } from '../services/AuthContext';
 import { api } from '../services/api';
-import { Avatar, useKeyboard } from './UI';
+import { Avatar, useKeyboard, useDarkMode } from './UI';
 import { APP_VERSION, BUILD_DATE } from '../version';
 
 export default function Sidebar() {
@@ -11,7 +11,7 @@ export default function Sidebar() {
   const { user, logout } = useAuth();
   const [search, setSearch] = useState('');
   const [showResults, setShowResults] = useState(false);
-  const [dark, setDark] = useState(localStorage.getItem('hp_theme')==='dark');
+  const [dark, setDark] = useDarkMode();
   const [collapsed, setCollapsed] = useState(localStorage.getItem('hp_sidebar_collapsed')==='true');
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
@@ -20,11 +20,6 @@ export default function Sidebar() {
   const pendingAbs = absences.filter(a => a.statut === 'en_attente').length;
 
   useKeyboard('ctrl+k', useCallback(() => { searchRef.current?.focus(); }, []));
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : '');
-    localStorage.setItem('hp_theme', dark ? 'dark' : 'light');
-  }, [dark]);
 
   useEffect(() => {
     const isMobile = window.innerWidth <= 768;
