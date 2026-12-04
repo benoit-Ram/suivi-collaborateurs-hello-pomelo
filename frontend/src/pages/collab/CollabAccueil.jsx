@@ -305,11 +305,11 @@ export default function CollabAccueil() {
       {/* Profile card */}
 
       <div style={{display:'flex',alignItems:'center',gap:14,marginBottom:16,background:'var(--bg-highlight)',borderRadius:16,padding:'clamp(14px, 3vw, 24px)',border:'1.5px solid var(--border-highlight)',flexWrap:'wrap'}}>
-        <div onClick={() => changeTab('accueil')} style={{cursor:'pointer'}} title="Revenir à l'accueil">
+        <button type="button" onClick={() => changeTab('accueil')} aria-label="Revenir à l'accueil" style={{cursor:'pointer',background:'none',border:'none',padding:0}} title="Revenir à l'accueil">
           <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={64} />
-        </div>
+        </button>
         <div style={{flex:1,minWidth:0}}>
-          <div onClick={() => changeTab('accueil')} style={{fontSize:'1.2rem',fontWeight:700,color:'var(--navy)',cursor:'pointer'}} title="Revenir à l'accueil">{c.prenom} {c.nom}</div>
+          <button type="button" onClick={() => changeTab('accueil')} aria-label="Revenir à l'accueil" style={{fontSize:'1.2rem',fontWeight:700,color:'var(--navy)',cursor:'pointer',background:'none',border:'none',padding:0,fontFamily:'inherit'}} title="Revenir à l'accueil">{c.prenom} {c.nom}</button>
           <div style={{fontSize:'0.85rem',color:'var(--muted)',marginTop:2}}>{c.poste}</div>
           {/* Status chips : état RH condensé, chaque chip cliquable vers l'onglet utile */}
           <CollabStatusChip

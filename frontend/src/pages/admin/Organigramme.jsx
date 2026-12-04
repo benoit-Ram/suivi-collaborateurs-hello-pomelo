@@ -9,14 +9,14 @@ function TreeNode({ c, childrenMap, depth, navigate }) {
   const children = childrenMap[c.id] || [];
   return (
     <div style={{ marginLeft: depth*22, borderLeft: depth?'2px solid var(--lavender)':'none', paddingLeft: depth?14:0, marginTop:8 }}>
-      <div onClick={() => navigate(`/admin/collaborateurs/${c.id}`)} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 12px', background:'var(--white)', borderRadius:10, marginBottom:6, boxShadow:'var(--shadow-sm)', cursor:'pointer', transition:'all 0.15s' }}
+      <button type="button" onClick={() => navigate(`/admin/collaborateurs/${c.id}`)} aria-label={`Voir la fiche de ${c.prenom} ${c.nom}`} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 12px', background:'var(--white)', borderRadius:10, marginBottom:6, boxShadow:'var(--shadow-sm)', cursor:'pointer', transition:'all 0.15s', border:'none', width:'100%', textAlign:'left', fontFamily:'inherit' }}
         onMouseOver={e=>e.currentTarget.style.transform='translateX(3px)'} onMouseOut={e=>e.currentTarget.style.transform=''}>
         <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={32} />
         <div>
           <div style={{ fontWeight:700, fontSize:'0.82rem', color:'var(--navy)' }}>{c.prenom} {c.nom}</div>
           <div style={{ fontSize:'0.7rem', color:'var(--muted)' }}>{c.poste}</div>
         </div>
-      </div>
+      </button>
       {children.map(ch => <TreeNode key={ch.id} c={ch} childrenMap={childrenMap} depth={depth+1} navigate={navigate} />)}
     </div>
   );

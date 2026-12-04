@@ -1174,7 +1174,7 @@ function CellEditModal({ data, projets, onClose, onSaved, onBulkAdd, onBulkEdit,
                     </div>
                   </div>
                   <button className="btn btn-ghost btn-sm" onClick={() => onBulkEdit(a)} disabled={loading}>✏️ Modifier</button>
-                  <button className="btn btn-danger btn-sm" onClick={() => remove(a)} disabled={loading}>🗑</button>
+                  <button type="button" aria-label="Retirer le staffing" className="btn btn-danger btn-sm" onClick={() => remove(a)} disabled={loading}>🗑</button>
                 </div>
               );
             })}

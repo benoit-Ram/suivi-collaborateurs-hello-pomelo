@@ -83,7 +83,7 @@ export default function Sidebar() {
             <div style={{ color:'rgba(255,255,255,0.6)', fontSize:'0.68rem', marginTop:4, fontFamily:"'Fustat', sans-serif", letterSpacing:'0.06em', textTransform:'uppercase' }}>Suivi Collaborateurs</div>
           </div>}
         </NavLink>
-        <button onClick={()=>setCollapsed(!collapsed)} className="hide-on-mobile" style={{background:'none',border:'none',color:'#949492',cursor:'pointer',fontSize:'0.9rem',padding:4,flexShrink:0}} title={collapsed?'Ouvrir le menu':'Réduire le menu'}>{collapsed?'▶':'◀'}</button>
+        <button type="button" onClick={()=>setCollapsed(!collapsed)} className="hide-on-mobile" style={{background:'none',border:'none',color:'#949492',cursor:'pointer',fontSize:'0.9rem',padding:4,flexShrink:0}} title={collapsed?'Ouvrir le menu':'Réduire le menu'} aria-label={collapsed?'Ouvrir le menu latéral':'Réduire le menu latéral'}>{collapsed?'▶':'◀'}</button>
       </div>
 
       {!collapsed && <div style={{ padding:'8px 12px', position:'relative' }}>
@@ -92,40 +92,42 @@ export default function Sidebar() {
           onBlur={() => setTimeout(()=>setShowResults(false), 200)}
           ref={searchRef}
           placeholder="🔍 Rechercher... (Ctrl+K)"
+          aria-label="Rechercher collaborateurs, clients ou missions"
+          type="search"
           style={{ width:'100%', padding:'10px 12px', borderRadius:8, border:'none', fontFamily:'inherit', fontSize:'0.85rem', background:'rgba(255,255,255,0.12)', color:'white', outline:'none' }} />
         {showResults && hasResults && (
-          <div style={{ position:'absolute', top:'100%', left:12, right:12, background:'var(--white)', borderRadius:10, boxShadow:'var(--shadow-lg)', zIndex:200, maxHeight:350, overflowY:'auto', marginTop:4 }}>
+          <div role="listbox" aria-label="Résultats de recherche" style={{ position:'absolute', top:'100%', left:12, right:12, background:'var(--white)', borderRadius:10, boxShadow:'var(--shadow-lg)', zIndex:200, maxHeight:350, overflowY:'auto', marginTop:4 }}>
             {collabResults.length > 0 && <>
               <div style={{padding:'6px 14px',fontSize:'0.6rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',borderBottom:'1px solid var(--lavender)'}}>👤 Collaborateurs</div>
               {collabResults.map(c => (
-                <div key={c.id} onMouseDown={() => { handleNav(`/admin/collaborateurs/${c.id}`); setSearch(''); }}
-                  style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 14px', cursor:'pointer', transition:'background 0.15s' }}
+                <button key={c.id} type="button" role="option" onMouseDown={() => { handleNav(`/admin/collaborateurs/${c.id}`); setSearch(''); }}
+                  style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 14px', cursor:'pointer', transition:'background 0.15s', width:'100%', textAlign:'left', background:'transparent', border:'none', fontFamily:'inherit' }}
                   onMouseOver={e=>e.currentTarget.style.background='var(--hover-surface, #F0F0FF)'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>
                   <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={24} />
                   <div><div style={{fontWeight:700,fontSize:'0.82rem',color:'var(--navy)'}}>{c.prenom} {c.nom}</div><div style={{fontSize:'0.68rem',color:'var(--muted)'}}>{c.poste}</div></div>
-                </div>
+                </button>
               ))}
             </>}
             {clientResults.length > 0 && <>
               <div style={{padding:'6px 14px',fontSize:'0.6rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',borderBottom:'1px solid var(--lavender)'}}>🏢 Clients</div>
               {clientResults.map(c => (
-                <div key={c.id} onMouseDown={() => { handleNav('/admin/missions'); setSearch(''); }}
-                  style={{ padding:'8px 14px', cursor:'pointer', transition:'background 0.15s' }}
+                <button key={c.id} type="button" role="option" onMouseDown={() => { handleNav('/admin/missions'); setSearch(''); }}
+                  style={{ padding:'8px 14px', cursor:'pointer', transition:'background 0.15s', width:'100%', textAlign:'left', background:'transparent', border:'none', fontFamily:'inherit', display:'block' }}
                   onMouseOver={e=>e.currentTarget.style.background='var(--hover-surface, #F0F0FF)'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>
                   <div style={{fontWeight:700,fontSize:'0.82rem',color:'var(--navy)'}}>{c.nom}</div>
                   {c.secteur && <div style={{fontSize:'0.68rem',color:'var(--muted)'}}>{c.secteur}</div>}
-                </div>
+                </button>
               ))}
             </>}
             {missionResults.length > 0 && <>
               <div style={{padding:'6px 14px',fontSize:'0.6rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',borderBottom:'1px solid var(--lavender)'}}>🚀 Missions</div>
               {missionResults.map(m => (
-                <div key={m.id} onMouseDown={() => { handleNav('/admin/missions'); setSearch(''); }}
-                  style={{ padding:'8px 14px', cursor:'pointer', transition:'background 0.15s' }}
+                <button key={m.id} type="button" role="option" onMouseDown={() => { handleNav('/admin/missions'); setSearch(''); }}
+                  style={{ padding:'8px 14px', cursor:'pointer', transition:'background 0.15s', width:'100%', textAlign:'left', background:'transparent', border:'none', fontFamily:'inherit', display:'block' }}
                   onMouseOver={e=>e.currentTarget.style.background='var(--hover-surface, #F0F0FF)'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>
                   <div style={{fontWeight:700,fontSize:'0.82rem',color:'var(--navy)'}}>{m.nom}</div>
                   <div style={{fontSize:'0.68rem',color:'var(--muted)'}}>{m.clients?.nom||m.client||'—'}{m.categorie?' · '+m.categorie:''}</div>
-                </div>
+                </button>
               ))}
             </>}
           </div>
@@ -164,7 +166,7 @@ export default function Sidebar() {
       )}
       <div style={{ padding:collapsed?'8px 4px':'8px 16px', borderTop:'1px solid rgba(255,255,255,0.06)', display:'flex', justifyContent:collapsed?'center':'space-between', alignItems:'center' }}>
         {!collapsed && <span style={{ fontSize:'0.55rem', color:'#949492', fontWeight:600 }}>© 2026 · v{APP_VERSION} · {BUILD_DATE}</span>}
-        <button onClick={() => setDark(!dark)} style={{ background:'none', border:'none', fontSize:'1rem', cursor:'pointer' }}>{dark?'☀️':'🌙'}</button>
+        <button type="button" onClick={() => setDark(!dark)} aria-label={dark?'Passer en thème clair':'Passer en thème sombre'} style={{ background:'none', border:'none', fontSize:'1rem', cursor:'pointer' }}>{dark?'☀️':'🌙'}</button>
       </div>
     </>
   );
@@ -172,7 +174,7 @@ export default function Sidebar() {
   return (
     <>
       {/* Mobile hamburger toggle — hidden by default, shown via CSS on mobile */}
-      <button className="sidebar-mobile-toggle" onClick={()=>setMobileOpen(!mobileOpen)} style={{
+      <button type="button" aria-label={mobileOpen?'Fermer le menu':'Ouvrir le menu'} className="sidebar-mobile-toggle" onClick={()=>setMobileOpen(!mobileOpen)} style={{
         position:'fixed', top:12, left:12, zIndex:301,
         width:44, height:44, borderRadius:12, border:'none', cursor:'pointer',
         background: mobileOpen ? 'var(--pink)' : '#111821', color:'white',
@@ -189,7 +191,7 @@ export default function Sidebar() {
 
       {/* Desktop sidebar — hidden via CSS on mobile */}
       {/* Toggle button when collapsed */}
-      {collapsed && <button onClick={()=>setCollapsed(false)} className="sidebar-desktop" style={{ position:'fixed', top:12, left:12, zIndex:101, width:40, height:40, borderRadius:10, border:'none', background:'#111821', color:'white', fontSize:'1.1rem', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', boxShadow:'0 4px 14px rgba(5,5,109,0.3)' }}>☰</button>}
+      {collapsed && <button type="button" aria-label="Ouvrir le menu latéral" onClick={()=>setCollapsed(false)} className="sidebar-desktop" style={{ position:'fixed', top:12, left:12, zIndex:101, width:40, height:40, borderRadius:10, border:'none', background:'#111821', color:'white', fontSize:'1.1rem', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', boxShadow:'0 4px 14px rgba(5,5,109,0.3)' }}>☰</button>}
 
       <nav className="sidebar-desktop" style={{ width:'var(--sidebar-w)', height:'100vh', background:'#111821', display:collapsed?'none':'flex', flexDirection:'column', position:'fixed', left:0, top:0, zIndex:100, transition:'width 0.2s', overflowY:'auto' }}>
         {sidebarContent}

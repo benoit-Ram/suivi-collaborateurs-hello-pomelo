@@ -308,7 +308,7 @@ function OnboardingTab({ collab, onSave }) {
           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
             <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--navy)', minWidth: 120 }}>{f.label}</span>
             <input value={f.value} onChange={e => updateField(i, e.target.value)} placeholder="..." style={{ flex: 1, border: '1.5px solid var(--lavender)', borderRadius: 8, padding: '8px 12px', fontFamily: 'inherit', fontSize: '0.85rem', outline: 'none' }} />
-            <button className="btn btn-danger btn-sm" style={{ padding: '4px 8px' }} onClick={() => removeField(i)}>✕</button>
+            <button type="button" aria-label="Supprimer" className="btn btn-danger btn-sm" style={{ padding: '4px 8px' }} onClick={() => removeField(i)}>✕</button>
           </div>
         ))}
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>

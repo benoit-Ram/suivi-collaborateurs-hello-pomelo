@@ -88,7 +88,7 @@
   --white: #FFFFFF;
   --offwhite: var(--grey-50);
   --lavender: var(--grey-100);
-  --muted: var(--grey-500);
+  --muted: var(--grey-600);
   --text: var(--blue-900);
 
   /* ── Sémantiques ── */
@@ -267,6 +267,26 @@ h3 { font-size: clamp(1rem, 2vw, 1.15rem); }
 }
 .form-field textarea { resize: vertical; min-height: 80px; line-height: 1.4; }
 
+/* ── FOCUS visible global (a11y) ───────────────────────────────── */
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--pink-500);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+[data-theme="dark"] :focus-visible {
+  outline-color: var(--pink-400);
+}
+.btn:focus-visible, button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--pink-500);
+  outline-offset: 2px;
+}
+[data-theme="dark"] .btn:focus-visible,
+[data-theme="dark"] button:focus-visible,
+[data-theme="dark"] a:focus-visible {
+  outline-color: var(--pink-400);
+}
+
 /* ── TABLE ────────────────────────────────────────────────────── */
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; font-family: 'Fustat', sans-serif; }
 th {
@@ -288,7 +308,7 @@ tr:hover td { background: var(--hover-row); }
   --grey-500: rgba(255,255,255,0.6);
   --grey-600: rgba(255,255,255,0.7);
   --blue-900: #F8F7F6;
-  --muted: rgba(255,255,255,0.6);
+  --muted: rgba(255,255,255,0.75);
   --text: #F8F7F6;
   --white: #1a1f27;
   --offwhite: #141922;

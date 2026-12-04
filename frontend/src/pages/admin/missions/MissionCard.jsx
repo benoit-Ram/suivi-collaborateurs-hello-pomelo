@@ -43,7 +43,7 @@ export default function MissionCard({ m, collabs, onEdit, onDelete, onAssign, on
         <button className="btn btn-ghost btn-sm" onClick={()=>onAssign()}>+ Affecter</button>
         <button className="btn btn-ghost btn-sm" onClick={()=>onEdit(m)}>✏️</button>
         {onDuplicate && <button className="btn btn-ghost btn-sm" onClick={()=>onDuplicate(m)} title="Dupliquer">📋</button>}
-        <button className="btn btn-danger btn-sm" style={{padding:'5px 8px'}} onClick={()=>onDelete(m.id)}>🗑️</button>
+        <button type="button" aria-label="Supprimer la mission" className="btn btn-danger btn-sm" style={{padding:'5px 8px'}} onClick={()=>onDelete(m.id)}>🗑️</button>
       </div>
     </div>
   );

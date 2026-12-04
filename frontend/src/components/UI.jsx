@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 
 // ── AVATAR with tooltip ──
 export function Avatar({ prenom, nom, photoUrl, size = 40, tooltip = true }) {
@@ -80,21 +80,57 @@ export function ProgressBar({ value, color }) {
   );
 }
 
-// ── MODAL with Escape key ──
+// ── MODAL with Escape key + focus trap ──
+const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function Modal({ open, onClose, title, children, wide, size }) {
+  const contentRef = useRef(null);
+  const openerRef = useRef(null);
+  const titleId = React.useId();
+
   useEffect(() => {
     if (!open) return;
-    const handler = e => { if (e.key === 'Escape') onClose(); };
+    openerRef.current = document.activeElement;
+    const handler = e => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab' || !contentRef.current) return;
+      const focusables = contentRef.current.querySelectorAll(FOCUSABLE);
+      if (focusables.length === 0) { e.preventDefault(); return; }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    const t = setTimeout(() => {
+      const el = contentRef.current;
+      if (!el) return;
+      const focusables = el.querySelectorAll(FOCUSABLE);
+      (focusables[0] || el).focus();
+    }, 0);
+    return () => {
+      window.removeEventListener('keydown', handler);
+      clearTimeout(t);
+      if (openerRef.current && openerRef.current.focus) {
+        try { openerRef.current.focus(); } catch (_) { /* opener démonté */ }
+      }
+    };
   }, [open, onClose]);
 
   if (!open) return null;
   return (
     <div className="modal-overlay-react" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-content-react" style={{ maxWidth: size==='xl' ? 900 : size==='lg' ? 720 : wide ? 620 : 560 }}>
+      <div
+        ref={contentRef}
+        className="modal-content-react"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        style={{ maxWidth: size==='xl' ? 900 : size==='lg' ? 720 : wide ? 620 : 560 }}
+      >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--navy)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{title}</h2>
+          <h2 id={titleId} style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--navy)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{title}</h2>
           <button onClick={onClose} aria-label="Fermer" style={{ background: 'none', border: 'none', fontSize: '1.3rem', cursor: 'pointer', color: 'var(--muted)', padding: 4 }}>✕</button>
         </div>
         {children}
@@ -124,7 +160,7 @@ export function ConfirmModal({ open, onClose, onConfirm, message }) {
 export function Toast({ message }) {
   if (!message) return null;
   return (
-    <div style={{ position:'fixed', bottom:24, right:24, background:'var(--navy)', color:'var(--white)', padding:'12px 20px', borderRadius:12, fontSize:'0.85rem', fontWeight:700, boxShadow:'0 8px 24px rgba(5,5,109,0.3)', zIndex:500, animation:'slideUp 0.3s ease' }}>
+    <div role="status" aria-live="polite" style={{ position:'fixed', bottom:24, right:24, background:'var(--navy)', color:'var(--white)', padding:'12px 20px', borderRadius:12, fontSize:'0.85rem', fontWeight:700, boxShadow:'0 8px 24px rgba(5,5,109,0.3)', zIndex:500, animation:'slideUp 0.3s ease' }}>
       ✓ {message}
     </div>
   );

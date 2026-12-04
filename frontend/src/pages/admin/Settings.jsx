@@ -142,7 +142,7 @@ export default function Settings() {
                 <div style={{ display:'flex', gap:4 }}>
                   <button className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} onClick={() => openRename(key, v)} aria-label="Renommer">✏️</button>
                   {isUsed(key, v) ? <span title="Utilisé" style={{color:'var(--muted)',fontSize:'0.72rem',padding:'4px 8px',cursor:'help'}}>🔒</span>
-                    : <button className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={() => removeItem(key, v)}>✕</button>}
+                    : <button type="button" aria-label="Supprimer l'élément" className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={() => removeItem(key, v)}>✕</button>}
                 </div>
               </div>
             ))}
@@ -167,7 +167,7 @@ export default function Settings() {
         {fermetures.map((f,i) => (
           <div key={i} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'9px 12px', border:'1.5px solid var(--lavender)', borderRadius:10, marginBottom:8 }}>
             <span style={{ fontWeight:600, color:'var(--navy)' }}>{f.label} — {fmtDate(f.debut)} → {fmtDate(f.fin)}</span>
-            <button className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={() => removeFermeture(i)}>✕</button>
+            <button type="button" aria-label="Supprimer la fermeture" className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={() => removeFermeture(i)}>✕</button>
           </div>
         ))}
         {!fermetures.length && <p style={{color:'var(--muted)',fontSize:'0.85rem',fontStyle:'italic',marginBottom:12}}>Aucune période définie.</p>}
@@ -263,7 +263,7 @@ function AbsenceTypesEditor({ types, onSave }) {
               <input type="checkbox" checked={t.decompte} onChange={() => toggle(i)} style={{ accentColor: 'var(--green)' }} />
               Decompte
             </label>
-            <button className="btn btn-danger btn-sm" style={{ padding: '4px 8px' }} onClick={() => remove(i)}>✕</button>
+            <button type="button" aria-label="Supprimer" className="btn btn-danger btn-sm" style={{ padding: '4px 8px' }} onClick={() => remove(i)}>✕</button>
           </div>
         ))}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
@@ -421,7 +421,7 @@ function NaptaImporter({ showToast }) {
                     Année {imp.year} · {imp.rows_count} lignes · par {imp.uploaded_by || '—'} · {fmtDate(imp.uploaded_at)}
                   </div>
                 </div>
-                <button className="btn btn-danger btn-sm" style={{ padding: '4px 10px' }} onClick={() => onDelete(imp.id, imp.filename)}>✕</button>
+                <button type="button" aria-label={`Supprimer l'import ${imp.filename}`} className="btn btn-danger btn-sm" style={{ padding: '4px 10px' }} onClick={() => onDelete(imp.id, imp.filename)}>✕</button>
               </div>
             ))}
           </div>
@@ -548,7 +548,7 @@ function EvaluationsAdmin({ showToast, collabs }) {
               <div style={{ fontWeight: 600, color: 'var(--navy)', fontSize: '0.88rem' }}>{d.business_unit}</div>
               <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>→ {collabName(d.director_id)}</div>
             </div>
-            <button className="btn btn-danger btn-sm" style={{ padding: '4px 10px' }} onClick={() => onDeleteBu(d.business_unit)}>✕</button>
+            <button type="button" aria-label="Supprimer la BU" className="btn btn-danger btn-sm" style={{ padding: '4px 10px' }} onClick={() => onDeleteBu(d.business_unit)}>✕</button>
           </div>
         ))}
         {!buDirectors.length && <p style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic' }}>Aucun directeur configuré.</p>}
@@ -579,7 +579,7 @@ function EvaluationsAdmin({ showToast, collabs }) {
               <div style={{ fontWeight: 600, color: 'var(--navy)', fontSize: '0.88rem' }}>{p.project_name}</div>
               <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>→ {collabName(p.manager_id)}</div>
             </div>
-            <button className="btn btn-danger btn-sm" style={{ padding: '4px 10px' }} onClick={() => onDeletePm(p.project_name)}>✕</button>
+            <button type="button" aria-label="Supprimer le PM" className="btn btn-danger btn-sm" style={{ padding: '4px 10px' }} onClick={() => onDeletePm(p.project_name)}>✕</button>
           </div>
         ))}
         {!projectMgrs.length && <p style={{ color: 'var(--muted)', fontSize: '0.82rem', fontStyle: 'italic' }}>Aucun override configuré.</p>}

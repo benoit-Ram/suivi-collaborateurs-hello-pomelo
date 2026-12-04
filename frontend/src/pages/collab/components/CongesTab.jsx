@@ -141,7 +141,7 @@ function CongesTab({ c, absences, solde, onReload, settings }) {
               <Badge type={a.statut==='annulation_demandee'?'pink':'orange'}>{a.statut==='annulation_demandee'?'🔄 Annulation':'⏳ En attente'}</Badge>
               {a.statut==='en_attente' && <div style={{display:'flex',gap:4}}>
                 <button className="btn btn-ghost btn-sm" style={{padding:'4px 10px',fontSize:'0.68rem'}} onClick={()=>{setEditingId(a.id);setForm({type:a.type,date_debut:a.date_debut,date_fin:a.date_fin,demi_journee:a.demi_journee||'',commentaire:a.commentaire||''});window.scrollTo({top:0,behavior:'smooth'});}}>✏️ Modifier</button>
-                <button className="btn btn-danger btn-sm" style={{padding:'4px 10px',fontSize:'0.68rem'}} onClick={()=>setDeleteId(a.id)}>✕</button>
+                <button type="button" aria-label="Supprimer la demande" className="btn btn-danger btn-sm" style={{padding:'4px 10px',fontSize:'0.68rem'}} onClick={()=>setDeleteId(a.id)}>✕</button>
               </div>}
             </div>
           </div>

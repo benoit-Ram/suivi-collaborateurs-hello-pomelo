@@ -63,7 +63,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
           <div style={{fontSize:'0.78rem',fontWeight:700,textTransform:'uppercase',color:'var(--muted)',marginBottom:12,display:'flex',alignItems:'center',gap:8}}>👥 Mes affiliés ({team.length})<span style={{flex:1,height:1,background:'var(--lavender)'}} /></div>
           {team.map(m => {
             const mObjs = (m.objectifs||[]).filter(o=>o.statut!=='atteint').length;
-            return <div key={m.id} className="card" style={{marginBottom:10,padding:16,cursor:'pointer'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab('objectifs');loadMemberAbs(m.id);}}>
+            return <button type="button" key={m.id} className="card" aria-label={`Voir le détail de ${m.prenom} ${m.nom}`} style={{marginBottom:10,padding:16,cursor:'pointer',width:'100%',textAlign:'left',border:'none',fontFamily:'inherit'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab('objectifs');loadMemberAbs(m.id);}}>
               <div style={{display:'flex',alignItems:'center',gap:12}}>
                 <Avatar prenom={m.prenom} nom={m.nom} photoUrl={m.photo_url} size={44} />
                 <div style={{flex:1}}>
@@ -74,7 +74,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
                   {mObjs > 0 && <Badge type="pink">{mObjs} obj.</Badge>}
                 </div>
               </div>
-            </div>;
+            </button>;
           })}
         </>}
 
@@ -82,10 +82,10 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
         {overviewTab==='objectifs' && team.map(m => {
           const objs = m.objectifs||[];
           return <div key={m.id} className="card" style={{marginBottom:16,padding:16}}>
-            <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:12,cursor:'pointer'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab('objectifs');}}>
+            <button type="button" aria-label={`Ouvrir les objectifs de ${m.prenom} ${m.nom}`} style={{display:'flex',alignItems:'center',gap:10,marginBottom:12,cursor:'pointer',background:'none',border:'none',padding:0,width:'100%',textAlign:'left',fontFamily:'inherit'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab('objectifs');}}>
               <Avatar prenom={m.prenom} nom={m.nom} photoUrl={m.photo_url} size={36} />
               <div><div style={{fontWeight:700,color:'var(--blue)',fontSize:'0.9rem'}}>{m.prenom} {m.nom}</div><div style={{fontSize:'0.72rem',color:'var(--muted)'}}>{m.poste}</div></div>
-            </div>
+            </button>
             {objs.filter(o=>o.statut!=='atteint').map(o=>(
               <div key={o.id} style={{display:'flex',alignItems:'center',gap:8,padding:'8px 0',borderBottom:'1px solid var(--lavender)'}}>
                 <span style={{flex:1,fontWeight:600,color:'var(--navy)',fontSize:'0.85rem'}}>{o.titre}</span>
@@ -132,14 +132,14 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
           </div>
           {team.map(m => {
             const mPending = teamPendingAbs.filter(a=>a.collaborateur_id===m.id).length;
-            return <div key={m.id} className="card" style={{marginBottom:12,padding:16,cursor:'pointer'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab('conges');loadMemberAbs(m.id);}}>
+            return <button type="button" key={m.id} className="card" aria-label={`Ouvrir les congés de ${m.prenom} ${m.nom}`} style={{marginBottom:12,padding:16,cursor:'pointer',width:'100%',textAlign:'left',border:'none',fontFamily:'inherit'}} onClick={()=>{setSelectedMember(m);setView('detail');setMemberTab('conges');loadMemberAbs(m.id);}}>
               <div style={{display:'flex',alignItems:'center',gap:10}}>
                 <Avatar prenom={m.prenom} nom={m.nom} photoUrl={m.photo_url} size={36} />
                 <div style={{flex:1}}><div style={{fontWeight:700,color:'var(--blue)',fontSize:'0.9rem'}}>{m.prenom} {m.nom}</div></div>
                 {mPending > 0 && <Badge type="orange">⏳ {mPending} en attente</Badge>}
                 <span style={{fontSize:'0.82rem',fontWeight:700,color:'var(--navy)'}}>{(Number(m.solde_conges)||0).toFixed(2)}j</span>
               </div>
-            </div>;
+            </button>;
           })}
         </>}
       </div>
@@ -221,9 +221,9 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
             <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:6}}>
               <span style={{fontWeight:700,color:'var(--navy)',flex:1}}>{o.titre}</span>
               <Badge type={STATUS_COLORS[o.statut]}>{STATUS_LABELS[o.statut]}</Badge>
-              <button className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} title="Modifier" onClick={()=>openEditObj(o)}>✏️</button>
-              <button className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} title="Dupliquer" onClick={()=>openDuplicateObj(o)}>📋</button>
-              <button className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={()=>deleteObj(o.id)}>🗑️</button>
+              <button type="button" aria-label="Modifier l'objectif" className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} title="Modifier" onClick={()=>openEditObj(o)}>✏️</button>
+              <button type="button" aria-label="Dupliquer l'objectif" className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} title="Dupliquer" onClick={()=>openDuplicateObj(o)}>📋</button>
+              <button type="button" aria-label="Supprimer l'objectif" className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={()=>deleteObj(o.id)}>🗑️</button>
             </div>
             {o.description && <div style={{fontSize:'0.82rem',color:'var(--muted)',marginBottom:6}}>{o.description}</div>}
             {o.date_debut && <div style={{fontSize:'0.72rem',color:'var(--muted)'}}>📅 {fmtDate(o.date_debut)} → {fmtDate(o.date_fin)}</div>}
@@ -236,9 +236,9 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
           <div key={o.id} className="card" style={{marginBottom:8,padding:14,borderLeft:'4px solid var(--green)',opacity:0.85}}>
             <div style={{display:'flex',alignItems:'center',gap:8}}>
               <span style={{flex:1,fontWeight:700,color:'var(--navy)'}}>{o.titre}</span>
-              <button className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} title="Modifier" onClick={()=>openEditObj(o)}>✏️</button>
-              <button className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} title="Dupliquer" onClick={()=>openDuplicateObj(o)}>📋</button>
-              <button className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={()=>deleteObj(o.id)}>🗑️</button>
+              <button type="button" aria-label="Modifier l'objectif" className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} title="Modifier" onClick={()=>openEditObj(o)}>✏️</button>
+              <button type="button" aria-label="Dupliquer l'objectif" className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} title="Dupliquer" onClick={()=>openDuplicateObj(o)}>📋</button>
+              <button type="button" aria-label="Supprimer l'objectif" className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={()=>deleteObj(o.id)}>🗑️</button>
             </div>
             {o.historique?.length>0 && <details style={{marginTop:8}}><summary style={{fontSize:'0.72rem',color:'var(--muted)',cursor:'pointer',fontWeight:700}}>📜 Historique ({o.historique.length})</summary>
               {[...o.historique].reverse().map((h,hi)=><div key={hi} style={{display:'flex',gap:8,padding:'6px 8px',background:'var(--offwhite)',borderRadius:6,marginTop:4,fontSize:'0.75rem'}}><span style={{color:'var(--muted)',fontWeight:600,minWidth:70}}>{fmtDate(h.date)}</span><div><strong>{h.auteur}</strong>{h.changes?.map((ch,ci)=><div key={ci} style={{color:'var(--muted)'}}>{ch.champ}: <span style={{textDecoration:'line-through',color:'var(--red)'}}>{ch.avant}</span> → <span style={{color:'var(--green)',fontWeight:600}}>{ch.apres}</span></div>)}</div></div>)}
@@ -248,7 +248,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
         {mObjs.length===0 && <EmptyState icon="🎯" text="Aucun objectif" />}
         {/* Obj Modal */}
         {objModal && <div className="modal-overlay-react" onClick={e=>{if(e.target===e.currentTarget)setObjModal(false)}}><div className="modal-content-react" style={{maxWidth:560}}>
-          <div style={{display:'flex',justifyContent:'space-between',marginBottom:16}}><h2 style={{fontSize:'1rem',fontWeight:700,color:'var(--navy)'}}>{editingObj?'Modifier':'Nouvel objectif'}</h2><button onClick={()=>setObjModal(false)} style={{background:'none',border:'none',fontSize:'1.3rem',cursor:'pointer',color:'var(--muted)'}}>✕</button></div>
+          <div style={{display:'flex',justifyContent:'space-between',marginBottom:16}}><h2 style={{fontSize:'1rem',fontWeight:700,color:'var(--navy)'}}>{editingObj?'Modifier':'Nouvel objectif'}</h2><button type="button" aria-label="Fermer" onClick={()=>setObjModal(false)} style={{background:'none',border:'none',fontSize:'1.3rem',cursor:'pointer',color:'var(--muted)'}}>✕</button></div>
           <div className="form-grid">
             <div className="form-field full"><label>Titre *</label><input value={objForm.titre||''} onChange={e=>setObjForm({...objForm,titre:e.target.value})} /></div>
             <div className="form-field full"><label>Description</label><textarea value={objForm.description||''} onChange={e=>setObjForm({...objForm,description:e.target.value})} /></div>
@@ -277,7 +277,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
               <Badge type={a.statut==='approuve'?'green':a.statut==='refuse'?'pink':'orange'}>{ABS_STATUTS[a.statut]}</Badge>
               {a.statut==='en_attente' && <>
                 <button className="btn btn-sm" style={{background:'var(--green)',color:'white',padding:'4px 10px'}} onClick={async()=>{try{await api.updateAbsence(a.id,{statut:'approuve',approved_by:managerName,approved_at:new Date().toISOString()});loadMemberAbs(m.id);if(onAbsenceUpdate)onAbsenceUpdate();showToast('✓ Congé approuvé');}catch(e){showToast('❌ Erreur : '+e.message);}}}>✓</button>
-                <button className="btn btn-danger btn-sm" style={{padding:'4px 10px'}} onClick={()=>{setRefuseId(a.id);setRefuseMotif('');}}>✕</button>
+                <button type="button" aria-label="Refuser la demande" className="btn btn-danger btn-sm" style={{padding:'4px 10px'}} onClick={()=>{setRefuseId(a.id);setRefuseMotif('');}}>✕</button>
               </>}
             </div>
             {a.statut==='en_attente' && <StaffingConflict collabId={m.id} dateDebut={a.date_debut} dateFin={a.date_fin} compact />}

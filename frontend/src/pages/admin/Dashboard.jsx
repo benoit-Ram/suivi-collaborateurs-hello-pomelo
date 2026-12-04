@@ -152,24 +152,24 @@ export default function Dashboard() {
             <div style={{fontSize:'0.72rem',fontWeight:700,textTransform:'uppercase',color:'var(--orange)',marginBottom:8,display:'flex',alignItems:'center',gap:6}}>🏖️ Conges en attente ({pendingAbs})<span style={{flex:1,height:1,background:'var(--lavender)'}} /></div>
             {absences.filter(a=>a.statut==='en_attente').slice(0,5).map(a => {
               const c = collabs.find(x=>x.id===a.collaborateur_id);
-              return <div key={a.id} style={{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',borderRadius:10,marginBottom:6,background:'var(--bg-warning)',cursor:'pointer'}} onClick={()=>navigate('/admin/absences')}>
+              return <button type="button" key={a.id} style={{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',borderRadius:10,marginBottom:6,background:'var(--bg-warning)',cursor:'pointer',border:'none',width:'100%',textAlign:'left',fontFamily:'inherit'}} onClick={()=>navigate('/admin/absences')}>
                 {c && <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={28} />}
-                <span style={{flex:1,fontSize:'0.82rem',fontWeight:600,color:'var(--text-warning)'}}>{c?`${c.prenom} ${c.nom}`:'—'} — {ABS_TYPES[a.type]||a.type} du {fmtDate(a.date_debut)} au {fmtDate(a.date_fin)}</span>
+                <span style={{flex:1,fontSize:'0.82rem',fontWeight:600,color:'var(--text-warning)'}}>{c?`${c.prenom} ${c.nom}`:'—'} , {ABS_TYPES[a.type]||a.type} du {fmtDate(a.date_debut)} au {fmtDate(a.date_fin)}</span>
                 <span style={{fontSize:'0.72rem',fontWeight:700,color:'var(--orange)'}}>Gérer →</span>
-              </div>;
+              </button>;
             })}
-            {pendingAbs > 5 && <div style={{fontSize:'0.78rem',color:'var(--muted)',cursor:'pointer',marginBottom:8}} onClick={()=>navigate('/admin/absences')}>+ {pendingAbs-5} autres...</div>}
+            {pendingAbs > 5 && <button type="button" style={{fontSize:'0.78rem',color:'var(--muted)',cursor:'pointer',marginBottom:8,background:'none',border:'none',padding:0,fontFamily:'inherit',textAlign:'left'}} onClick={()=>navigate('/admin/absences')}>+ {pendingAbs-5} autres...</button>}
           </>}
 
           {/* Alertes points/objectifs/essai */}
           {alerts.length > 0 && <>
             <div style={{fontSize:'0.72rem',fontWeight:700,textTransform:'uppercase',color:'var(--text-danger)',marginBottom:8,marginTop:pendingAbs?12:0,display:'flex',alignItems:'center',gap:6}}>📋 Suivi & objectifs ({alerts.length})<span style={{flex:1,height:1,background:'var(--lavender)'}} /></div>
             {alerts.slice(0,10).map((a,i) => (
-              <div key={i} onClick={() => navigate(`/admin/collaborateurs/${a.id}`)} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 12px', borderRadius:10, marginBottom:6, fontSize:'0.82rem', fontWeight:600, cursor:'pointer', background: a.type==='danger'?'var(--bg-danger)':'var(--bg-warning)', color: a.type==='danger'?'var(--text-danger)':'var(--text-warning)' }}>
+              <button type="button" key={i} onClick={() => navigate(`/admin/collaborateurs/${a.id}`)} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 12px', borderRadius:10, marginBottom:6, fontSize:'0.82rem', fontWeight:600, cursor:'pointer', background: a.type==='danger'?'var(--bg-danger)':'var(--bg-warning)', color: a.type==='danger'?'var(--text-danger)':'var(--text-warning)', border:'none', width:'100%', textAlign:'left', fontFamily:'inherit' }}>
                 <span>{a.icon}</span>
                 <span style={{ flex:1 }}>{a.text}</span>
                 <span style={{fontSize:'0.72rem',fontWeight:700}}>Voir →</span>
-              </div>
+              </button>
             ))}
             {alerts.length > 10 && <div style={{fontSize:'0.78rem',color:'var(--muted)'}}>+ {alerts.length-10} autres alertes</div>}
           </>}
@@ -266,14 +266,14 @@ export default function Dashboard() {
       {filtered.length === 0 ? <EmptyState icon="👤" text="Aucun collaborateur trouvé" /> : (
         <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(160px,1fr))', gap:12 }}>
           {filtered.map(c => (
-            <div key={c.id} className="card" onClick={() => navigate(`/admin/collaborateurs/${c.id}`)} style={{ cursor:'pointer', padding:20, transition:'all 0.2s', border:'2px solid transparent' }}
+            <button type="button" key={c.id} className="card" onClick={() => navigate(`/admin/collaborateurs/${c.id}`)} aria-label={`Voir la fiche de ${c.prenom} ${c.nom}`} style={{ cursor:'pointer', padding:20, transition:'all 0.2s', border:'2px solid transparent', textAlign:'left', fontFamily:'inherit', width:'100%' }}
               onMouseOver={e => { e.currentTarget.style.transform='translateY(-3px)'; e.currentTarget.style.borderColor='var(--lavender)'; }}
               onMouseOut={e => { e.currentTarget.style.transform=''; e.currentTarget.style.borderColor='transparent'; }}>
               <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={48} />
               <div style={{ fontWeight:700, fontSize:'0.95rem', color:'var(--navy)', marginTop:10 }}>{c.prenom} {c.nom}</div>
               <div style={{ fontSize:'0.78rem', color:'var(--muted)', marginTop:2 }}>{c.poste}</div>
               {buIndex[c.bu_id]?.nom && <div style={{ fontSize:'0.72rem', color:'var(--lilac)', marginTop:6, fontWeight:600 }}>{buIndex[c.bu_id].nom}</div>}
-            </div>
+            </button>
           ))}
         </div>
       )}

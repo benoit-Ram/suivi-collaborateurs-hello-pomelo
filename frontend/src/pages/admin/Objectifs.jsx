@@ -212,7 +212,7 @@ export default function Objectifs() {
               <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:6 }}>
                 <span style={{ fontWeight:700, color:'var(--navy)', flex:1 }}>{o.titre}</span>
                 <Badge type="blue">BU</Badge>
-                <button className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={() => removeTeamObj(i)}>✕</button>
+                <button type="button" aria-label="Supprimer l'objectif d'équipe" className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={() => removeTeamObj(i)}>✕</button>
               </div>
               {(o.dateDebut || o.dateFin) && <div style={{ fontSize:'0.72rem', color:'var(--muted)' }}>📅 {fmtDate(o.dateDebut)} → {fmtDate(o.dateFin)}</div>}
             </div>
