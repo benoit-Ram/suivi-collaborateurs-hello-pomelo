@@ -146,7 +146,7 @@ export function StaffingTimeline({ collabId, year = 2026, collabLabel }) {
 
       {/* Matrice projets × semaines */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '10px 14px', background: 'var(--navy)', color: 'white', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ padding: '10px 14px', background: 'var(--header-dark)', color: 'var(--on-header-dark)', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span>Matrice staffing {year} — {weeks.length} semaines actives</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button onClick={toggleUnit} style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'none', background: 'rgba(255,255,255,0.15)', color: 'white', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 6, padding: '3px 10px', cursor: 'pointer', fontFamily: 'inherit' }} title="Basculer jours ↔ %">
@@ -218,7 +218,7 @@ function MatrixRow({ p, weeks, unit = 'jours' }) {
   };
   return (
     <tr style={{ borderTop: '1px solid var(--border)' }}>
-      <td style={{ padding: '8px 10px', position: 'sticky', left: 0, background: 'white', borderRight: '2px solid var(--border)', zIndex: 1 }}>
+      <td style={{ padding: '8px 10px', position: 'sticky', left: 0, background: 'var(--white)', borderRight: '2px solid var(--border)', zIndex: 1 }}>
         <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.82rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 240 }} title={p.project}>
           {p.project}
         </div>

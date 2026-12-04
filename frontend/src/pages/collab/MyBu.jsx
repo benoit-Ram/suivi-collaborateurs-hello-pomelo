@@ -665,14 +665,14 @@ function BuStaffingTable({ bu, team, allCollabs = [], projets, year, isDirector,
           <button onClick={() => setViewMode('projet')}
             style={{
               padding: '5px 10px', fontSize: '0.72rem', borderRadius: 7, border: 'none', cursor: 'pointer',
-              background: viewMode === 'projet' ? 'var(--navy)' : 'transparent',
+              background: viewMode === 'projet' ? 'var(--pink)' : 'transparent',
               color: viewMode === 'projet' ? 'white' : 'var(--muted)',
               fontWeight: 700,
             }}>🎯 Par projet</button>
           <button onClick={() => setViewMode('collab')}
             style={{
               padding: '5px 10px', fontSize: '0.72rem', borderRadius: 7, border: 'none', cursor: 'pointer',
-              background: viewMode === 'collab' ? 'var(--navy)' : 'transparent',
+              background: viewMode === 'collab' ? 'var(--pink)' : 'transparent',
               color: viewMode === 'collab' ? 'white' : 'var(--muted)',
               fontWeight: 700,
             }}>👥 Par collab</button>

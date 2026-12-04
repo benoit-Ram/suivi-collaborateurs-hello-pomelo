@@ -526,11 +526,11 @@ export default function Staffing() {
         <div style={{ display: 'flex', gap: 4, background: 'var(--offwhite)', padding: 4, borderRadius: 10 }}>
           <button onClick={() => setViewMode('collab')}
             style={{ padding: '5px 10px', fontSize: '0.72rem', borderRadius: 7, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                     background: viewMode === 'collab' ? 'var(--navy)' : 'transparent',
+                     background: viewMode === 'collab' ? 'var(--pink)' : 'transparent',
                      color: viewMode === 'collab' ? 'white' : 'var(--muted)', fontWeight: 700 }}>👥 Par collab</button>
           <button onClick={() => setViewMode('projet')}
             style={{ padding: '5px 10px', fontSize: '0.72rem', borderRadius: 7, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                     background: viewMode === 'projet' ? 'var(--navy)' : 'transparent',
+                     background: viewMode === 'projet' ? 'var(--pink)' : 'transparent',
                      color: viewMode === 'projet' ? 'white' : 'var(--muted)', fontWeight: 700 }}>🎯 Par projet</button>
         </div>
         {(gran === 'jour' || gran === 'semaine') && (

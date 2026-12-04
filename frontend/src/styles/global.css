@@ -109,6 +109,12 @@
   --hover-surface: rgba(17,24,33,0.04);
   --hover-ghost: rgba(217,48,107,0.08);
   --shimmer-mid: var(--grey-100);
+  /* Surface sombre invariante : ne bascule PAS en dark mode, pour les bandes
+     d'en-tête, bannières ou pastilles qui doivent rester lisibles avec du
+     texte blanc dans les deux thèmes. À ne pas confondre avec --navy qui est
+     sémantique et s'inverse. */
+  --header-dark: #111821;
+  --on-header-dark: #FFFFFF;
 }
 
 /* ── Typographie ──────────────────────────────────────────────── */
