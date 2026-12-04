@@ -25,8 +25,8 @@ export default function CollabProfile() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [pdfModal, setPdfModal] = useState(false);
   const [editModal, setEditModal] = useState(false);
-  const validTabs = ['objectifs', 'missions', 'onboarding'];
-  const initialTab = validTabs.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'objectifs';
+  const validTabs = ['apercu', 'objectifs', 'missions', 'onboarding'];
+  const initialTab = validTabs.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'apercu';
   const [tab, setTab] = useState(initialTab);
   const changeTab = (next) => {
     setTab(next);
@@ -90,7 +90,7 @@ export default function CollabProfile() {
 
   const voirComme = () => window.open(`/collab?impersonate=${id}`, '_blank');
 
-  const tabs = [['objectifs','🎯 Objectifs'],['missions','🚀 Missions'],['onboarding','📁 Onboarding']];
+  const tabs = [['apercu','📋 Vue d\'ensemble'],['objectifs','🎯 Objectifs'],['missions','🚀 Missions'],['onboarding','📁 Onboarding']];
 
   return (
     <div>
@@ -131,6 +131,10 @@ export default function CollabProfile() {
       </div>
 
       <Tabs items={tabs} active={tab} onChange={changeTab} />
+
+      {tab === 'apercu' && <FadeIn>
+        <OverviewTab c={c} absences={absences} settings={settings} collabs={collabs} objs={objs} navigate={navigate} onGoTab={changeTab} />
+      </FadeIn>}
 
       {tab === 'objectifs' && <FadeIn><div>
         <div style={{ display:'flex', justifyContent:'flex-end', marginBottom:16 }}><button className="btn btn-primary btn-sm" onClick={openAddObj}>+ Objectif</button></div>
@@ -325,6 +329,177 @@ function CollabMissionsTab({ collabId }) {
         </span>
       </div>
       <StaffingTimeline collabId={collabId} year={year} />
+    </div>
+  );
+}
+
+/**
+ * Onglet "Vue d'ensemble" : snapshot du collab pour lire sa fiche en 5 secondes.
+ * Agrège les infos clefs qui vivent dans les autres onglets.
+ */
+function OverviewTab({ c, absences, settings, collabs, objs, navigate, onGoTab }) {
+  const [staffing, setStaffing] = useState(null); // assignments actifs/à venir
+  useEffect(() => {
+    let cancelled = false;
+    api.getAssignments({ collaborateur_id: c.id })
+      .then(all => { if (!cancelled) setStaffing(all || []); })
+      .catch(() => { if (!cancelled) setStaffing([]); });
+    return () => { cancelled = true; };
+  }, [c.id]);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const in90 = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+
+  const myAbs = (absences || []).filter(a => a.collaborateur_id === c.id);
+  const nextAbs = myAbs
+    .filter(a => (a.statut === 'approuve' || a.statut === 'en_attente') && a.date_fin >= today)
+    .sort((a, b) => a.date_debut.localeCompare(b.date_debut))[0];
+
+  const currentOrSoon = (staffing || []).filter(a => {
+    const aEnd = a.date_fin || '9999-12-31';
+    return aEnd >= today && a.date_debut <= in90;
+  }).sort((a, b) => (a.date_debut || '').localeCompare(b.date_debut || ''));
+
+  const objsEnCours = (objs || []).filter(o => o.statut !== 'atteint').slice(0, 3);
+  const managedBy = (collabs || []).filter(x => x.manager_id === c.id);
+  const isManager = managedBy.length > 0;
+
+  // Alertes
+  const alerts = [];
+  const peDate = c.date_fin_essai ? new Date(c.date_fin_essai) : null;
+  const peDaysLeft = peDate ? Math.round((peDate - new Date()) / 86400000) : null;
+  if (peDaysLeft != null && peDaysLeft >= 0 && peDaysLeft <= 30) {
+    alerts.push({ level: 'warning', text: `Fin de période d'essai dans ${peDaysLeft} jour${peDaysLeft > 1 ? 's' : ''} (${fmtDate(c.date_fin_essai)})` });
+  }
+  const pending = myAbs.filter(a => a.statut === 'en_attente' || a.statut === 'annulation_demandee').length;
+  if (pending > 0) {
+    alerts.push({ level: 'warning', text: `${pending} demande${pending > 1 ? 's' : ''} de congé en attente de validation`, action: () => navigate('/admin/absences') });
+  }
+  // Sur-staffing mois courant
+  if (staffing) {
+    const now = new Date(), yy = now.getFullYear(), mm = now.getMonth();
+    const monthStart = `${yy}-${String(mm + 1).padStart(2, '0')}-01`;
+    const monthEnd = new Date(yy, mm + 1, 0).toISOString().slice(0, 10);
+    const activeThisMonth = staffing.filter(a => (a.date_fin || '9999-12-31') >= monthStart && a.date_debut <= monthEnd);
+    const totalPct = activeThisMonth.reduce((s, a) => s + (Number(a.taux_staffing) || 0), 0);
+    if (totalPct > 110) alerts.push({ level: 'danger', text: `Sur-staffé à ${Math.round(totalPct)}% ce mois-ci` });
+  }
+
+  const Card = ({ title, action, children, empty }) => (
+    <div className="card" style={{ padding: 14 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{title}</div>
+        {action}
+      </div>
+      {empty ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)', fontStyle: 'italic' }}>{empty}</div> : children}
+    </div>
+  );
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {alerts.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {alerts.map((a, i) => (
+            <div key={i}
+              onClick={a.action}
+              style={{
+                padding: '8px 12px', borderRadius: 8, cursor: a.action ? 'pointer' : 'default',
+                background: a.level === 'danger' ? 'var(--bg-danger)' : 'var(--bg-warning)',
+                color: a.level === 'danger' ? 'var(--text-danger)' : 'var(--text-warning)',
+                borderLeft: `3px solid ${a.level === 'danger' ? 'var(--border-danger)' : 'var(--border-warning)'}`,
+                fontSize: '0.85rem', fontWeight: 700,
+              }}>
+              {a.level === 'danger' ? '🚨' : '⚠️'} {a.text}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+        <Card title="🏖️ Prochaine absence" empty={!nextAbs && 'Aucune absence prévue'}>
+          {nextAbs && (
+            <div>
+              <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--navy)' }}>
+                {nextAbs.type || 'Congé'}
+              </div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginTop: 2 }}>
+                Du {fmtDate(nextAbs.date_debut)} au {fmtDate(nextAbs.date_fin)}
+              </div>
+              <Badge type={nextAbs.statut === 'approuve' ? 'green' : 'orange'}>
+                {nextAbs.statut === 'approuve' ? '✓ Approuvé' : '⏳ En attente'}
+              </Badge>
+            </div>
+          )}
+        </Card>
+
+        <Card
+          title={`🚀 Missions en cours & à venir${currentOrSoon.length ? ` (${currentOrSoon.length})` : ''}`}
+          action={currentOrSoon.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => onGoTab('missions')}>Voir tout →</button>}
+          empty={staffing && currentOrSoon.length === 0 ? 'Aucune mission dans les 90 prochains jours' : (staffing ? null : 'Chargement…')}
+        >
+          {currentOrSoon.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {currentOrSoon.slice(0, 4).map(a => (
+                <button key={a.id} type="button"
+                  onClick={() => a.mission_id && navigate('/admin/missions/' + a.mission_id)}
+                  style={{ textAlign: 'left', background: 'var(--offwhite)', border: 'none', borderRadius: 6, padding: '6px 10px', cursor: a.mission_id ? 'pointer' : 'default', fontFamily: 'inherit' }}>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--navy)' }}>
+                    {a.missions?.nom || 'Mission'}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+                    {a.missions?.clients?.nom ? `${a.missions.clients.nom} · ` : ''}
+                    {a.date_debut} → {a.date_fin || '…'}
+                    {a.taux_staffing != null && ` · ${Number(a.taux_staffing)}%`}
+                  </div>
+                </button>
+              ))}
+              {currentOrSoon.length > 4 && (
+                <div style={{ fontSize: '0.75rem', color: 'var(--muted)', textAlign: 'center' }}>
+                  +{currentOrSoon.length - 4} autre{currentOrSoon.length - 4 > 1 ? 's' : ''}
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+
+        <Card
+          title={`🎯 Objectifs en cours${objsEnCours.length ? ` (${objsEnCours.length})` : ''}`}
+          action={objsEnCours.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => onGoTab('objectifs')}>Voir tout →</button>}
+          empty={objsEnCours.length === 0 && 'Aucun objectif en cours'}
+        >
+          {objsEnCours.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {objsEnCours.map(o => (
+                <div key={o.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--navy)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.titre}</div>
+                    <ProgressBar value={o.progression || 0} color="linear-gradient(90deg,var(--pink),var(--blue))" />
+                  </div>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--muted)', minWidth: 32, textAlign: 'right' }}>{o.progression || 0}%</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        {isManager && (
+          <Card
+            title={`👥 Managés (${managedBy.length})`}
+            action={<button className="btn btn-ghost btn-sm" onClick={() => navigate(`/admin/organigramme?focus=${c.id}`)}>Organigramme →</button>}
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {managedBy.slice(0, 6).map(m => (
+                <button key={m.id} type="button"
+                  onClick={() => navigate(`/admin/collaborateurs/${m.id}`)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', borderRadius: 999, background: 'var(--offwhite)', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.72rem', fontWeight: 700, color: 'var(--navy)' }}>
+                  {m.prenom} {m.nom}
+                </button>
+              ))}
+              {managedBy.length > 6 && <span style={{ fontSize: '0.75rem', color: 'var(--muted)', alignSelf: 'center' }}>+{managedBy.length - 6}</span>}
+            </div>
+          </Card>
+        )}
+      </div>
     </div>
   );
 }
