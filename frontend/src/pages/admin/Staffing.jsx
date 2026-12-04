@@ -120,22 +120,7 @@ export default function Staffing() {
     return m;
   }, [billableProjets, synth]);
 
-  // Filtrage des collabs
-  const filteredCollabs = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return collabs.filter(c => {
-      if (filters.bu && c.bu_id !== filters.bu) return false;
-      if (filters.bureau && c.bureau !== filters.bureau && c.bureau !== filters.bureau_id) return false;
-      if (filters.poste && c.poste !== filters.poste) return false;
-      if (q) {
-        const hay = `${c.prenom} ${c.nom} ${c.poste || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    }).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
-  }, [collabs, filters, search]);
-
-  // Filtrage des projets affichés (après filtres transverses)
+  // Filtrage des projets affichés (après filtres transverses sur le projet)
   const filteredProjets = useMemo(() => {
     const q = search.trim().toLowerCase();
     return Array.from(allProjectsMap.values()).filter(p => {
@@ -151,8 +136,46 @@ export default function Staffing() {
     }).sort((a, b) => (a.client_nom || a.client || '').localeCompare(b.client_nom || b.client || '') || (a.nom || '').localeCompare(b.nom || ''));
   }, [allProjectsMap, filters, search, viewMode]);
 
-  const filteredCollabIds = useMemo(() => new Set(filteredCollabs.map(c => c.id)), [filteredCollabs]);
   const filteredProjetIds = useMemo(() => new Set(filteredProjets.map(p => p.id)), [filteredProjets]);
+
+  // Set des collabs qui ont au moins un staffing (natif ou Napta) sur les
+  // projets filtrés. Utilisé quand un filtre client/projet est actif pour
+  // ne garder dans la grille que les collabs pertinents : on cherche à
+  // éditer le staffing d'un projet ou d'un client précis, pas à scroller
+  // un tableau vide.
+  const collabsOnScope = useMemo(() => {
+    if (!filters.client && !filters.projet) return null; // pas de restriction
+    const set = new Set();
+    (assignments || []).forEach(a => {
+      if (filteredProjetIds.has(a.mission_id)) set.add(a.collaborateur_id);
+    });
+    (synth || []).forEach(a => {
+      const mission = a.mission;
+      if (!mission) return;
+      const natif = billableProjets.find(p => (p.nom || '').toLowerCase() === (mission.nom || '').toLowerCase());
+      const pid = natif ? natif.id : `napta:${mission.nom}`;
+      if (filteredProjetIds.has(pid)) set.add(a.collaborateur_id);
+    });
+    return set;
+  }, [filters.client, filters.projet, filteredProjetIds, assignments, synth, billableProjets]);
+
+  // Filtrage des collabs (BU / bureau / poste / search + restriction sur scope projet/client si actif)
+  const filteredCollabs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return collabs.filter(c => {
+      if (filters.bu && c.bu_id !== filters.bu) return false;
+      if (filters.bureau && c.bureau !== filters.bureau && c.bureau !== filters.bureau_id) return false;
+      if (filters.poste && c.poste !== filters.poste) return false;
+      if (collabsOnScope && !collabsOnScope.has(c.id)) return false;
+      if (q) {
+        const hay = `${c.prenom} ${c.nom} ${c.poste || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
+  }, [collabs, filters, search, collabsOnScope]);
+
+  const filteredCollabIds = useMemo(() => new Set(filteredCollabs.map(c => c.id)), [filteredCollabs]);
 
   // Agrégation : {projetId: {collabId: {period: jours}}} + {collabId: {period: jours}}
   const agg = useMemo(() => {
@@ -370,7 +393,7 @@ export default function Staffing() {
               title="Convertir les lignes Napta en missions + assignments natifs éditables">
               🔁 Matérialiser Napta
             </button>
-            <button className="btn btn-primary" onClick={() => setBulkEdit({ mode: 'create' })}>
+            <button className="btn btn-primary" onClick={() => setBulkEdit({ mode: 'create', preset: filters.projet ? { mission_id: filters.projet } : {} })}>
               ➕ Nouveau staffing
             </button>
           </div>
@@ -403,8 +426,15 @@ export default function Staffing() {
           options={bureaux.map(b => ({ v: b.nom, l: b.nom }))} />
         <FilterSelect label="Poste" value={filters.poste} onChange={v => setFilters(f => ({ ...f, poste: v }))}
           options={postes.map(p => ({ v: p, l: p }))} />
-        <FilterSelect label="Client" value={filters.client} onChange={v => setFilters(f => ({ ...f, client: v }))}
+        <FilterSelect label="Client" value={filters.client}
+          onChange={v => setFilters(f => ({ ...f, client: v, projet: '' }))}
           options={clients.map(c => ({ v: c, l: c }))} />
+        <FilterSelect label="Projet" value={filters.projet}
+          onChange={v => setFilters(f => ({ ...f, projet: v }))}
+          options={Array.from(allProjectsMap.values())
+            .filter(p => !filters.client || (p.client_nom || p.client) === filters.client)
+            .sort((a, b) => ((a.client_nom || a.client || '') + a.nom).localeCompare((b.client_nom || b.client || '') + b.nom))
+            .map(p => ({ v: p.id, l: filters.client ? p.nom : `${p.client_nom || p.client || '—'} · ${p.nom}` }))} />
         <FilterSelect label="Statut projet" value={filters.statut} onChange={v => setFilters(f => ({ ...f, statut: v }))}
           options={[['en_cours','En cours'],['avant_vente','Avant-vente'],['termine','Terminé'],['archive','Archivé']].map(([v,l]) => ({ v, l }))} />
         {hasFilters && (
@@ -484,9 +514,10 @@ export default function Staffing() {
         <CellEditModal
           data={cellEdit}
           projets={billableProjets}
+          scopeProjetId={filters.projet || null}
           onClose={() => setCellEdit(null)}
           onSaved={() => { setCellEdit(null); reload(); showToast('Staffing mis à jour'); }}
-          onBulkAdd={(preset) => { setCellEdit(null); setBulkEdit({ mode: 'create', preset }); }}
+          onBulkAdd={(preset) => { setCellEdit(null); setBulkEdit({ mode: 'create', preset: { ...preset, ...(filters.projet ? { mission_id: filters.projet } : {}) } }); }}
           onBulkEdit={(a) => { setCellEdit(null); setBulkEdit({ mode: 'edit', assignment: a }); }}
           showToast={showToast}
         />
