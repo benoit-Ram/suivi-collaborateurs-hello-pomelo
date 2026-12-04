@@ -5,6 +5,7 @@ import { useAuth } from '../../services/AuthContext';
 import { api } from '../../services/api';
 import { Avatar, PageHeader, Modal, ConfirmModal, FadeIn, Skeleton, fmtDate, anciennete } from '../../components/UI';
 import CollabFormModal from '../../components/CollabFormModal';
+import Organigramme from './Organigramme';
 
 const SUPER_ADMIN_EMAIL = 'benoit@hello-pomelo.com';
 
@@ -20,6 +21,14 @@ export default function Collaborateurs() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const buFilter = searchParams.get('bu') || '';
+  // Mode d'affichage : liste tabulaire par défaut, ou organigramme hiérarchique.
+  // Piloté par ?view=orga (deep-link depuis l'ancien onglet Organigramme).
+  const view = searchParams.get('view') === 'orga' ? 'orga' : 'list';
+  const setView = (next) => {
+    const sp = new URLSearchParams(searchParams);
+    if (next === 'orga') sp.set('view', 'orga'); else sp.delete('view');
+    setSearchParams(sp, { replace: true });
+  };
 
   useEffect(() => { api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([])); }, []);
   const buById = useMemo(() => Object.fromEntries((businessUnits||[]).map(b => [b.id, b])), [businessUnits]);
@@ -81,15 +90,37 @@ export default function Collaborateurs() {
 
   return (
     <div>
-      <PageHeader title="Collaborateurs" subtitle="Gérer les membres de l'équipe" />
+      <PageHeader title="Collaborateurs" subtitle="Annuaire de l'équipe et vue hiérarchique" />
       {buFilter && <div style={{ marginBottom: 10, padding: '6px 12px', background: 'var(--bg-info)', color: 'var(--text-info)', borderRadius: 8, fontSize: '0.82rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
         🔎 Filtré sur BU : {buFilterNom || buFilter}
         <button type="button" onClick={clearBuFilter} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontWeight: 700, fontSize: '0.9rem', padding: 0 }} title="Retirer le filtre">✕</button>
       </div>}
-      <div style={{ display:'flex', justifyContent:'space-between', gap:10, marginBottom:16, flexWrap:'wrap' }}>
+      {/* Switch de vue : Liste tabulaire ou Organigramme hiérarchique */}
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:10, marginBottom:16, flexWrap:'wrap' }}>
+        <div style={{ display:'flex', gap:6, background:'var(--offwhite)', padding:4, borderRadius:10 }}>
+          <button
+            type="button"
+            onClick={() => setView('list')}
+            style={{ padding:'8px 14px', borderRadius:8, border:'none', fontFamily:'inherit', fontSize:'0.78rem', fontWeight:700, cursor:'pointer',
+              background: view==='list' ? 'var(--pink)' : 'transparent', color: view==='list' ? 'white' : 'var(--navy)' }}>
+            📋 Liste
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('orga')}
+            style={{ padding:'8px 14px', borderRadius:8, border:'none', fontFamily:'inherit', fontSize:'0.78rem', fontWeight:700, cursor:'pointer',
+              background: view==='orga' ? 'var(--pink)' : 'transparent', color: view==='orga' ? 'white' : 'var(--navy)' }}>
+            🗂️ Organigramme
+          </button>
+        </div>
+        {view === 'list' && <button className="btn btn-primary" onClick={openAdd}>+ Ajouter</button>}
+      </div>
+      {view === 'orga' ? (
+        <Organigramme embedded />
+      ) : (<>
+      <div style={{ display:'flex', justifyContent:'flex-start', gap:10, marginBottom:16, flexWrap:'wrap' }}>
         <input type="text" placeholder="🔍 Rechercher..." value={search} onChange={e => setSearch(e.target.value)}
           style={{ flex:1, maxWidth:400, border:'1.5px solid var(--lavender)', borderRadius:10, padding:'10px 16px', fontFamily:'inherit', fontSize:'0.9rem', outline:'none', background:'var(--offwhite)', color:'var(--navy)' }} />
-        <button className="btn btn-primary" onClick={openAdd}>+ Ajouter</button>
       </div>
       <div className="card" style={{ overflow:'auto', maxHeight:'calc(100vh - 240px)' }}>
         <table style={{ minWidth: 820 }}>
@@ -213,6 +244,7 @@ export default function Collaborateurs() {
           </div>
         )}
       </div>
+      </>)}
 
       <CollabFormModal
         open={modalOpen}

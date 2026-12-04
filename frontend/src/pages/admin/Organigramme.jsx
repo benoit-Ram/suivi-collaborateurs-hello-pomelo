@@ -22,7 +22,7 @@ function TreeNode({ c, childrenMap, depth, navigate }) {
   );
 }
 
-export default function Organigramme() {
+export default function Organigramme({ embedded = false }) {
   const { collabs, showToast, reload } = useData();
   const navigate = useNavigate();
   const [selCollab, setSelCollab] = useState('');
@@ -133,7 +133,7 @@ export default function Organigramme() {
 
   return (
     <div>
-      <PageHeader title="Organigramme" subtitle="Hiérarchie de l'équipe" />
+      {!embedded && <PageHeader title="Organigramme" subtitle="Hiérarchie de l'équipe" />}
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16, gap:10, flexWrap:'wrap' }}>
         <div style={{ display:'flex', gap:6, background:'var(--offwhite)', padding:4, borderRadius:10 }}>
           <button

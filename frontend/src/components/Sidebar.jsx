@@ -68,7 +68,6 @@ export default function Sidebar() {
   const navItems = [
     { to: '/admin', icon: '🏠', label: 'Tableau de bord', end: true },
     { to: '/admin/collaborateurs', icon: '👥', label: 'Collaborateurs' },
-    { to: '/admin/organigramme', icon: '🗂️', label: 'Organigramme' },
     { to: '/admin/objectifs', icon: '🎯', label: 'Objectifs' },
     { to: '/admin/absences', icon: '🏖️', label: 'Congés', badge: pendingAbs },
     { to: '/admin/annonces', icon: '📣', label: 'Annonces' },
