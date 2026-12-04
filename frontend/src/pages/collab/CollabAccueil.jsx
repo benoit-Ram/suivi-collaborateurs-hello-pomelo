@@ -288,6 +288,17 @@ export default function CollabAccueil() {
         <div style={{flex:1,minWidth:0}}>
           <div onClick={() => changeTab('accueil')} style={{fontSize:'1.2rem',fontWeight:700,color:'var(--navy)',cursor:'pointer'}} title="Revenir à l'accueil">{c.prenom} {c.nom}</div>
           <div style={{fontSize:'0.85rem',color:'var(--muted)',marginTop:2}}>{c.poste}</div>
+          {/* Status chips : état RH condensé, chaque chip cliquable vers l'onglet utile */}
+          <CollabStatusChip
+            c={c}
+            solde={solde}
+            staffingGlobal={staffingGlobal}
+            isManager={isManager}
+            pendingCount={pendingCount}
+            onGoActivite={() => changeTab('activite')}
+            onGoConges={() => changeTab('conges')}
+            onGoEquipe={() => changeTab('management')}
+          />
           {/* Compétences self-tag */}
           <div style={{display:'flex',gap:4,flexWrap:'wrap',marginTop:8}}>
             {(c.competences||[]).map(comp => (
@@ -528,6 +539,55 @@ function CollabAnnouncements({ announcements, collab, legacyMessage }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Status-chip en tête de portail : condense l'état RH du collab connecté.
+ * Chaque chip cliquable renvoie vers l'onglet correspondant, pour éviter
+ * à l'utilisateur de chercher où regarder.
+ */
+function CollabStatusChip({ c, solde, staffingGlobal, isManager, pendingCount, onGoActivite, onGoConges, onGoEquipe }) {
+  const today = new Date();
+  const peDate = c.date_fin_essai ? new Date(c.date_fin_essai) : null;
+  const peDaysLeft = peDate ? Math.round((peDate - today) / 86400000) : null;
+  const pePending = peDaysLeft != null && peDaysLeft >= 0 && peDaysLeft <= 90;
+
+  const staffColor = staffingGlobal == null ? 'var(--muted)'
+    : staffingGlobal > 100 ? 'var(--text-danger)'
+    : staffingGlobal >= 80 ? 'var(--text-success)'
+    : staffingGlobal >= 40 ? 'var(--navy)'
+    : 'var(--text-warning)';
+
+  const chipStyle = (bg, color, clickable) => ({
+    padding: '3px 8px', borderRadius: 999, fontSize: '0.7rem', fontWeight: 700,
+    background: bg, color,
+    border: 'none', fontFamily: 'inherit',
+    cursor: clickable ? 'pointer' : 'default',
+  });
+
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
+      <span style={chipStyle('var(--bg-success)', 'var(--text-success)', false)}>● Actif</span>
+      {pePending && (
+        <span style={chipStyle('var(--bg-warning)', 'var(--text-warning)', false)} title={`Fin de période d'essai dans ${peDaysLeft}j`}>
+          ⏰ PE → {fmtDate(c.date_fin_essai)}
+        </span>
+      )}
+      {staffingGlobal != null && (
+        <button type="button" onClick={onGoActivite} style={chipStyle('var(--offwhite)', staffColor, true)} title="Voir mes missions et ma feuille de temps">
+          🚀 {staffingGlobal}% staffé cette année
+        </button>
+      )}
+      <button type="button" onClick={onGoConges} style={chipStyle('var(--offwhite)', 'var(--navy)', true)} title="Voir mes congés">
+        🏖️ Solde {solde}j
+      </button>
+      {isManager && pendingCount > 0 && (
+        <button type="button" onClick={onGoEquipe} style={chipStyle('var(--bg-warning)', 'var(--text-warning)', true)} title="Demandes de congé en attente dans mon équipe">
+          ⏳ {pendingCount} à valider
+        </button>
+      )}
     </div>
   );
 }
