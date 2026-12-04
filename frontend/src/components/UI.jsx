@@ -53,7 +53,7 @@ export function PageHeader({ title, subtitle, breadcrumbs, actions }) {
           <h1 className="page-title" style={{ fontSize: 'clamp(1.4rem, 4vw, 2rem)', color: 'var(--blue-900, var(--navy))' }}>{title}</h1>
           {subtitle && <p style={{ color: 'var(--muted)', fontSize: '0.92rem', marginTop: 6, lineHeight: 1.3, fontFamily: "'Fustat', sans-serif" }}>{subtitle}</p>}
         </div>
-        {actions && <div style={{ display: 'flex', gap: 8 }}>{actions}</div>}
+        {actions && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{actions}</div>}
       </div>
       <div className="divider" />
     </div>

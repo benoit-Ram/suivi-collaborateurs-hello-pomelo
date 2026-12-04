@@ -659,10 +659,12 @@ function SubTabs({ items, current, onChange, actions }) {
   if (!items || items.length === 0) return null;
   return (
     <div style={{ display: 'flex', gap: 10, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-      <div style={{ display: 'flex', gap: 6, padding: 4, background: 'var(--offwhite)', borderRadius: 10, flex: '0 1 auto' }}>
+      {/* tabs-scroll active overflowX:auto + webkit-overflow-scrolling pour que les 4 sous-onglets
+          (ex. Mes missions, Feuille de temps, Objectifs, Évaluations) soient tous atteignables sur 375px */}
+      <div className="tabs-scroll" style={{ display: 'flex', gap: 6, padding: 4, background: 'var(--offwhite)', borderRadius: 10, flex: '1 1 auto', overflowX: 'auto', minWidth: 0, WebkitOverflowScrolling: 'touch' }}>
         {items.map(([k, l]) => (
           <button key={k} onClick={() => onChange(k)} style={{
-            padding: '8px 14px', borderRadius: 7, border: 'none', cursor: 'pointer',
+            padding: '8px 14px', borderRadius: 7, border: 'none', cursor: 'pointer', flex: '0 0 auto',
             fontFamily: 'inherit', fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap',
             background: current === k ? 'var(--pink)' : 'transparent',
             color: current === k ? 'white' : 'var(--navy)',
@@ -671,7 +673,7 @@ function SubTabs({ items, current, onChange, actions }) {
           </button>
         ))}
       </div>
-      {actions && <div style={{ marginLeft: 'auto' }}>{actions}</div>}
+      {actions && <div style={{ marginLeft: 'auto', flex: '0 0 auto' }}>{actions}</div>}
     </div>
   );
 }

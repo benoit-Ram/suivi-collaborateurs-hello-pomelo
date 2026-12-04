@@ -163,7 +163,7 @@ export default function Absences() {
                 <td><Badge type={ABS_BADGE[a.statut]}>{ABS_STATUTS[a.statut]}</Badge></td>
                 <td style={{fontSize:'0.75rem',color:'var(--muted)'}}>{a.approved_by ? `${a.approved_by}${a.approved_at ? ' — '+fmtDate(a.approved_at.split('T')[0]) : ''}` : '—'}</td>
                 <td style={{fontSize:'0.78rem',color:'var(--text-danger)'}}>{a.motif_refus||'—'}</td>
-                <td><button className="btn btn-danger btn-sm" style={{padding:'2px 6px',fontSize:'0.65rem'}} onClick={()=>deleteAbsence(a.id)}>🗑️</button></td>
+                <td><button className="btn btn-danger btn-sm" aria-label="Supprimer" onClick={()=>deleteAbsence(a.id)}>🗑️</button></td>
               </tr>
             ))}</tbody>
           </table>

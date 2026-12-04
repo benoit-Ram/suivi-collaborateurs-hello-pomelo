@@ -117,6 +117,13 @@
   --on-header-dark: #FFFFFF;
 }
 
+/* --sidebar-w initial state on mobile : évite le FOIT (240px de marge sur 375px
+   d'écran) avant que Sidebar.jsx ait fait tourner son useEffect. Le JS peut
+   toujours surcharger via element.style.setProperty. */
+@media (max-width: 768px) {
+  :root { --sidebar-w: 0px; }
+}
+
 /* ── Typographie ──────────────────────────────────────────────── */
 body {
   font-family: 'Fustat', ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -181,7 +188,10 @@ h3 { font-size: clamp(1rem, 2vw, 1.15rem); }
 .btn-navy:hover { background: #000000; }
 .btn-danger { background: var(--error-500); color: #FFFFFF; }
 .btn-danger:hover { background: var(--error-700); }
-.btn-sm { padding: 7px 14px; font-size: 0.78rem; }
+.btn-sm { padding: 7px 14px; font-size: 0.78rem; min-height: 32px; min-width: 32px; }
+@media (max-width: 720px) {
+  .btn-sm { min-height: 36px; padding: 8px 12px; font-size: 0.8rem; }
+}
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ── CARDS ────────────────────────────────────────────────────── */
@@ -352,6 +362,15 @@ tr:hover td { background: var(--hover-row); }
 .mobile-grid-2 { }
 @media (max-width: 480px) {
   .mobile-grid-2 { grid-template-columns: repeat(2, 1fr) !important; }
+  /* Grilles 2 ou 3 colonnes à l'intérieur des modals qui ne passent pas par
+     .form-grid : on les repasse à 1 colonne en dessous de 480px, sinon les
+     labels/inputs sont tronqués (cf. modals Missions). */
+  .modal-content-react [class~="form-grid-mobile-stack"],
+  .modal-content-react [style*="grid-template-columns: 1fr 1fr"],
+  .modal-content-react [style*="grid-template-columns:1fr 1fr"],
+  .modal-content-react [style*="gridTemplateColumns: '1fr 1fr'"] {
+    grid-template-columns: 1fr !important;
+  }
 }
 
 /* ── UTILITY : pills tabs & scroll ────────────────────────────── */

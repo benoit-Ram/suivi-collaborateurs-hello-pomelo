@@ -159,7 +159,7 @@ function EvaluationCard({ ev, mode, collabs, onEdit }) {
         <Badge type={isPending ? 'orange' : 'green'}>{isPending ? 'En attente' : 'Faite'}</Badge>
       </div>
       {ev.status === 'done' && (
-        <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+        <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(72px, 1fr))', gap: 8 }}>
           <RatingPill label="Qualité" value={ev.rating_qualite} />
           <RatingPill label="Autonomie" value={ev.rating_autonomie} />
           <RatingPill label="Com." value={ev.rating_communication} />

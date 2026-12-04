@@ -200,7 +200,7 @@ export default function TimelineView({ missions, collabs, staffingMap, allMissio
                     const taux = Math.round(row.getCellTaux(col));
                     const val = fmtCell(taux);
                     return <td key={ci} style={{padding:1,background:col.isCurrent?'rgba(255,50,133,0.03)':'transparent',textAlign:'center'}}>
-                      {val ? <div style={{position:'relative',height:18,borderRadius:3,overflow:'hidden',background:'var(--offwhite)'}}><div style={{position:'absolute',top:0,left:0,bottom:0,width:`${Math.min(taux/100*100,100)}%`,background:cellColor(taux),opacity:0.25,borderRadius:3}} /><div style={{position:'relative',zIndex:1,fontSize:'0.55rem',fontWeight:700,color:cellColor(taux),lineHeight:'18px',paddingLeft:3}}>{val}</div></div> : <div style={{height:18}} />}
+                      {val ? <div style={{position:'relative',height:18,borderRadius:3,overflow:'hidden',background:'var(--offwhite)'}}><div style={{position:'absolute',top:0,left:0,bottom:0,width:`${Math.min(taux/100*100,100)}%`,background:cellColor(taux),opacity:0.25,borderRadius:3}} /><div style={{position:'relative',zIndex:1,fontSize:'0.62rem',fontWeight:700,color:cellColor(taux),lineHeight:'18px',paddingLeft:3}}>{val}</div></div> : <div style={{height:18}} />}
                     </td>;
                   })}
                 </tr>
@@ -211,7 +211,7 @@ export default function TimelineView({ missions, collabs, staffingMap, allMissio
                   <tr style={{background:'rgba(255,50,133,0.02)',borderBottom:(isSubExp&&hasDetails)?'none':'1px solid var(--lavender)',cursor:hasDetails?'pointer':'default'}} onClick={()=>hasDetails&&toggleSub(sr.id)}>
                     <td style={{padding:'4px 14px 4px 40px',...stickyStyle,background:'rgba(255,50,133,0.03)'}}>
                       <div style={{display:'flex',alignItems:'center',gap:6}}>
-                        {hasDetails && <span style={{fontSize:'0.55rem',color:'var(--muted)'}}>{isSubExp?'▼':'▶'}</span>}
+                        {hasDetails && <span style={{fontSize:'0.62rem',color:'var(--muted)'}}>{isSubExp?'▼':'▶'}</span>}
                         {sr.avatar && <Avatar prenom={sr.avatar.prenom} nom={sr.avatar.nom} photoUrl={sr.avatar.photo_url} size={20} />}
                         <div style={{fontSize:'0.68rem'}}>
                           <span style={{fontWeight:700,color:'var(--navy)'}}>{sr.label}</span>
@@ -228,13 +228,13 @@ export default function TimelineView({ missions, collabs, staffingMap, allMissio
                         onClick={canEdit?(e)=>{e.stopPropagation();setEditingCell({assignmentId:sr.assignmentId,colIdx:ci,periodKey:col.periodKey,assignment:sr.assignment});setEditValue(String(tauxToJours(taux)));}:undefined}>
                         {isEditing2 ? (
                           <input type="number" min="0" max={daysPerPeriod} step="0.5" value={editValue} autoFocus
-                            style={{width:40,padding:'1px 2px',fontSize:'0.5rem',fontWeight:700,textAlign:'center',border:'1.5px solid var(--pink)',borderRadius:3,outline:'none',background:'var(--white)',color:'var(--navy)'}}
+                            style={{width:40,padding:'1px 2px',fontSize:'0.62rem',fontWeight:700,textAlign:'center',border:'1.5px solid var(--pink)',borderRadius:3,outline:'none',background:'var(--white)',color:'var(--navy)'}}
                             onChange={e=>setEditValue(e.target.value)}
                             onBlur={()=>{const j=parseFloat(editValue);if(!isNaN(j)&&j>=0&&j<=daysPerPeriod){const v=joursToTaux(j);const a=editingCell.assignment;const key=editingCell.periodKey;const overrides={...(a.staffing_overrides||{})};if(v===(a.taux_staffing||0)){delete overrides[key];}else{overrides[key]=v;}onUpdateAssignment(sr.assignmentId,{staffing_overrides:overrides});}setEditingCell(null);}}
                             onKeyDown={e=>{if(e.key==='Enter')e.target.blur();if(e.key==='Escape')setEditingCell(null);}}
                             onClick={e=>e.stopPropagation()}
                           />
-                        ) : val ? <div style={{background:cellBg(taux),color:cellColor(taux),borderRadius:3,padding:'2px 2px',fontSize:'0.5rem',fontWeight:700,opacity:canEdit&&taux!==(sr.taux||0)?1:0.8,border:canEdit&&taux!==(sr.taux||0)?'1px dashed var(--pink)':'none'}}>{val}</div> : <div style={{height:14}} />}
+                        ) : val ? <div style={{background:cellBg(taux),color:cellColor(taux),borderRadius:3,padding:'2px 2px',fontSize:'0.62rem',fontWeight:700,opacity:canEdit&&taux!==(sr.taux||0)?1:0.8,border:canEdit&&taux!==(sr.taux||0)?'1px dashed var(--pink)':'none'}}>{val}</div> : <div style={{height:14}} />}
                       </td>;
                     })}
                   </tr>
@@ -257,7 +257,7 @@ export default function TimelineView({ missions, collabs, staffingMap, allMissio
                           onClick={onUpdateAssignment?(e)=>{e.stopPropagation();setEditingCell({assignmentId:ar.assignmentId,colIdx:ci,periodKey:col.periodKey,assignment:ar.assignment});setEditValue(String(tauxToJours(taux)));}:undefined}>
                           {isEditing ? (
                             <input type="number" min="0" max={daysPerPeriod} step="0.5" value={editValue} autoFocus
-                              style={{width:40,padding:'1px 2px',fontSize:'0.55rem',fontWeight:700,textAlign:'center',border:'1.5px solid var(--pink)',borderRadius:3,outline:'none',background:'var(--white)',color:'var(--navy)'}}
+                              style={{width:40,padding:'1px 2px',fontSize:'0.62rem',fontWeight:700,textAlign:'center',border:'1.5px solid var(--pink)',borderRadius:3,outline:'none',background:'var(--white)',color:'var(--navy)'}}
                               onChange={e=>setEditValue(e.target.value)}
                               onBlur={()=>{
                                 const j=parseFloat(editValue);
@@ -274,7 +274,7 @@ export default function TimelineView({ missions, collabs, staffingMap, allMissio
                               onKeyDown={e=>{if(e.key==='Enter')e.target.blur();if(e.key==='Escape')setEditingCell(null);}}
                               onClick={e=>e.stopPropagation()}
                             />
-                          ) : val ? <div style={{background:cellBg(taux),color:cellColor(taux),borderRadius:3,padding:'1px 2px',fontSize:'0.48rem',fontWeight:700,opacity:taux!==(ar.taux||0)?1:0.7,border:taux!==(ar.taux||0)?'1px dashed var(--pink)':'none'}}>{val}</div> : <div style={{height:12}} />}
+                          ) : val ? <div style={{background:cellBg(taux),color:cellColor(taux),borderRadius:3,padding:'1px 2px',fontSize:'0.62rem',fontWeight:700,opacity:taux!==(ar.taux||0)?1:0.7,border:taux!==(ar.taux||0)?'1px dashed var(--pink)':'none'}}>{val}</div> : <div style={{height:12}} />}
                         </td>;
                       })}
                     </tr>

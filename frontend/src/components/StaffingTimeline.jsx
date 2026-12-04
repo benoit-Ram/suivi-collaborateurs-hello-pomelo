@@ -148,15 +148,15 @@ export function StaffingTimeline({ collabId, year = 2026, collabLabel }) {
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '10px 14px', background: 'var(--header-dark)', color: 'var(--on-header-dark)', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span>Matrice staffing {year} — {weeks.length} semaines actives</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button onClick={toggleUnit} style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'none', background: 'rgba(255,255,255,0.15)', color: 'white', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 6, padding: '3px 10px', cursor: 'pointer', fontFamily: 'inherit' }} title="Basculer jours ↔ %">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button onClick={toggleUnit} style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'none', background: 'rgba(255,255,255,0.15)', color: 'white', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 6, padding: '4px 10px', cursor: 'pointer', fontFamily: 'inherit', minHeight: 28 }} title="Basculer jours ↔ %">
               {unit === 'jours' ? '📊 Jours' : '% Taux'} ⇄
             </button>
-            <span style={{ fontSize: '0.7rem', opacity: 0.8, textTransform: 'none', fontWeight: 600 }}>
-              <span style={{ display: 'inline-block', width: 10, height: 10, background: '#FEF3C7', marginRight: 4, borderRadius: 2 }} />&lt;50%
-              <span style={{ display: 'inline-block', width: 10, height: 10, background: '#D1FAE5', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />50-80%
-              <span style={{ display: 'inline-block', width: 10, height: 10, background: '#A7F3D0', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />80-120%
-              <span style={{ display: 'inline-block', width: 10, height: 10, background: '#FDBA74', marginLeft: 10, marginRight: 4, borderRadius: 2 }} />&gt;120%
+            <span style={{ fontSize: '0.7rem', opacity: 0.8, textTransform: 'none', fontWeight: 600, display: 'flex', flexWrap: 'wrap', gap: '4px 10px', alignItems: 'center' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center' }}><span style={{ display: 'inline-block', width: 10, height: 10, background: '#FEF3C7', marginRight: 4, borderRadius: 2 }} />&lt;50%</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center' }}><span style={{ display: 'inline-block', width: 10, height: 10, background: '#D1FAE5', marginRight: 4, borderRadius: 2 }} />50-80%</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center' }}><span style={{ display: 'inline-block', width: 10, height: 10, background: '#A7F3D0', marginRight: 4, borderRadius: 2 }} />80-120%</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center' }}><span style={{ display: 'inline-block', width: 10, height: 10, background: '#FDBA74', marginRight: 4, borderRadius: 2 }} />&gt;120%</span>
             </span>
           </div>
         </div>

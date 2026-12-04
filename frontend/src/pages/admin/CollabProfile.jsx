@@ -127,7 +127,7 @@ export default function CollabProfile() {
           <div style={{ fontSize:'0.88rem', color:'var(--muted)', marginTop:2 }}>{c.poste}</div>
           <StatusChip c={c} absences={absences} settings={settings} onGoActivite={() => changeTab('activite')} onGoConges={() => changeTab('conges')} navigate={navigate} />
           <div style={{ display:'flex', gap:14, flexWrap:'wrap', marginTop:10, fontSize:'0.78rem', color:'var(--muted)', fontWeight:600 }}>
-            {c.email && <span>✉️ {c.email}</span>}
+            {c.email && <span style={{ wordBreak: 'break-all', minWidth: 0 }}>✉️ {c.email}</span>}
             {c.date_entree && <span>📅 {fmtDate(c.date_entree)}</span>}
             {c.bureau && <span>🏢 {c.bureau}</span>}
             {buNom && <LinkSpan title="Filtrer la liste des collaborateurs sur cette BU" onClick={() => navigate(`/admin/collaborateurs?bu=${c.bu_id}`)}>👥 {buNom}</LinkSpan>}

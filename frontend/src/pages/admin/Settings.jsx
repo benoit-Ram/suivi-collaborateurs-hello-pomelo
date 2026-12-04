@@ -247,8 +247,8 @@ function AbsenceTypesEditor({ types, onSave }) {
         {list.map((t, i) => (
           <div key={t.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', border: '1.5px solid var(--lavender)', borderRadius: 10, marginBottom: 8 }}>
             <div style={{ display: 'flex', gap: 4 }}>
-              <button className="btn btn-ghost btn-sm" style={{ padding: '2px 6px', fontSize: '0.7rem' }} onClick={() => move(i, -1)}>▲</button>
-              <button className="btn btn-ghost btn-sm" style={{ padding: '2px 6px', fontSize: '0.7rem' }} onClick={() => move(i, 1)}>▼</button>
+              <button className="btn btn-ghost btn-sm" aria-label="Monter" onClick={() => move(i, -1)}>▲</button>
+              <button className="btn btn-ghost btn-sm" aria-label="Descendre" onClick={() => move(i, 1)}>▼</button>
             </div>
             <span style={{ flex: 1, fontWeight: 600, color: 'var(--navy)' }}>{t.label}</span>
             <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', color: t.decompte ? 'var(--green)' : 'var(--muted)', fontWeight: 700, cursor: 'pointer' }}>
@@ -312,9 +312,9 @@ function MissionRolesEditor({ roles, onSave }) {
                   </td>
                   <td style={{ padding: '4px' }}>
                     <div style={{ display: 'flex', gap: 2, justifyContent: 'center' }}>
-                      <button className="btn btn-ghost btn-sm" style={{ padding: '2px 4px', fontSize: '0.65rem' }} onClick={() => move(i, -1)}>▲</button>
-                      <button className="btn btn-ghost btn-sm" style={{ padding: '2px 4px', fontSize: '0.65rem' }} onClick={() => move(i, 1)}>▼</button>
-                      <button className="btn btn-danger btn-sm" style={{ padding: '2px 4px', fontSize: '0.65rem' }} onClick={() => remove(i)}>✕</button>
+                      <button className="btn btn-ghost btn-sm" aria-label="Monter" onClick={() => move(i, -1)}>▲</button>
+                      <button className="btn btn-ghost btn-sm" aria-label="Descendre" onClick={() => move(i, 1)}>▼</button>
+                      <button className="btn btn-danger btn-sm" aria-label="Supprimer" onClick={() => remove(i)}>✕</button>
                     </div>
                   </td>
                 </tr>

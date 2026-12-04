@@ -250,8 +250,8 @@ export default function MissionDetail() {
                   <td><input defaultValue={a.notes||''} placeholder="..." onBlur={e=>updateAssign(a.id,'notes',e.target.value||null)} style={{...inputStyle,width:100,fontSize:'0.68rem'}} /></td>
                   <td style={{textAlign:'right',fontWeight:700,color:'var(--blue)',whiteSpace:'nowrap'}}>{fmtEuro(Math.round(ca))}</td>
                   <td style={{whiteSpace:'nowrap'}}><div style={{display:'flex',gap:2}}>
-                    <button className="btn btn-ghost btn-sm" style={{padding:'2px 5px',fontSize:'0.6rem'}} title="Dupliquer" onClick={()=>{setAddForm({collaborateur_id:a.collaborateur_id,role:a.role||'',jours_par_semaine:a.jours_par_semaine||5,tjm:String(a.tjm||'')});}}>📋</button>
-                    <button className="btn btn-danger btn-sm" style={{padding:'2px 5px',fontSize:'0.6rem'}} onClick={()=>removeAssign(a.id)}>✕</button>
+                    <button className="btn btn-ghost btn-sm" aria-label="Dupliquer" title="Dupliquer" onClick={()=>{setAddForm({collaborateur_id:a.collaborateur_id,role:a.role||'',jours_par_semaine:a.jours_par_semaine||5,tjm:String(a.tjm||'')});}}>📋</button>
+                    <button className="btn btn-danger btn-sm" aria-label="Retirer" onClick={()=>removeAssign(a.id)}>✕</button>
                   </div></td>
                 </tr>;
               })}
