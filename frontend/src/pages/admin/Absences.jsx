@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
 import { useAuth } from '../../services/AuthContext';
+import { StaffingConflict } from '../../components/StaffingConflict';
 import { PageHeader, Badge, Avatar, Modal, FadeIn, Skeleton, Tabs, FormField, fmtDate, countWorkDays, absenceDays, getFeriesSet, calculateSolde, ABS_TYPES, ABS_STATUTS, getAbsenceTypes, absenceDeductsSolde } from '../../components/UI';
 
 const ABS_BADGE = { en_attente:'orange', approuve:'green', refuse:'pink' };
@@ -123,6 +124,7 @@ export default function Absences() {
                 </>}
               </div>
             </div>
+            {!isCancelRequest && <StaffingConflict collabId={a.collaborateur_id} dateDebut={a.date_debut} dateFin={a.date_fin} />}
           </div>;
         })}
       </div></FadeIn>}
