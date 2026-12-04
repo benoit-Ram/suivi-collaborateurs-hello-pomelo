@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useData } from '../../services/DataContext';
 import { PageHeader, Modal, Avatar, Badge } from '../../components/UI';
@@ -19,6 +20,7 @@ import { FiltersBar } from '../../components/FiltersBar';
  */
 export default function Projets() {
   const { collabs, showToast } = useData();
+  const navigate = useNavigate();
   const [projets, setProjets] = useState(null);
   const [filters, setFilters] = useState({ bu_id: '', bureau_id: '', category_id: '', statut: '' });
   const [search, setSearch] = useState('');
@@ -144,13 +146,13 @@ export default function Projets() {
       ) : viewMode === 'flat' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {filtered.map(p => (
-            <ProjetCard key={p.id} projet={p} onEdit={() => setEditProjet(p)} />
+            <ProjetCard key={p.id} projet={p} onEdit={() => navigate('/admin/missions/' + p.id)} onEditOwners={() => setEditProjet(p)} />
           ))}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {groupedByClient.map(group => (
-            <ClientGroup key={group.client} group={group} onEditProjet={setEditProjet} />
+            <ClientGroup key={group.client} group={group} onEditProjet={(p) => navigate('/admin/missions/' + p.id)} onEditOwners={setEditProjet} />
           ))}
         </div>
       )}
@@ -252,7 +254,7 @@ function FilterSelect({ label, value, onChange, options }) {
  * Groupe d'affichage par client : les projets "normaux" en premier, puis
  * une section "Avant-ventes" sous-groupée par ao_reference.
  */
-function ClientGroup({ group, onEditProjet }) {
+function ClientGroup({ group, onEditProjet, onEditOwners }) {
   const [open, setOpen] = useState(true);
   const avCount = group.aoGroups.reduce((s, [, list]) => s + list.length, 0);
   return (
@@ -275,7 +277,7 @@ function ClientGroup({ group, onEditProjet }) {
           {/* Projets non avant-vente, affichés en direct */}
           {group.autres.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {group.autres.map(p => <ProjetCard key={p.id} projet={p} onEdit={() => onEditProjet(p)} compact />)}
+              {group.autres.map(p => <ProjetCard key={p.id} projet={p} onEdit={() => onEditProjet(p)} onEditOwners={() => onEditOwners(p)} compact />)}
             </div>
           )}
           {/* Avant-ventes : regroupées par AO */}
@@ -285,7 +287,7 @@ function ClientGroup({ group, onEditProjet }) {
                 📋 Avant-ventes par appel d'offres
               </div>
               {group.aoGroups.map(([ao, list]) => (
-                <AoGroup key={ao} ao={ao} list={list} onEditProjet={onEditProjet} />
+                <AoGroup key={ao} ao={ao} list={list} onEditProjet={onEditProjet} onEditOwners={onEditOwners} />
               ))}
             </div>
           )}
@@ -295,7 +297,7 @@ function ClientGroup({ group, onEditProjet }) {
   );
 }
 
-function AoGroup({ ao, list, onEditProjet }) {
+function AoGroup({ ao, list, onEditProjet, onEditOwners }) {
   const [open, setOpen] = useState(true);
   const isDefault = ao === 'Sans référence AO';
   return (
@@ -316,14 +318,14 @@ function AoGroup({ ao, list, onEditProjet }) {
       </button>
       {open && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {list.map(p => <ProjetCard key={p.id} projet={p} onEdit={() => onEditProjet(p)} compact />)}
+          {list.map(p => <ProjetCard key={p.id} projet={p} onEdit={() => onEditProjet(p)} onEditOwners={() => onEditOwners(p)} compact />)}
         </div>
       )}
     </div>
   );
 }
 
-function ProjetCard({ projet, onEdit, compact }) {
+function ProjetCard({ projet, onEdit, onEditOwners, compact }) {
   const owners = projet.proprietaires || [];
   const primary = owners.find(o => o.is_primary);
   const secondary = owners.filter(o => !o.is_primary);
@@ -358,6 +360,26 @@ function ProjetCard({ projet, onEdit, compact }) {
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+          {onEditOwners && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onEditOwners(); }}
+              title="Gérer les propriétaires du projet"
+              style={{
+                border: '1px solid var(--lavender)',
+                background: 'var(--white)',
+                cursor: 'pointer',
+                padding: '2px 8px',
+                borderRadius: 6,
+                fontSize: compact ? '0.68rem' : '0.72rem',
+                color: 'var(--navy)',
+                fontWeight: 700,
+                fontFamily: 'inherit',
+              }}
+            >
+              👥 Owners
+            </button>
+          )}
           {primary ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Avatar prenom={primary.prenom} nom={primary.nom} size={compact ? 22 : 28} />
