@@ -27,24 +27,32 @@ export default function CollabAccueil() {
   const [absences, setAbsences] = useState([]);
   const [settings, setSettings] = useState({});
   const [selectedId, setSelectedId] = useState('');
-  // Onglets principaux (4) + 'accueil' = état par défaut (landing).
+  // Onglets principaux + 'accueil' = état par défaut (landing).
   // On clique sur son nom ou son avatar pour y revenir, c'est pas un onglet.
-  const validTabs = ['accueil', 'activite', 'parcours', 'conges', 'orga'];
+  //   travail   = Mes missions · Feuille de temps · Objectifs · Évaluations
+  //   bu        = Ma BU (staffing, finances si directeur)
+  //   equipe    = Mon équipe (manager uniquement : calendrier + validations)
+  //   conges    = Mes congés
+  const validTabs = ['accueil', 'travail', 'bu', 'equipe', 'conges'];
   // Alias de compat vers l'ancienne structure :
-  //   missions / feuille-temps  → activite (sous-tab missions | temps)
-  //   objectifs / evaluations   → parcours (sous-tab objectifs | evaluations)
-  //   ma-bu / management        → orga (sous-tab bu | equipe)
-  //   rapport                   → orga (sous-tab bu, bouton rapport visible)
+  //   missions / feuille-temps / objectifs / evaluations  → travail
+  //   ma-bu                                                → bu
+  //   management                                           → equipe
+  //   activite / parcours / orga (anciens onglets)        → travail / bu / equipe
+  //   rapport                                              → bu (bouton rapport visible)
   const tabAliases = {
-    'missions':       { tab: 'activite', sub: 'missions' },
-    'feuille-temps':  { tab: 'activite', sub: 'temps' },
-    'objectifs':      { tab: 'parcours', sub: 'objectifs' },
-    'evaluations':    { tab: 'parcours', sub: 'evaluations' },
-    'ma-bu':          { tab: 'orga',     sub: 'bu' },
-    'management':     { tab: 'orga',     sub: 'equipe' },
-    'rapport':        { tab: 'orga',     sub: 'bu' },
+    'activite':       { tab: 'travail', sub: 'missions' },
+    'parcours':       { tab: 'travail', sub: 'objectifs' },
+    'orga':           { tab: 'bu',      sub: '' },
+    'missions':       { tab: 'travail', sub: 'missions' },
+    'feuille-temps':  { tab: 'travail', sub: 'temps' },
+    'objectifs':      { tab: 'travail', sub: 'objectifs' },
+    'evaluations':    { tab: 'travail', sub: 'evaluations' },
+    'ma-bu':          { tab: 'bu',      sub: '' },
+    'management':     { tab: 'equipe',  sub: '' },
+    'rapport':        { tab: 'bu',      sub: '' },
   };
-  const subDefaults = { activite: 'missions', parcours: 'objectifs', orga: 'bu' };
+  const subDefaults = { travail: 'missions' };
   const rawTab = searchParams.get('tab');
   const alias = tabAliases[rawTab];
   const resolvedTab = alias ? alias.tab : (validTabs.includes(rawTab) ? rawTab : 'accueil');
@@ -219,12 +227,9 @@ export default function CollabAccueil() {
   const _isManagerEarly = (collabs || []).some(m => m.manager_id === selectedId);
   useEffect(() => {
     if (!_activeCollab || tab === 'accueil') return;
-    // Tabs toujours visibles : missions (Napta), feuille de temps, evaluations, objectifs, conges
-    const visible = new Set(['missions', 'feuille-temps', 'evaluations', 'objectifs', 'conges']);
-    if (_isManagerEarly) visible.add('management');
-    // Ma BU est toujours visible pour tout collab.
-    visible.add('ma-bu');
-    if (hasScope) visible.add('rapport');
+    // Onglets toujours visibles : travail (fusion activité+parcours), bu, conges
+    const visible = new Set(['travail', 'bu', 'conges']);
+    if (_isManagerEarly) visible.add('equipe');
     if (!visible.has(tab)) setTab('accueil');
   }, [tab, _activeCollab, _hasMissionsAccess, _isManagerEarly, hasScope]);
 
@@ -271,23 +276,29 @@ export default function CollabAccueil() {
 
   const hasMissionsAccess = c.missions_access === true;
 
-  // 4 onglets fixes. L'Accueil n'en est pas un, c'est le landing : on y
-  // retourne en cliquant sur son nom, son avatar ou le logo.
+  // Onglets conditionnels. L'Accueil n'en est pas un, c'est le landing : on y
+  // retourne en cliquant sur son nom, son avatar, le logo ou "🏠 Accueil" du
+  // fil d'Ariane. Non-manager : 3 onglets. Manager : 4 onglets.
+  const equipePending = pendingCount + todoEvalCount;
   const tabs = [
-    ['activite', '🚀 Mon activité'],
-    ['parcours', '🎯 Parcours'],
-    ['conges',   isManager ? '🏖️ Mes congés' : '🏖️ Congés'],
-    ['orga',     pendingCount > 0 ? `🏢 Mon orga (${pendingCount})` : '🏢 Mon orga'],
+    ['travail', '🚀 Mon travail'],
+    ['bu',      '🏢 Ma BU'],
+    ...(isManager ? [['equipe', equipePending > 0 ? `👔 Mon équipe (${equipePending})` : '👔 Mon équipe']] : []),
+    ['conges',  isManager ? '🏖️ Mes congés' : '🏖️ Congés'],
   ];
   const tabSubtitles = {
-    accueil:  `Ta vue du jour : annonces, actions à faire, solde de congés, prochaines absences, objectifs clefs.`,
-    activite: `Tes missions de la semaine et le temps passé dessus.`,
-    parcours: `Ce que tu construis : objectifs et évaluations.`,
-    conges:   `Solde, demandes en cours, historique. Dépose une demande, elle part en validation chez ton manager.`,
-    orga:     isManager
-      ? `Ta BU et les personnes que tu manages. Les demandes en attente apparaissent en badge.`
-      : `Le staffing et la santé de ta Business Unit.`,
+    accueil: `Ta vue du jour : annonces, actions à faire, solde de congés, prochaines absences, objectifs clefs.`,
+    travail: `Ce que tu fais (missions, feuille de temps) et ce que tu construis (objectifs, évaluations).`,
+    bu:      `Le staffing et la santé de ta Business Unit.`,
+    equipe:  `Les personnes que tu manages : planning, congés à valider, évaluations à remplir.`,
+    conges:  `Solde, demandes en cours, historique. Dépose une demande, elle part en validation chez ton manager.`,
   };
+  // Libellés sous-onglets pour le fil d'Ariane.
+  const subLabels = {
+    travail: { missions: 'Mes missions', temps: 'Feuille de temps', objectifs: 'Objectifs', evaluations: 'Évaluations' },
+  };
+  const tabLabel = (tabs.find(([k]) => k === tab) || [])[1] || '';
+  const subLabel = subLabels[tab]?.[sub] || '';
 
   return (
     <div>
@@ -307,9 +318,9 @@ export default function CollabAccueil() {
             staffingGlobal={staffingGlobal}
             isManager={isManager}
             pendingCount={pendingCount}
-            onGoActivite={() => changeTab('activite')}
+            onGoActivite={() => changeTab('travail')}
             onGoConges={() => changeTab('conges')}
-            onGoEquipe={() => changeTab('management')}
+            onGoEquipe={() => changeTab('equipe')}
           />
           {/* Compétences self-tag */}
           <div style={{display:'flex',gap:4,flexWrap:'wrap',marginTop:8}}>
@@ -339,11 +350,29 @@ export default function CollabAccueil() {
         </div>
       </div>
 
+      {/* Fil d'Ariane : montre où on se trouve, 🏠 Accueil cliquable pour revenir */}
+      <div style={{display:'flex',alignItems:'center',gap:6,margin:'0 2px 8px 2px',fontSize:'0.75rem',color:'var(--muted)'}}>
+        <button
+          type="button"
+          onClick={()=>changeTab('accueil')}
+          style={{background:'none',border:'none',padding:0,cursor:'pointer',fontFamily:'inherit',fontSize:'inherit',color:tab==='accueil'?'var(--navy)':'var(--muted)',fontWeight:tab==='accueil'?700:500,textDecoration:tab==='accueil'?'none':'underline',textUnderlineOffset:2}}>
+          🏠 Accueil
+        </button>
+        {tab !== 'accueil' && tabLabel && (<>
+          <span style={{opacity:0.5}}>/</span>
+          <span style={{color:'var(--navy)',fontWeight:700}}>{tabLabel}</span>
+          {subLabel && (<>
+            <span style={{opacity:0.5}}>›</span>
+            <span style={{color:'var(--navy)'}}>{subLabel}</span>
+          </>)}
+        </>)}
+      </div>
+
       <div className="tabs-scroll" style={{display:'flex',gap:6,marginBottom:10,background:'var(--offwhite)',padding:6,borderRadius:12,overflowX:'auto',WebkitOverflowScrolling:'touch'}}>
         {tabs.map(([k,l]) => (
           <button key={k} onClick={()=>{changeTab(k); if(k==='conges') loadAbsences(selectedId);}} style={{position:'relative',flex:'1 0 auto',padding:'10px 14px',borderRadius:10,border:'none',fontFamily:'inherit',fontSize:'0.78rem',fontWeight:700,cursor:'pointer',whiteSpace:'nowrap',background:tab===k?'var(--pink)':'transparent',color:tab===k?'white':'var(--muted)',border:tab===k?'none':'1.5px solid var(--lavender)',boxShadow:tab===k?'0 4px 14px rgba(255,50,133,0.3)':'none'}}>
             {l}
-            {k==='orga' && pendingCount > 0 && <span style={{position:'absolute',top:-4,right:-4,background:'var(--orange)',color:'white',borderRadius:'50%',width:20,height:20,display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:'0.65rem',fontWeight:800,boxShadow:'0 2px 6px rgba(249,115,22,0.4)'}}>{pendingCount}</span>}
+            {k==='equipe' && equipePending > 0 && <span style={{position:'absolute',top:-4,right:-4,background:'var(--orange)',color:'white',borderRadius:'50%',width:20,height:20,display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:'0.65rem',fontWeight:800,boxShadow:'0 2px 6px rgba(249,115,22,0.4)'}}>{equipePending}</span>}
           </button>
         ))}
       </div>
@@ -369,7 +398,7 @@ export default function CollabAccueil() {
             <div style={{display:'flex',flexDirection:'column',gap:8}}>
               {todoEvalCount > 0 && (
                 <button
-                  onClick={()=>changeTab('evaluations')}
+                  onClick={()=>{ setTab('travail'); setSub('evaluations'); const sp = new URLSearchParams(searchParams); sp.set('tab','travail'); sp.set('sub','evaluations'); setSearchParams(sp,{replace:true}); }}
                   style={{display:'flex',alignItems:'center',gap:12,padding:'10px 14px',background:'var(--bg-info)',borderRadius:10,cursor:'pointer',border:'none',textAlign:'left',fontFamily:'inherit',width:'100%'}}>
                   <span style={{fontSize:'1.2rem'}}>⭐</span>
                   <div style={{flex:1}}>
@@ -381,7 +410,7 @@ export default function CollabAccueil() {
               )}
               {pendingCount > 0 && (
                 <button
-                  onClick={()=>changeTab('management')}
+                  onClick={()=>changeTab('equipe')}
                   style={{display:'flex',alignItems:'center',gap:12,padding:'10px 14px',background:'var(--bg-warning)',borderRadius:10,cursor:'pointer',border:'none',textAlign:'left',fontFamily:'inherit',width:'100%'}}>
                   <span style={{fontSize:'1.2rem'}}>🔔</span>
                   <div style={{flex:1}}>
@@ -424,24 +453,20 @@ export default function CollabAccueil() {
         </div>
       </div></FadeIn>}
 
-      {/* MON ACTIVITÉ — missions + feuille de temps */}
-      {tab==='activite' && <FadeIn><div>
+      {/* MON TRAVAIL — missions + feuille de temps + objectifs + évaluations */}
+      {tab==='travail' && <FadeIn><div>
         <SubTabs
-          items={[['missions', '🚀 Mes missions'], ['temps', '⏱️ Feuille de temps']]}
+          items={[
+            ['missions', '🚀 Mes missions'],
+            ['temps', '⏱️ Feuille de temps'],
+            ['objectifs', '🎯 Objectifs'],
+            ['evaluations', todoEvalCount > 0 ? `⭐ Évaluations (${todoEvalCount})` : '⭐ Évaluations'],
+          ]}
           current={sub}
           onChange={changeSub}
         />
         {sub === 'missions' && <MissionsTab collabId={c.id} isResponsable={false} collabs={collabs} />}
         {sub === 'temps' && <FeuilleTempsTab currentCollab={c} />}
-      </div></FadeIn>}
-
-      {/* PARCOURS — objectifs + évaluations */}
-      {tab==='parcours' && <FadeIn><div>
-        <SubTabs
-          items={[['objectifs', '🎯 Objectifs'], ['evaluations', '⭐ Évaluations']]}
-          current={sub}
-          onChange={changeSub}
-        />
 
         {sub === 'objectifs' && <div>
           {(() => {
@@ -476,25 +501,58 @@ export default function CollabAccueil() {
         {sub === 'evaluations' && <EvaluationsTab currentCollab={c} collabs={collabs} />}
       </div></FadeIn>}
 
-      {/* CONGÉS */}
-      {tab==='conges' && <FadeIn><CongesTab c={c} absences={absences} solde={solde} settings={settings} onReload={() => loadAbsences(c.id)} api={api} /></FadeIn>}
-
-      {/* MON ORGA — BU + équipe (si manager) + rapport (si scope) */}
-      {tab==='orga' && <FadeIn><div>
-        <SubTabs
-          items={[
-            ['bu', '🏢 Ma BU'],
-            ...(isManager ? [['equipe', pendingCount > 0 ? `👔 Mon équipe (${pendingCount})` : '👔 Mon équipe']] : []),
-          ]}
-          current={sub}
-          onChange={changeSub}
-          actions={hasScope ? (
+      {/* MA BU */}
+      {tab==='bu' && <FadeIn><div>
+        {hasScope && (
+          <div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}>
             <button className="btn btn-ghost btn-sm" onClick={() => navigate('/collab/rapport')}>📊 Rapport →</button>
-          ) : null}
-        />
-        {sub === 'bu' && <div style={{margin:'0 -12px'}}><MyBu /></div>}
-        {sub === 'equipe' && isManager && <ManagementTab manager={c} team={myTeam} collabs={collabs} settings={settings} teamPendingAbs={teamPendingAbs} onAbsenceUpdate={()=>loadTeamPendingAbs(c.id)} />}
+          </div>
+        )}
+        <div style={{margin:'0 -12px'}}><MyBu /></div>
       </div></FadeIn>}
+
+      {/* MON ÉQUIPE — calendrier + ruban validations + aperçus (manager uniquement) */}
+      {tab==='equipe' && isManager && <FadeIn><div>
+        {/* Ruban de validations : congés en attente + évaluations à remplir */}
+        {(pendingCount > 0 || todoEvalCount > 0) && (
+          <div className="card" style={{marginBottom:16, padding:'14px 16px', borderLeft:'4px solid var(--pink)'}}>
+            <div style={{fontSize:'0.72rem',fontWeight:700,textTransform:'uppercase',color:'var(--pink)',marginBottom:10,letterSpacing:'0.06em'}}>À valider</div>
+            <div style={{display:'flex',flexDirection:'column',gap:8}}>
+              {pendingCount > 0 && (
+                <div style={{display:'flex',alignItems:'center',gap:12,padding:'10px 14px',background:'var(--bg-warning)',borderRadius:10}}>
+                  <span style={{fontSize:'1.2rem'}}>🏖️</span>
+                  <div style={{flex:1}}>
+                    <div style={{fontWeight:700,color:'var(--text-warning)',fontSize:'0.88rem'}}>{pendingCount} demande{pendingCount>1?'s':''} de congés à valider</div>
+                    <div style={{fontSize:'0.72rem',color:'var(--text-warning)',opacity:0.8}}>
+                      {teamPendingAbs.slice(0,3).map(a => {
+                        const m = collabs.find(x=>x.id===a.collaborateur_id);
+                        return m ? `${m.prenom} ${m.nom}` : '';
+                      }).filter(Boolean).join(', ')}{pendingCount > 3 ? ` et ${pendingCount-3} autre${pendingCount-3>1?'s':''}` : ''}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {todoEvalCount > 0 && (
+                <button
+                  onClick={()=>{ setTab('travail'); setSub('evaluations'); const sp = new URLSearchParams(searchParams); sp.set('tab','travail'); sp.set('sub','evaluations'); setSearchParams(sp,{replace:true}); }}
+                  style={{display:'flex',alignItems:'center',gap:12,padding:'10px 14px',background:'var(--bg-info)',borderRadius:10,cursor:'pointer',border:'none',textAlign:'left',fontFamily:'inherit',width:'100%'}}>
+                  <span style={{fontSize:'1.2rem'}}>⭐</span>
+                  <div style={{flex:1}}>
+                    <div style={{fontWeight:700,color:'var(--text-info)',fontSize:'0.88rem'}}>{todoEvalCount} évaluation{todoEvalCount>1?'s':''} à remplir sur tes missions</div>
+                    <div style={{fontSize:'0.72rem',color:'var(--text-info)',opacity:0.75}}>Note les collaborateurs avec qui tu as travaillé cette année.</div>
+                  </div>
+                  <span style={{fontWeight:700,color:'var(--text-info)',fontSize:'0.82rem'}}>Remplir →</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {/* Équipe : overview complet (calendrier, affiliés, objectifs, congés) */}
+        <ManagementTab manager={c} team={myTeam} collabs={collabs} settings={settings} teamPendingAbs={teamPendingAbs} onAbsenceUpdate={()=>loadTeamPendingAbs(c.id)} />
+      </div></FadeIn>}
+
+      {/* CONGÉS — toujours en dernier */}
+      {tab==='conges' && <FadeIn><CongesTab c={c} absences={absences} solde={solde} settings={settings} onReload={() => loadAbsences(c.id)} api={api} /></FadeIn>}
     </div>
   );
 }

@@ -99,7 +99,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
         {/* Vue congés de tous les managés */}
         {overviewTab==='conges' && <>
           {/* Calendrier équipe */}
-          <ManagerTeamCalendar team={team} teamPendingAbs={teamPendingAbs} />
+          <ManagerTeamCalendar team={team} manager={manager} settings={settings} teamPendingAbs={teamPendingAbs} onAbsenceUpdate={onAbsenceUpdate} />
 
           {/* Demandes en attente */}
           {pendingCount > 0 && <>
