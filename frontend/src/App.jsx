@@ -15,6 +15,7 @@ import Missions from './pages/admin/Missions';
 import MissionDetail from './pages/admin/MissionDetail';
 import Projets from './pages/admin/Projets';
 import StaffingRequests from './pages/admin/StaffingRequests';
+import Staffing from './pages/admin/Staffing';
 import Rapport from './pages/admin/Rapport';
 import Settings from './pages/admin/Settings';
 import Annonces from './pages/admin/Annonces';
@@ -65,6 +66,7 @@ function AppContent() {
           <Route path="missions" element={<Missions />} />
           <Route path="missions/:id" element={<MissionDetail />} />
           <Route path="projets" element={<Projets />} />
+          <Route path="staffing" element={<Staffing />} />
           <Route path="staffing-requests" element={<StaffingRequests />} />
           <Route path="rapport" element={<Rapport />} />
           <Route path="settings" element={<Settings />} />
