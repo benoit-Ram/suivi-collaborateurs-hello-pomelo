@@ -4,6 +4,7 @@ import { useData } from '../../services/DataContext';
 import { useAuth } from '../../services/AuthContext';
 import { api } from '../../services/api';
 import { Avatar, PageHeader, Modal, ConfirmModal, FadeIn, Skeleton, fmtDate, anciennete } from '../../components/UI';
+import CollabFormModal from '../../components/CollabFormModal';
 
 const SUPER_ADMIN_EMAIL = 'benoit@hello-pomelo.com';
 
@@ -15,7 +16,6 @@ export default function Collaborateurs() {
   const [sortAsc, setSortAsc] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({});
   const [businessUnits, setBusinessUnits] = useState([]);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -26,12 +26,12 @@ export default function Collaborateurs() {
   const buFilterNom = buFilter ? (buById[buFilter]?.nom) : null;
   const clearBuFilter = () => { const sp = new URLSearchParams(searchParams); sp.delete('bu'); setSearchParams(sp, { replace: true }); };
 
-  // Auto-open edit modal from URL param
+  // Auto-open edit modal from URL param (legacy, maintenu pour anciens liens)
   useEffect(() => {
     const editId = searchParams.get('edit');
     if (editId && collabs.length) {
       const c = collabs.find(x => x.id === editId);
-      if (c) { setEditing(c.id); setForm({ ...c, manager_id: c.manager_id||'' }); setModalOpen(true); }
+      if (c) { setEditing(c.id); setModalOpen(true); }
     }
   }, [searchParams, collabs]);
 
@@ -51,20 +51,8 @@ export default function Collaborateurs() {
     return (va < vb ? -1 : va > vb ? 1 : 0) * (sortAsc ? 1 : -1);
   });
 
-  const openAdd = () => { setEditing(null); setForm({ prenom:'',nom:'',poste:'',email:'',telephone:'',date_entree:'',bureau:'',bu_id:'',contrat:'',type_poste:'',manager_id:'',cjm_defaut:'' }); setModalOpen(true); };
-  const openEdit = (c) => { setEditing(c.id); setForm({ ...c, manager_id: c.manager_id||'' }); setModalOpen(true); };
-
-  const save = async () => {
-    if (!form.prenom || !form.nom || !form.poste) { showToast('Prénom, nom et poste obligatoires'); return; }
-    const row = { prenom:form.prenom, nom:form.nom, poste:form.poste, email:form.email||null, telephone:form.telephone||null, date_entree:form.date_entree||null, bureau:form.bureau||null, bu_id:form.bu_id||null, contrat:form.contrat||null, type_poste:form.type_poste||null, manager_id:form.manager_id||null, cjm_defaut: form.cjm_defaut === '' || form.cjm_defaut == null ? null : Number(form.cjm_defaut) };
-    const openedFromProfile = !!(editing && searchParams.get('edit'));
-    try {
-      if (editing) await api.updateCollaborateur(editing, row);
-      else await api.createCollaborateur(row);
-      await reload(); setModalOpen(false); showToast('Enregistré !');
-      if (openedFromProfile) navigate(-1);
-    } catch(e) { showToast('Erreur: '+e.message); }
-  };
+  const openAdd = () => { setEditing(null); setModalOpen(true); };
+  const openEdit = (c) => { setEditing(c.id); setModalOpen(true); };
 
   const [confirmDel, setConfirmDel] = useState(null);
   const [reassignTo, setReassignTo] = useState('');
@@ -226,61 +214,21 @@ export default function Collaborateurs() {
         )}
       </div>
 
-      <Modal open={modalOpen} onClose={()=>setModalOpen(false)} title={editing ? 'Modifier' : 'Ajouter'}>
-        <div className="form-grid">
-          {[['prenom','Prénom *'],['nom','Nom *'],['poste','Poste *'],['email','Email'],['telephone','Tél'],['date_entree','Date entrée','date']].map(([k,l,t])=>(
-            <div className="form-field" key={k}><label>{l}</label><input type={t||'text'} value={form[k]||''} onChange={e=>setForm({...form,[k]:e.target.value})} /></div>
-          ))}
-          <div className="form-field"><label>Bureau</label>
-            <select value={form.bureau||''} onChange={e=>setForm({...form,bureau:e.target.value})}>
-              <option value="">— Choisir —</option>
-              {(settings.bureaux||[]).map(v=><option key={v} value={v}>{v}</option>)}
-            </select>
-          </div>
-          <div className="form-field"><label>Contrat</label>
-            <select value={form.contrat||''} onChange={e=>setForm({...form,contrat:e.target.value})}>
-              <option value="">— Choisir —</option>
-              {(settings.contrats||[]).map(v=><option key={v} value={v}>{v}</option>)}
-            </select>
-          </div>
-          <div className="form-field"><label>Type de poste</label>
-            <select value={form.type_poste||''} onChange={e=>setForm({...form,type_poste:e.target.value})}>
-              <option value="">— Choisir —</option>
-              {(settings.typePostes||[]).map(v=><option key={v} value={v}>{v}</option>)}
-            </select>
-          </div>
-          <div className="form-field full"><label>Business Unit</label>
-            <select value={form.bu_id||''} onChange={e=>setForm({...form,bu_id:e.target.value})}>
-              <option value="">— Aucune —</option>
-              {businessUnits.map(b=><option key={b.id} value={b.id}>{b.nom}</option>)}
-            </select>
-            <div style={{fontSize:'0.72rem',color:'var(--muted)',marginTop:4}}>Rattachement unique. Les BU se gèrent dans Paramètres.</div>
-          </div>
-          <div className="form-field full"><label>Manager</label>
-            <select value={form.manager_id||''} onChange={e=>setForm({...form,manager_id:e.target.value})}>
-              <option value="">— Aucun —</option>
-              {collabs.filter(c=>c.id!==editing).map(c=><option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
-            </select>
-          </div>
-          <div className="form-field">
-            <label>CJM défaut (€/jour)</label>
-            <input
-              type="number"
-              min="0"
-              max="5000"
-              step="10"
-              placeholder="Ex: 450"
-              value={form.cjm_defaut ?? ''}
-              onChange={e => setForm({...form, cjm_defaut: e.target.value})}
-            />
-            <div style={{fontSize:'0.72rem',color:'var(--muted)',marginTop:4}}>Coût journalier moyen. Overridable sur chaque mission.</div>
-          </div>
-        </div>
-        <div style={{display:'flex',gap:10,justifyContent:'flex-end',marginTop:8}}>
-          <button className="btn btn-ghost" onClick={()=>setModalOpen(false)}>Annuler</button>
-          <button className="btn btn-primary" onClick={save}>Enregistrer</button>
-        </div>
-      </Modal>
+      <CollabFormModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onSaved={async () => {
+          const openedFromProfile = !!(editing && searchParams.get('edit'));
+          await reload();
+          setModalOpen(false);
+          if (openedFromProfile) navigate(-1);
+        }}
+        initial={editing ? collabs.find(c => c.id === editing) : undefined}
+        settings={settings}
+        businessUnits={businessUnits}
+        collabs={collabs}
+        showToast={showToast}
+      />
       {confirmDel && <Modal open={true} onClose={()=>{setConfirmDel(null);setReassignTo('');}}>
         <div style={{textAlign:'center',marginBottom:16}}>
           <div style={{fontSize:'2rem',marginBottom:8}}>⚠️</div>

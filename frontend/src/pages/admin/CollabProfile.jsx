@@ -5,6 +5,7 @@ import { api } from '../../services/api';
 import { Avatar, Badge, ProgressBar, EmptyState, Modal, FadeIn, Tabs, fmtDate, STATUS_LABELS, STATUS_COLORS, calculateSolde } from '../../components/UI';
 import SynthesePDFModal from '../../components/SynthesePDFModal';
 import { StaffingTimeline } from '../../components/StaffingTimeline';
+import CollabFormModal from '../../components/CollabFormModal';
 
 function exportCollabCSV(c, getManagerName, buNom) {
   const BOM = '\uFEFF';
@@ -23,6 +24,7 @@ export default function CollabProfile() {
   const { collabs, absences, settings, showToast, getManagerName, reload } = useData();
   const [searchParams, setSearchParams] = useSearchParams();
   const [pdfModal, setPdfModal] = useState(false);
+  const [editModal, setEditModal] = useState(false);
   const validTabs = ['objectifs', 'missions', 'onboarding'];
   const initialTab = validTabs.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'objectifs';
   const [tab, setTab] = useState(initialTab);
@@ -121,7 +123,7 @@ export default function CollabProfile() {
           {c.notes && <div style={{ marginTop:10, padding:'8px 12px', background:'var(--bg-warning)', borderRadius:8, borderLeft:'3px solid var(--border-warning)', fontSize:'0.82rem', color:'var(--text-warning)' }}>Notes: {c.notes}</div>}
         </div>
         <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
-          <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/admin/collaborateurs?edit=${c.id}`)}>✏️ Modifier</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setEditModal(true)}>✏️ Modifier</button>
           <button className="btn btn-navy btn-sm" onClick={voirComme}>👁 {c.prenom}</button>
           <button className="btn btn-ghost btn-sm" onClick={()=>exportCollabCSV(c,getManagerName,buNom)}>📥 CSV</button>
           <button className="btn btn-navy btn-sm" onClick={()=>setPdfModal(true)}>📄 Synthèse PDF</button>
@@ -157,6 +159,16 @@ export default function CollabProfile() {
       {tab === 'onboarding' && <FadeIn><OnboardingTab collab={c} onSave={async(data)=>{try{await api.updateCollaborateur(c.id,{onboarding:data});await reload();showToast('Onboarding mis à jour !')}catch(e){showToast('Erreur: '+e.message)}}} /></FadeIn>}
 
       <SynthesePDFModal open={pdfModal} onClose={()=>setPdfModal(false)} collab={c} absences={absences} getManagerName={getManagerName} buNom={buNom} />
+      <CollabFormModal
+        open={editModal}
+        onClose={() => setEditModal(false)}
+        onSaved={async () => { await reload(); setEditModal(false); }}
+        initial={c}
+        settings={settings}
+        businessUnits={businessUnits}
+        collabs={collabs}
+        showToast={showToast}
+      />
     </div>
   );
 }
