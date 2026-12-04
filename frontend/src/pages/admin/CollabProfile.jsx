@@ -25,8 +25,12 @@ export default function CollabProfile() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [pdfModal, setPdfModal] = useState(false);
   const [editModal, setEditModal] = useState(false);
-  const validTabs = ['apercu', 'objectifs', 'missions', 'onboarding'];
-  const initialTab = validTabs.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'apercu';
+  // Alias de compatibilité : les anciens liens ?tab=missions / ?tab=onboarding continuent de fonctionner.
+  const tabAliases = { missions: 'activite', onboarding: 'admin' };
+  const validTabs = ['apercu', 'objectifs', 'activite', 'conges', 'equipe', 'admin'];
+  const rawTab = searchParams.get('tab');
+  const resolvedTab = tabAliases[rawTab] || rawTab;
+  const initialTab = validTabs.includes(resolvedTab) ? resolvedTab : 'apercu';
   const [tab, setTab] = useState(initialTab);
   const changeTab = (next) => {
     setTab(next);
@@ -36,7 +40,8 @@ export default function CollabProfile() {
   };
   useEffect(() => {
     const urlTab = searchParams.get('tab');
-    if (urlTab && validTabs.includes(urlTab) && urlTab !== tab) setTab(urlTab);
+    const resolved = tabAliases[urlTab] || urlTab;
+    if (resolved && validTabs.includes(resolved) && resolved !== tab) setTab(resolved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
   const [objModal, setObjModal] = useState(false);
@@ -90,7 +95,23 @@ export default function CollabProfile() {
 
   const voirComme = () => window.open(`/collab?impersonate=${id}`, '_blank');
 
-  const tabs = [['apercu','📋 Vue d\'ensemble'],['objectifs','🎯 Objectifs'],['missions','🚀 Missions'],['onboarding','📁 Onboarding']];
+  const isManager = (collabs || []).some(x => x.manager_id === c.id);
+  const tabs = [
+    ['apercu', '📋 Vue d\'ensemble'],
+    ['objectifs', '🎯 Objectifs'],
+    ['activite', '🚀 Activité'],
+    ['conges', '🏖️ Congés'],
+    ...(isManager ? [['equipe', '👥 Équipe']] : []),
+    ['admin', '⚙️ Admin'],
+  ];
+  const tabSubtitles = {
+    apercu: `Snapshot de ${c.prenom} en 5 secondes · alertes, prochaine absence, missions en cours, objectifs.`,
+    objectifs: `Objectifs individuels de ${c.prenom}. Tu peux en ajouter, modifier et suivre la progression.`,
+    activite: `Staffing hebdo et cumul par mission de ${c.prenom}, importés depuis Napta.`,
+    conges: `Solde, historique et demandes en cours de ${c.prenom}. Pour créer / valider, aller dans Congés & Absences.`,
+    equipe: `Les personnes managées par ${c.prenom}. Clique sur l'une d'elle pour ouvrir sa fiche.`,
+    admin: `Infos administratives et onboarding. Tu peux modifier les informations générales depuis ici.`,
+  };
 
   return (
     <div>
@@ -106,7 +127,7 @@ export default function CollabProfile() {
         <div style={{ flex:1 }}>
           <div style={{ fontSize:'1.3rem', fontWeight:700, color:'var(--navy)' }}>{c.prenom} {c.nom}</div>
           <div style={{ fontSize:'0.88rem', color:'var(--muted)', marginTop:2 }}>{c.poste}</div>
-          <StatusChip c={c} absences={absences} settings={settings} onGoTab={() => changeTab('missions')} navigate={navigate} />
+          <StatusChip c={c} absences={absences} settings={settings} onGoActivite={() => changeTab('activite')} onGoConges={() => changeTab('conges')} navigate={navigate} />
           <div style={{ display:'flex', gap:14, flexWrap:'wrap', marginTop:10, fontSize:'0.78rem', color:'var(--muted)', fontWeight:600 }}>
             {c.email && <span>✉️ {c.email}</span>}
             {c.date_entree && <span>📅 {fmtDate(c.date_entree)}</span>}
@@ -132,6 +153,12 @@ export default function CollabProfile() {
 
       <Tabs items={tabs} active={tab} onChange={changeTab} />
 
+      {tabSubtitles[tab] && (
+        <div style={{ fontSize: '0.78rem', color: 'var(--muted)', margin: '4px 0 12px 2px', lineHeight: 1.5 }}>
+          {tabSubtitles[tab]}
+        </div>
+      )}
+
       {tab === 'apercu' && <FadeIn>
         <OverviewTab c={c} absences={absences} settings={settings} collabs={collabs} objs={objs} navigate={navigate} onGoTab={changeTab} />
       </FadeIn>}
@@ -140,7 +167,14 @@ export default function CollabProfile() {
         <div style={{ display:'flex', justifyContent:'flex-end', marginBottom:16 }}><button className="btn btn-primary btn-sm" onClick={openAddObj}>+ Objectif</button></div>
         {objsEnCours.length > 0 && <><div className="section-title">En cours ({objsEnCours.length})</div>{objsEnCours.map((o,i)=><ObjCard key={o.id} o={o} i={i} onEdit={openEditObj} onDelete={deleteObj} />)}</>}
         {objsAtteints.length > 0 && <><div className="section-title" style={{marginTop:24}}>✅ Atteints ({objsAtteints.length})</div>{objsAtteints.map((o,i)=><ObjCard key={o.id} o={o} i={i} onEdit={openEditObj} onDelete={deleteObj} />)}</>}
-        {objs.length===0 && <EmptyState icon="🎯" text="Aucun objectif" />}
+        {objs.length===0 && <div className="card" style={{ padding: 24, textAlign: 'center' }}>
+          <div style={{ fontSize: '2rem', marginBottom: 8 }}>🎯</div>
+          <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--navy)', marginBottom: 6 }}>Aucun objectif pour {c.prenom}</div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--muted)', maxWidth: 420, margin: '0 auto 14px' }}>
+            Un objectif structure ce que {c.prenom} doit accomplir sur une période. Cadence conseillée : un cycle trimestriel, 2 à 4 objectifs max pour rester lisibles.
+          </div>
+          <button className="btn btn-primary btn-sm" onClick={openAddObj}>+ Créer le premier objectif</button>
+        </div>}
         <Modal open={objModal} onClose={()=>setObjModal(false)} title={editingObj?'Modifier':'Nouvel objectif'}>
           <div className="form-grid">
             <div className="form-field full"><label>Titre *</label><input value={objForm.titre||''} onChange={e=>setObjForm({...objForm,titre:e.target.value})} /></div>
@@ -158,9 +192,26 @@ export default function CollabProfile() {
         </Modal>
       </div></FadeIn>}
 
-      {tab === 'missions' && <FadeIn><CollabMissionsTab collabId={c.id} /></FadeIn>}
+      {tab === 'activite' && <FadeIn><CollabMissionsTab collabId={c.id} /></FadeIn>}
 
-      {tab === 'onboarding' && <FadeIn><OnboardingTab collab={c} onSave={async(data)=>{try{await api.updateCollaborateur(c.id,{onboarding:data});await reload();showToast('Onboarding mis à jour !')}catch(e){showToast('Erreur: '+e.message)}}} /></FadeIn>}
+      {tab === 'conges' && <FadeIn>
+        <CongesTab c={c} absences={absences} settings={settings} navigate={navigate} />
+      </FadeIn>}
+
+      {tab === 'equipe' && isManager && <FadeIn>
+        <EquipeTab c={c} collabs={collabs} absences={absences} navigate={navigate} />
+      </FadeIn>}
+
+      {tab === 'admin' && <FadeIn>
+        <div className="card" style={{ padding: 14, marginBottom: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--navy)' }}>Informations générales</div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Nom, email, bureau, contrat, manager, BU, CJM. Les modifications sont immédiates.</div>
+          </div>
+          <button className="btn btn-primary btn-sm" onClick={() => setEditModal(true)}>✏️ Modifier les infos</button>
+        </div>
+        <OnboardingTab collab={c} onSave={async(data)=>{try{await api.updateCollaborateur(c.id,{onboarding:data});await reload();showToast('Onboarding mis à jour !')}catch(e){showToast('Erreur: '+e.message)}}} />
+      </FadeIn>}
 
       <SynthesePDFModal open={pdfModal} onClose={()=>setPdfModal(false)} collab={c} absences={absences} getManagerName={getManagerName} buNom={buNom} />
       <CollabFormModal
@@ -334,6 +385,110 @@ function CollabMissionsTab({ collabId }) {
 }
 
 /**
+ * Onglet "Congés" : solde + liste des absences en lecture seule. Pour créer/valider,
+ * un bouton renvoie vers /admin/absences qui porte déjà toute la logique.
+ */
+function CongesTab({ c, absences, settings, navigate }) {
+  const myAbs = (absences || []).filter(a => a.collaborateur_id === c.id);
+  const sInfo = calculateSolde(c, myAbs, settings);
+  const today = new Date().toISOString().slice(0, 10);
+  const upcoming = myAbs.filter(a => a.date_fin >= today && (a.statut === 'approuve' || a.statut === 'en_attente'))
+    .sort((a, b) => a.date_debut.localeCompare(b.date_debut));
+  const past = myAbs.filter(a => a.date_fin < today)
+    .sort((a, b) => b.date_debut.localeCompare(a.date_debut))
+    .slice(0, 10);
+
+  const Row = ({ a }) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--offwhite)' }}>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--navy)' }}>{a.type || 'Congé'}</div>
+        <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Du {fmtDate(a.date_debut)} au {fmtDate(a.date_fin)}</div>
+      </div>
+      <Badge type={a.statut === 'approuve' ? 'green' : a.statut === 'refuse' ? 'pink' : 'orange'}>
+        {a.statut === 'approuve' ? 'Approuvé' : a.statut === 'refuse' ? 'Refusé' : a.statut === 'en_attente' ? 'En attente' : a.statut}
+      </Badge>
+    </div>
+  );
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="card" style={{ padding: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Solde estimé à ce jour</div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--navy)', marginTop: 4 }}>{sInfo.solde} <span style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>j</span></div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 2 }}>
+            Initial {sInfo.soldeInit}j · acquis {sInfo.acquis}j · pris {sInfo.pris}j
+          </div>
+        </div>
+        <button className="btn btn-primary btn-sm" onClick={() => navigate('/admin/absences')}>+ Nouvelle absence</button>
+      </div>
+
+      <div className="card" style={{ padding: 14 }}>
+        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
+          À venir {upcoming.length > 0 && `(${upcoming.length})`}
+        </div>
+        {upcoming.length === 0
+          ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)', fontStyle: 'italic' }}>Aucune absence prévue.</div>
+          : <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>{upcoming.map(a => <Row key={a.id} a={a} />)}</div>}
+      </div>
+
+      <div className="card" style={{ padding: 14 }}>
+        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
+          Historique (10 derniers)
+        </div>
+        {past.length === 0
+          ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)', fontStyle: 'italic' }}>Aucune absence passée enregistrée pour {c.prenom}.</div>
+          : <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>{past.map(a => <Row key={a.id} a={a} />)}</div>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Onglet "Équipe" : liste des personnes managées par le collab. Visible uniquement
+ * si le collab est effectivement manager (déduit depuis collabs[].manager_id).
+ */
+function EquipeTab({ c, collabs, absences, navigate }) {
+  const managed = (collabs || []).filter(x => x.manager_id === c.id);
+  const today = new Date().toISOString().slice(0, 10);
+  const pendingFor = (id) => (absences || []).filter(a => a.collaborateur_id === id && (a.statut === 'en_attente' || a.statut === 'annulation_demandee')).length;
+  const nextAbsFor = (id) => (absences || []).filter(a => a.collaborateur_id === id && a.date_fin >= today && (a.statut === 'approuve' || a.statut === 'en_attente'))
+    .sort((a, b) => a.date_debut.localeCompare(b.date_debut))[0];
+
+  return (
+    <div className="card" style={{ padding: 14 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          {managed.length} personne{managed.length > 1 ? 's' : ''} managée{managed.length > 1 ? 's' : ''}
+        </div>
+        <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/admin/organigramme?focus=${c.id}`)}>Organigramme →</button>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {managed.map(m => {
+          const pend = pendingFor(m.id);
+          const nxt = nextAbsFor(m.id);
+          return (
+            <button key={m.id} type="button"
+              onClick={() => navigate(`/admin/collaborateurs/${m.id}`)}
+              style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 10, border: '1.5px solid var(--lavender)', background: 'var(--white)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}>
+              <Avatar prenom={m.prenom} nom={m.nom} photoUrl={m.photo_url} size={36} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--navy)' }}>{m.prenom} {m.nom}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{m.poste || '—'}</div>
+              </div>
+              {pend > 0 && <Badge type="orange">⏳ {pend} à valider</Badge>}
+              {nxt && <div style={{ fontSize: '0.72rem', color: 'var(--muted)', textAlign: 'right' }}>
+                Prochaine abs. <br /><strong style={{ color: 'var(--navy)' }}>{fmtDate(nxt.date_debut)}</strong>
+              </div>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
  * Onglet "Vue d'ensemble" : snapshot du collab pour lire sa fiche en 5 secondes.
  * Agrège les infos clefs qui vivent dans les autres onglets.
  */
@@ -434,7 +589,7 @@ function OverviewTab({ c, absences, settings, collabs, objs, navigate, onGoTab }
 
         <Card
           title={`🚀 Missions en cours & à venir${currentOrSoon.length ? ` (${currentOrSoon.length})` : ''}`}
-          action={currentOrSoon.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => onGoTab('missions')}>Voir tout →</button>}
+          action={currentOrSoon.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => onGoTab('activite')}>Voir tout →</button>}
           empty={staffing && currentOrSoon.length === 0 ? 'Aucune mission dans les 90 prochains jours' : (staffing ? null : 'Chargement…')}
         >
           {currentOrSoon.length > 0 && (
@@ -508,7 +663,7 @@ function OverviewTab({ c, absences, settings, collabs, objs, navigate, onGoTab }
  * Status-chip : une ligne compacte qui résume l'état RH du collab.
  * Chaque chip peut être cliquable vers l'onglet ou la page utile.
  */
-function StatusChip({ c, absences, settings, onGoTab, navigate }) {
+function StatusChip({ c, absences, settings, onGoActivite, onGoConges, navigate }) {
   const [staffing, setStaffing] = useState(null); // { pct, count } mois courant
 
   useEffect(() => {
@@ -554,10 +709,10 @@ function StatusChip({ c, absences, settings, onGoTab, navigate }) {
           ⏰ PE → {fmtDate(c.date_fin_essai)}
         </Chip>
       )}
-      <Chip bg="var(--offwhite)" color={staffColor} onClick={onGoTab} title="Voir le détail des missions">
+      <Chip bg="var(--offwhite)" color={staffColor} onClick={onGoActivite} title="Voir le détail des missions (onglet Activité)">
         🚀 {staffing == null ? '…' : `${staffing.pct}% staffé ${monthShort}`}
       </Chip>
-      <Chip bg="var(--offwhite)" color="var(--navy)" title="Solde de congés estimé à ce jour">
+      <Chip bg="var(--offwhite)" color="var(--navy)" onClick={onGoConges} title="Voir le détail des congés (onglet Congés)">
         🏖️ Solde {solde}j
       </Chip>
       {pending > 0 && (
