@@ -231,10 +231,14 @@ export default function CollabAccueil() {
   // → Congés (RH perso). Management en dernier pour managers.
   // Les objectifs sont visibles pour tous les collabs : l'admin les écrit,
   // chacun les consulte depuis son espace et peut proposer une progression.
+  // Ordre : du "moi" (missions, temps, objectifs, congés, évaluations) vers
+  // l'orga (BU, équipe, rapport). L'accueil ouvre la navigation.
   const tabs = [];
   tabs.push(['accueil', '🏠 Accueil']);
   tabs.push(['missions', '🚀 Mes missions']);
   tabs.push(['feuille-temps', '⏱️ Feuille de temps']);
+  tabs.push(['objectifs', isManager ? '🎯 Mes objectifs' : '🎯 Objectifs']);
+  tabs.push(['conges', isManager ? '🏖️ Mes congés' : '🏖️ Congés']);
   tabs.push(['evaluations', '⭐ Mes évaluations']);
   // Sous-titre contextuel sous la tab bar pour dire ce que l'onglet permet.
   const tabSubtitles = {
@@ -248,15 +252,13 @@ export default function CollabAccueil() {
       ? `Tes objectifs individuels + les objectifs de ta BU. Tu peux proposer une progression ; ton manager valide.`
       : `Tes objectifs individuels + les objectifs de ta BU. Tu peux proposer une progression ; ton manager valide.`,
     conges: `Solde, demandes en cours, historique. Dépose une demande, elle part en validation chez ton manager.`,
-    management: `Les personnes que tu manages : valider leurs congés, suivre leurs objectifs, préparer les reviews.`,
+    management: `Les personnes que tu manages : valider leurs congés, suivre leurs objectifs, préparer les reviews. Un badge indique le nombre de demandes en attente.`,
   };
   // Ma BU est maintenant visible pour tout le monde : chacun doit pouvoir
   // consulter le staffing de sa BU, même sans en être le directeur.
   tabs.push(['ma-bu', '🏢 Ma BU']);
+  if (isManager) tabs.push(['management', pendingCount > 0 ? `👔 Mon équipe (${pendingCount})` : '👔 Mon équipe']);
   if (hasScope) tabs.push(['rapport', '📊 Rapport']);
-  tabs.push(['objectifs', isManager ? '🎯 Mes objectifs' : '🎯 Objectifs']);
-  tabs.push(['conges', isManager ? '🏖️ Mes congés' : '🏖️ Congés']);
-  if (isManager) tabs.push(['management', pendingCount > 0 ? `👔 Management (${pendingCount})` : '👔 Management']);
   // (tab-visibility effect lives at the top of the component, before early returns)
 
   return (
