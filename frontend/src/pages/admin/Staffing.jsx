@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useData } from '../../services/DataContext';
 import { PageHeader, Avatar, Badge, Modal, fmtDate } from '../../components/UI';
@@ -16,6 +17,7 @@ import { PageHeader, Avatar, Badge, Modal, fmtDate } from '../../components/UI';
  */
 export default function Staffing() {
   const { showToast } = useData();
+  const navigate = useNavigate();
   const [collabs, setCollabs] = useState([]);
   const [projets, setProjets] = useState([]);
   const [assignments, setAssignments] = useState([]);
@@ -47,6 +49,7 @@ export default function Staffing() {
   const [detailProject, setDetailProject] = useState(null);
   const [materializing, setMaterializing] = useState(false);
   const [materializePlan, setMaterializePlan] = useState(null);
+  const [showAvailable, setShowAvailable] = useState(false);
 
   const reload = () => {
     setLoading(true);
@@ -158,6 +161,62 @@ export default function Staffing() {
     });
     return set;
   }, [filters.client, filters.projet, filteredProjetIds, assignments, synth, billableProjets]);
+
+  // Agrégation globale du staffing par collab (TOUS projets confondus, pas
+  // seulement ceux filtrés). Sert au calcul "qui est dispo" pour la liste
+  // des collabs proposables quand on filtre sur un projet précis.
+  const globalByCollab = useMemo(() => {
+    const out = {};
+    const add = (cid, k, j) => {
+      if (!out[cid]) out[cid] = {};
+      out[cid][k] = (out[cid][k] || 0) + j;
+    };
+    const nativeCouples = new Set((assignments || []).map(a => `${a.mission_id}::${a.collaborateur_id}`));
+    (assignments || []).forEach(a => {
+      const jpSem = Number(a.jours_par_semaine || (Number(a.taux_staffing || 0) / 100 * 5));
+      const dayFrac = jpSem / 5;
+      const overlap = overlapByPeriod(a.date_debut, a.date_fin, year, gran);
+      Object.entries(overlap).forEach(([k, wd]) => add(a.collaborateur_id, k, wd * dayFrac));
+    });
+    (synth || []).forEach(a => {
+      const mission = a.mission;
+      if (!mission) return;
+      const natif = billableProjets.find(p => (p.nom || '').toLowerCase() === (mission.nom || '').toLowerCase());
+      if (natif && nativeCouples.has(`${natif.id}::${a.collaborateur_id}`)) return;
+      const jpSem = Number(a.jours_par_semaine || (Number(a.taux_staffing || 0) / 100 * 5));
+      const dayFrac = jpSem / 5;
+      const overlap = overlapByPeriod(a.date_debut, a.date_fin, year, gran);
+      Object.entries(overlap).forEach(([k, wd]) => add(a.collaborateur_id, k, wd * dayFrac));
+    });
+    (absences || []).forEach(abs => {
+      if (abs.statut && abs.statut !== 'approuvee') return;
+      const overlap = overlapByPeriod(abs.date_debut, abs.date_fin, year, gran);
+      Object.entries(overlap).forEach(([k, wd]) => add(abs.collaborateur_id, k, wd));
+    });
+    return out;
+  }, [assignments, synth, absences, billableProjets, year, gran]);
+
+  // Liste des collabs dispos à proposer quand on filtre sur un projet : non
+  // déjà staffés sur ce scope, respectent les filtres BU/bureau/poste, et
+  // ont un taux d'occupation globale < 80% sur la fenêtre affichée.
+  const availableCollabs = useMemo(() => {
+    if (!showAvailable || !filters.projet) return [];
+    const totalCap = periods.reduce((s, p) => s + workDaysInPeriod(gran, p.key, year), 0);
+    if (totalCap <= 0) return [];
+    return collabs.filter(c => {
+      if (collabsOnScope && collabsOnScope.has(c.id)) return false; // déjà staffé
+      if (filters.bu && c.bu_id !== filters.bu) return false;
+      if (filters.bureau && c.bureau !== filters.bureau) return false;
+      if (filters.poste && c.poste !== filters.poste) return false;
+      return true;
+    }).map(c => {
+      const map = globalByCollab[c.id] || {};
+      const total = periods.reduce((s, p) => s + (map[p.key] || 0), 0);
+      const pct = totalCap > 0 ? total / totalCap : 0;
+      return { collab: c, total, pct };
+    }).filter(r => r.pct < 0.8)
+      .sort((a, b) => a.pct - b.pct);
+  }, [showAvailable, filters, collabs, collabsOnScope, globalByCollab, periods, gran, year]);
 
   // Filtrage des collabs (BU / bureau / poste / search + restriction sur scope projet/client si actif)
   const filteredCollabs = useMemo(() => {
@@ -484,6 +543,14 @@ export default function Staffing() {
           </div>
         )}
         <div style={{ flex: 1 }} />
+        {filters.projet && viewMode === 'collab' && (
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 700, color: showAvailable ? 'var(--text-success)' : 'var(--navy)', cursor: 'pointer', padding: '5px 10px', borderRadius: 7, background: showAvailable ? 'var(--bg-success)' : 'var(--offwhite)' }}
+                 title="Montrer les collabs non staffés sur ce projet mais ayant du bloc dispo sur la fenêtre">
+            <input type="checkbox" checked={showAvailable} onChange={e => setShowAvailable(e.target.checked)}
+                   style={{ margin: 0 }} />
+            💡 Voir les collabs dispos
+          </label>
+        )}
         <button onClick={toggleUnit} className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem' }}>
           {unit === 'jours' ? '📊 Jours' : '% Capacité'} ⇄
         </button>
@@ -496,6 +563,7 @@ export default function Staffing() {
           viewMode={viewMode}
           periods={periods}
           collabs={filteredCollabs}
+          availableCollabs={availableCollabs}
           projets={filteredProjets}
           agg={agg}
           projectTotals={projectTotals}
@@ -506,6 +574,7 @@ export default function Staffing() {
           onCellClick={onCellClick}
           onCollabClick={setDetailCollab}
           onProjectClick={setDetailProject}
+          onStaffAvailable={(c) => setBulkEdit({ mode: 'create', preset: { collaborateur_id: c.id, mission_id: filters.projet } })}
         />
       )}
 
@@ -545,6 +614,7 @@ export default function Staffing() {
           onClose={() => setDetailCollab(null)}
           onEditBlock={(a) => { setDetailCollab(null); setBulkEdit({ mode: 'edit', assignment: a }); }}
           onAddBlock={() => { setBulkEdit({ mode: 'create', preset: { collaborateur_id: detailCollab.id } }); setDetailCollab(null); }}
+          onOpenFicheRH={() => { navigate(`/admin/collaborateurs/${detailCollab.id}`); }}
           assignments={assignments}
         />
       )}
@@ -836,7 +906,7 @@ function Chip({ c, right, onClick }) {
 
 // ─── TABLEAU PRINCIPAL ───────────────────────────────────────────────
 
-function StaffingTable({ viewMode, periods, collabs, projets, agg, projectTotals, totalsByPeriod, capacityFor, workDays, unit, onCellClick, onCollabClick, onProjectClick }) {
+function StaffingTable({ viewMode, periods, collabs, availableCollabs = [], projets, agg, projectTotals, totalsByPeriod, capacityFor, workDays, unit, onCellClick, onCollabClick, onProjectClick, onStaffAvailable }) {
   const nCols = periods.length;
 
   const fmtVal = (j, periodKey) => {
@@ -905,43 +975,102 @@ function StaffingTable({ viewMode, periods, collabs, projets, agg, projectTotals
           </thead>
           <tbody>
             {viewMode === 'collab' ? (
-              collabs.length === 0 ? (
-                <tr><td colSpan={nCols + 2} style={{ padding: 20, textAlign: 'center', color: 'var(--muted)' }}>Aucun collab pour ces filtres.</td></tr>
-              ) : collabs.map(c => {
-                const map = agg.byCollab[c.id] || {};
-                const tot = sumRow(map);
-                return (
-                  <tr key={c.id}>
-                    <td style={tdSticky}
-                        onClick={() => onCollabClick(c)}
-                        onMouseOver={e => e.currentTarget.style.background = 'var(--hover-row, #F6F5F3)'}
-                        onMouseOut={e => e.currentTarget.style.background = 'var(--white)'}
-                        >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                        <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={26} />
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 500, color: 'var(--blue-900)', fontSize: '0.84rem' }}>{c.prenom} {c.nom}</div>
-                          {c.poste && <div style={{ fontSize: '0.66rem', color: 'var(--muted)' }}>{c.poste}</div>}
-                        </div>
-                      </div>
-                    </td>
-                    {periods.map(p => {
-                      const j = map[p.key] || 0;
-                      const { bg, c: col } = colorFor(j, p.key);
-                      return (
-                        <td key={p.key} style={tdCell}
-                            onClick={() => onCellClick(c, p)}
-                            title="Clic : éditer cette cellule">
-                          <div style={{ background: bg, color: col, borderRadius: 6, padding: '3px 0', fontWeight: 500, cursor: 'pointer' }}>
-                            {fmtVal(j, p.key)}
+              <>
+                {collabs.length === 0 && availableCollabs.length === 0 && (
+                  <tr><td colSpan={nCols + 2} style={{ padding: 20, textAlign: 'center', color: 'var(--muted)' }}>Aucun collab pour ces filtres.</td></tr>
+                )}
+                {collabs.map(c => {
+                  const map = agg.byCollab[c.id] || {};
+                  const tot = sumRow(map);
+                  return (
+                    <tr key={c.id}>
+                      <td style={tdSticky}
+                          onClick={() => onCollabClick(c)}
+                          onMouseOver={e => e.currentTarget.style.background = 'var(--hover-row, #F6F5F3)'}
+                          onMouseOut={e => e.currentTarget.style.background = 'var(--white)'}
+                          >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                          <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={26} />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 500, color: 'var(--blue-900)', fontSize: '0.84rem' }}>{c.prenom} {c.nom}</div>
+                            {c.poste && <div style={{ fontSize: '0.66rem', color: 'var(--muted)' }}>{c.poste}</div>}
                           </div>
-                        </td>
+                        </div>
+                      </td>
+                      {periods.map(p => {
+                        const j = map[p.key] || 0;
+                        const { bg, c: col } = colorFor(j, p.key);
+                        return (
+                          <td key={p.key} style={tdCell}
+                              onClick={() => onCellClick(c, p)}
+                              title="Clic : éditer cette cellule">
+                            <div style={{ background: bg, color: col, borderRadius: 6, padding: '3px 0', fontWeight: 500, cursor: 'pointer' }}>
+                              {fmtVal(j, p.key)}
+                            </div>
+                          </td>
+                        );
+                      })}
+                      <td style={tdTotal}>{tot.toFixed(0)}j</td>
+                    </tr>
+                  );
+                })}
+                {availableCollabs.length > 0 && (
+                  <>
+                    <tr style={{ background: 'var(--bg-success)' }}>
+                      <td colSpan={nCols + 2} style={{ padding: '8px 14px', fontWeight: 700, color: 'var(--text-success)', fontSize: '0.74rem', textTransform: 'uppercase', letterSpacing: '0.06em', borderTop: '2px solid var(--text-success)' }}>
+                        💡 Collabs dispos sur la fenêtre (non staffés sur ce projet) · {availableCollabs.length}
+                      </td>
+                    </tr>
+                    {availableCollabs.map(({ collab: c, pct }) => {
+                      const map = agg.byCollab[c.id] || {};
+                      const tot = sumRow(map);
+                      return (
+                        <tr key={'avail-' + c.id} style={{ background: 'rgba(16, 185, 129, 0.04)' }}>
+                          <td style={{ ...tdSticky, background: 'rgba(16, 185, 129, 0.04)' }}
+                              onClick={() => onCollabClick(c)}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                              <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={26} />
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontWeight: 500, color: 'var(--blue-900)', fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                  {c.prenom} {c.nom}
+                                  <span style={{ padding: '1px 6px', borderRadius: 99, fontSize: '0.62rem', fontWeight: 800, background: 'var(--text-success)', color: 'white' }}>
+                                    {Math.round(pct * 100)}% occupé
+                                  </span>
+                                </div>
+                                {c.poste && <div style={{ fontSize: '0.66rem', color: 'var(--muted)' }}>{c.poste}</div>}
+                              </div>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); onStaffAvailable && onStaffAvailable(c); }}
+                                className="btn btn-primary btn-sm"
+                                style={{ fontSize: '0.7rem', padding: '3px 10px' }}
+                                title="Staffer ce collab sur le projet filtré">
+                                ➕ Staffer
+                              </button>
+                            </div>
+                          </td>
+                          {periods.map(p => {
+                            const j = map[p.key] || 0;
+                            const cap = workDays(p.key);
+                            const periodPct = cap > 0 ? j / cap : 0;
+                            const dispo = cap - j;
+                            const bgCell = periodPct < 0.5 ? 'rgba(16, 185, 129, 0.15)' : 'transparent';
+                            return (
+                              <td key={p.key} style={{ ...tdCell, background: bgCell }}
+                                  onClick={() => onCellClick(c, p)}
+                                  title={`Dispo : ${Math.max(0, dispo).toFixed(1)}j sur ${cap}j. Clic : staffer`}>
+                                <div style={{ color: periodPct < 0.5 ? 'var(--text-success)' : 'var(--grey-300)', fontWeight: 500, cursor: 'pointer' }}>
+                                  {j > 0 ? fmtVal(j, p.key) : '○'}
+                                </div>
+                              </td>
+                            );
+                          })}
+                          <td style={tdTotal}>{tot.toFixed(0)}j</td>
+                        </tr>
                       );
                     })}
-                    <td style={tdTotal}>{tot.toFixed(0)}j</td>
-                  </tr>
-                );
-              })
+                  </>
+                )}
+              </>
             ) : (
               /* Vue par projet (groupée par client) */
               clientGroups.length === 0 ? (
@@ -977,8 +1106,10 @@ function StaffingTable({ viewMode, periods, collabs, projets, agg, projectTotals
                           const j = t[pd.key] || 0;
                           const { bg, c: col } = colorFor(j, pd.key);
                           return (
-                            <td key={pd.key} style={tdCell}>
-                              <div style={{ background: bg, color: col, borderRadius: 6, padding: '3px 0', fontWeight: 500 }}>
+                            <td key={pd.key} style={tdCell}
+                                onClick={() => onProjectClick(p)}
+                                title="Clic : équipe & édition sur ce projet">
+                              <div style={{ background: bg, color: col, borderRadius: 6, padding: '3px 0', fontWeight: 500, cursor: 'pointer' }}>
                                 {fmtVal(j, pd.key)}
                               </div>
                             </td>
@@ -995,7 +1126,7 @@ function StaffingTable({ viewMode, periods, collabs, projets, agg, projectTotals
         </table>
       </div>
       <div style={{ padding: '8px 14px', fontSize: '0.7rem', color: 'var(--muted)', borderTop: '1px solid var(--grey-100)' }}>
-        {viewMode === 'collab' ? 'Clic sur une cellule → éditer. Clic sur un nom → détail missions.' : 'Clic sur un projet → équipe & édition.'}
+        {viewMode === 'collab' ? 'Clic sur une cellule → éditer. Clic sur un nom → détail missions.' : 'Clic sur une ligne ou une cellule → équipe & édition.'}
       </div>
     </div>
   );
@@ -1211,7 +1342,7 @@ function BulkAssignmentModal({ data, collabs, projets, onClose, onSaved, showToa
 
 // ─── MODALE DÉTAIL COLLAB (missions sur la fenêtre) ──────────────────
 
-function CollabMissionsModal({ collab, projets, agg, periods, workDays, unit, onClose, onEditBlock, onAddBlock, assignments }) {
+function CollabMissionsModal({ collab, projets, agg, periods, workDays, unit, onClose, onEditBlock, onAddBlock, onOpenFicheRH, assignments }) {
   const fmtVal = (j, k) => {
     if (!j) return '—';
     if (unit === 'pct') { const cap = workDays(k); return cap > 0 ? `${Math.round((j/cap)*100)}%` : '—'; }
@@ -1235,8 +1366,13 @@ function CollabMissionsModal({ collab, projets, agg, periods, workDays, unit, on
         {collab.poste || '—'}{collab.bureau ? ` · ${collab.bureau}` : ''}
       </div>
 
-      <div style={{ marginBottom: 12 }}>
+      <div style={{ marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className="btn btn-primary btn-sm" onClick={onAddBlock}>➕ Ajouter un staffing à ce collab</button>
+        {onOpenFicheRH && (
+          <button className="btn btn-ghost btn-sm" onClick={onOpenFicheRH} title="Ouvrir sa fiche RH complète">
+            👤 Voir sa fiche complète
+          </button>
+        )}
       </div>
 
       {rows.length === 0 && congesTotal === 0 ? (
