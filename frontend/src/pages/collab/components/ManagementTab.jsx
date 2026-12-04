@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../../services/api';
 import { useData } from '../../../services/DataContext';
-import { Avatar, Badge, Modal, ConfirmModal, ProgressBar, EmptyState, fmtDate, absenceDays, ABS_TYPES, ABS_STATUTS, STATUS_COLORS, STATUS_LABELS } from '../../../components/UI';
+import { Avatar, Badge, Modal, ConfirmModal, EmptyState, fmtDate, absenceDays, ABS_TYPES, ABS_STATUTS, STATUS_COLORS, STATUS_LABELS } from '../../../components/UI';
 import { StaffingConflict } from '../../../components/StaffingConflict';
 import ManagerTeamCalendar from './ManagerTeamCalendar';
 
@@ -15,26 +15,6 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
   const [refuseId, setRefuseId] = useState(null);
   const [refuseMotif, setRefuseMotif] = useState('');
   const [refuseLoading, setRefuseLoading] = useState(false);
-  const [objRequests, setObjRequests] = useState([]);
-  const [objRefuseId, setObjRefuseId] = useState(null);
-  const [objRefuseMotif, setObjRefuseMotif] = useState('');
-
-  // Load objective progression requests
-  React.useEffect(() => {
-    api.getObjectifRequests({ statut: 'en_attente' }).then(reqs => {
-      // Filter to team members only
-      const teamIds = team.map(m => m.id);
-      setObjRequests((reqs || []).filter(r => teamIds.includes(r.collaborateur_id)));
-    }).catch(e => console.warn('Objectif requests (manager) fetch failed:', e.message));
-  }, [team]);
-
-  const approveObjReq = async (id) => {
-    try { await api.approveObjectifRequest(id); setObjRequests(prev => prev.filter(r => r.id !== id)); showToast('✓ Progression approuvée'); } catch(e) { showToast('❌ Erreur : ' + e.message); }
-  };
-  const refuseObjReq = async () => {
-    if (!objRefuseId) return;
-    try { await api.refuseObjectifRequest(objRefuseId, objRefuseMotif); setObjRequests(prev => prev.filter(r => r.id !== objRefuseId)); setObjRefuseId(null); setObjRefuseMotif(''); showToast('Demande refusée'); } catch(e) { showToast('❌ Erreur : ' + e.message); }
-  };
 
   const pendingCount = teamPendingAbs.length;
   // Tous les membres de l'équipe ont des objectifs visibles par défaut.
@@ -65,37 +45,6 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
   if (view === 'overview') {
     return (
       <div>
-        {/* Demandes de progression en attente */}
-        {objRequests.length > 0 && <div className="card" style={{marginBottom:16,borderLeft:'4px solid var(--blue)',padding:'14px 18px'}}>
-          <div style={{fontSize:'0.78rem',fontWeight:700,textTransform:'uppercase',color:'var(--blue)',marginBottom:10}}>📈 Demandes de progression ({objRequests.length})</div>
-          {objRequests.map(r => {
-            const collab = r.collaborateurs;
-            const obj = r.objectifs;
-            const data = r.data || {};
-            return <div key={r.id} style={{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',background:'var(--bg-info)',borderRadius:10,marginBottom:6,flexWrap:'wrap'}}>
-              {collab && <Avatar prenom={collab.prenom} nom={collab.nom} photoUrl={collab.photo_url} size={28} />}
-              <div style={{flex:1,minWidth:150}}>
-                <div style={{fontWeight:700,fontSize:'0.82rem',color:'var(--navy)'}}>{obj?.titre || '—'}</div>
-                <div style={{fontSize:'0.7rem',color:'var(--muted)'}}>
-                  {collab ? `${collab.prenom} ${collab.nom}` : '—'} · {data.ancienne_progression||0}% → <strong style={{color:'var(--blue)'}}>{data.progression||0}%</strong>
-                  {r.motif && <span> — "{r.motif}"</span>}
-                </div>
-              </div>
-              <div style={{display:'flex',gap:4}}>
-                <button className="btn btn-primary btn-sm" style={{padding:'5px 10px',fontSize:'0.7rem'}} onClick={()=>approveObjReq(r.id)}>✓</button>
-                <button className="btn btn-danger btn-sm" style={{padding:'5px 10px',fontSize:'0.7rem'}} onClick={()=>{setObjRefuseId(r.id);setObjRefuseMotif('');}}>✕</button>
-              </div>
-            </div>;
-          })}
-          {objRefuseId && <div style={{padding:'8px 10px',background:'var(--bg-danger)',borderRadius:8,marginTop:6}}>
-            <div style={{display:'flex',gap:6}}>
-              <input value={objRefuseMotif} onChange={e=>setObjRefuseMotif(e.target.value)} placeholder="Motif du refus..." style={{flex:1,border:'1.5px solid var(--border-danger)',borderRadius:8,padding:'6px 10px',fontFamily:'inherit',fontSize:'0.78rem'}} />
-              <button className="btn btn-danger btn-sm" onClick={refuseObjReq}>Refuser</button>
-              <button className="btn btn-ghost btn-sm" onClick={()=>setObjRefuseId(null)}>Annuler</button>
-            </div>
-          </div>}
-        </div>}
-
         <div style={{display:'flex',gap:6,marginBottom:20,background:'var(--offwhite)',padding:6,borderRadius:12}}>
           {[
             ['affilies','👥 Affiliés'],
@@ -141,7 +90,6 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
               <div key={o.id} style={{display:'flex',alignItems:'center',gap:8,padding:'8px 0',borderBottom:'1px solid var(--lavender)'}}>
                 <span style={{flex:1,fontWeight:600,color:'var(--navy)',fontSize:'0.85rem'}}>{o.titre}</span>
                 <Badge type={STATUS_COLORS[o.statut]}>{STATUS_LABELS[o.statut]}</Badge>
-                <span style={{fontSize:'0.78rem',fontWeight:700,color:'var(--pink)'}}>{o.progression||0}%</span>
               </div>
             ))}
             {objs.length===0 && <p style={{color:'var(--muted)',fontSize:'0.82rem',fontStyle:'italic'}}>Aucun objectif</p>}
@@ -203,14 +151,13 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
   if (!m) return null;
   const mObjs = m.objectifs||[];
 
-  const openAddObj = () => { setEditingObj(null); setObjForm({titre:'',description:'',date_debut:'',date_fin:'',statut:'en-cours',progression:0,recurrence:''}); setObjModal(true); };
-  const openEditObj = (o) => { setEditingObj(o.id); setObjForm({titre:o.titre,description:o.description||'',date_debut:o.date_debut||'',date_fin:o.date_fin||'',statut:o.statut,progression:o.progression||0,recurrence:o.recurrence||''}); setObjModal(true); };
-  const openDuplicateObj = (o) => { setEditingObj(null); setObjForm({titre:(o.titre||'')+' (copie)',description:o.description||'',date_debut:'',date_fin:'',statut:'en-cours',progression:0,recurrence:o.recurrence||''}); setObjModal(true); };
+  const openAddObj = () => { setEditingObj(null); setObjForm({titre:'',description:'',date_debut:'',date_fin:'',statut:'en-cours'}); setObjModal(true); };
+  const openEditObj = (o) => { setEditingObj(o.id); setObjForm({titre:o.titre,description:o.description||'',date_debut:o.date_debut||'',date_fin:o.date_fin||'',statut:o.statut}); setObjModal(true); };
+  const openDuplicateObj = (o) => { setEditingObj(null); setObjForm({titre:(o.titre||'')+' (copie)',description:o.description||'',date_debut:'',date_fin:'',statut:'en-cours'}); setObjModal(true); };
 
   const saveObj = async () => {
     if (!objForm.titre) return;
-    const prog = objForm.statut==='atteint'?100:parseInt(objForm.progression)||0;
-    const row = {collaborateur_id:m.id,titre:objForm.titre,description:objForm.description||null,date_debut:objForm.date_debut||null,date_fin:objForm.date_fin||null,statut:objForm.statut,progression:prog,recurrence:objForm.recurrence||null};
+    const row = {collaborateur_id:m.id,titre:objForm.titre,description:objForm.description||null,date_debut:objForm.date_debut||null,date_fin:objForm.date_fin||null,statut:objForm.statut};
     try {
       if (editingObj) {
         const existing = mObjs.find(o=>o.id===editingObj);
@@ -218,7 +165,6 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
         if (existing) {
           if (existing.titre!==objForm.titre) changes.push({champ:'Titre',avant:existing.titre,apres:objForm.titre});
           if (existing.statut!==objForm.statut) changes.push({champ:'Statut',avant:STATUS_LABELS[existing.statut],apres:STATUS_LABELS[objForm.statut]});
-          if ((existing.progression||0)!==prog) changes.push({champ:'Progression',avant:(existing.progression||0)+'%',apres:prog+'%'});
         }
         if (changes.length) row.historique = [...(existing?.historique||[]),{date:new Date().toISOString().split('T')[0],auteur:managerName,changes}];
         await api.updateObjectif(editingObj, row);
@@ -275,13 +221,11 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
             <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:6}}>
               <span style={{fontWeight:700,color:'var(--navy)',flex:1}}>{o.titre}</span>
               <Badge type={STATUS_COLORS[o.statut]}>{STATUS_LABELS[o.statut]}</Badge>
-              {o.recurrence && <Badge type="blue">🔄 {o.recurrence==='hebdo'?'Hebdo':'Mensuel'}</Badge>}
               <button className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} title="Modifier" onClick={()=>openEditObj(o)}>✏️</button>
               <button className="btn btn-ghost btn-sm" style={{padding:'4px 8px'}} title="Dupliquer" onClick={()=>openDuplicateObj(o)}>📋</button>
               <button className="btn btn-danger btn-sm" style={{padding:'4px 8px'}} onClick={()=>deleteObj(o.id)}>🗑️</button>
             </div>
             {o.description && <div style={{fontSize:'0.82rem',color:'var(--muted)',marginBottom:6}}>{o.description}</div>}
-            <div style={{marginBottom:4}}><div style={{display:'flex',justifyContent:'space-between',fontSize:'0.7rem',fontWeight:700,color:'var(--muted)',marginBottom:4}}><span>Progression</span><span>{o.progression||0}%</span></div><ProgressBar value={o.progression||0} /></div>
             {o.date_debut && <div style={{fontSize:'0.72rem',color:'var(--muted)'}}>📅 {fmtDate(o.date_debut)} → {fmtDate(o.date_fin)}</div>}
             {o.historique?.length>0 && <details style={{marginTop:8}}><summary style={{fontSize:'0.72rem',color:'var(--muted)',cursor:'pointer',fontWeight:700}}>📜 Historique ({o.historique.length})</summary>
               {[...o.historique].reverse().map((h,hi)=><div key={hi} style={{display:'flex',gap:8,padding:'6px 8px',background:'var(--offwhite)',borderRadius:6,marginTop:4,fontSize:'0.75rem'}}><span style={{color:'var(--muted)',fontWeight:600,minWidth:70}}>{fmtDate(h.date)}</span><div><strong>{h.auteur}</strong>{h.changes?.map((ch,ci)=><div key={ci} style={{color:'var(--muted)'}}>{ch.champ}: <span style={{textDecoration:'line-through',color:'var(--red)'}}>{ch.avant}</span> → <span style={{color:'var(--green)',fontWeight:600}}>{ch.apres}</span></div>)}</div></div>)}
@@ -310,9 +254,7 @@ function ManagementTab({ manager, team, collabs, settings, teamPendingAbs = [], 
             <div className="form-field full"><label>Description</label><textarea value={objForm.description||''} onChange={e=>setObjForm({...objForm,description:e.target.value})} /></div>
             <div className="form-field"><label>Début</label><input type="date" value={objForm.date_debut||''} onChange={e=>setObjForm({...objForm,date_debut:e.target.value})} /></div>
             <div className="form-field"><label>Fin</label><input type="date" value={objForm.date_fin||''} onChange={e=>setObjForm({...objForm,date_fin:e.target.value})} /></div>
-            <div className="form-field"><label>Statut</label><select value={objForm.statut||'en-cours'} onChange={e=>setObjForm({...objForm,statut:e.target.value})}>{Object.entries(STATUS_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
-            <div className="form-field"><label>Progression ({objForm.progression||0}%)</label><input type="range" min="0" max="100" value={objForm.progression||0} onChange={e=>setObjForm({...objForm,progression:e.target.value})} style={{accentColor:'var(--pink)'}} /></div>
-            <div className="form-field full"><label>Récurrence</label><select value={objForm.recurrence||''} onChange={e=>setObjForm({...objForm,recurrence:e.target.value})}><option value="">Aucune</option><option value="hebdo">Hebdomadaire</option><option value="mensuel">Mensuel</option></select></div>
+            <div className="form-field full"><label>Statut</label><select value={objForm.statut||'en-cours'} onChange={e=>setObjForm({...objForm,statut:e.target.value})}>{Object.entries(STATUS_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
           </div>
           <div style={{display:'flex',gap:10,justifyContent:'flex-end',marginTop:12}}><button className="btn btn-ghost" onClick={()=>setObjModal(false)}>Annuler</button><button className="btn btn-primary" onClick={saveObj}>Enregistrer</button></div>
         </div></div>}

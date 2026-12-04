@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useAuth } from '../../services/AuthContext';
 import { useData } from '../../services/DataContext';
-import { Avatar, Badge, ProgressBar, EmptyState, FadeIn, Skeleton, fmtDate, calculateSolde, getAbsenceDays, STATUS_LABELS, STATUS_COLORS } from '../../components/UI';
+import { Avatar, Badge, EmptyState, FadeIn, Skeleton, fmtDate, calculateSolde, getAbsenceDays, STATUS_LABELS, STATUS_COLORS } from '../../components/UI';
 import { getBuObjectives } from './utils/questions';
 import ObjCard from './components/ObjCard';
 import CongesTab from './components/CongesTab';
@@ -247,8 +247,8 @@ export default function CollabAccueil() {
   // Ordre : flux naturel de la journée d'un collab.
   // Missions (ce que je fais) → Évaluations (feedback) → Objectifs (suivi perso)
   // → Congés (RH perso). Management en dernier pour managers.
-  // Les objectifs sont visibles pour tous les collabs : l'admin les écrit,
-  // chacun les consulte depuis son espace et peut proposer une progression.
+  // Les objectifs sont visibles pour tous les collabs : l'admin ou le
+  // manager les écrit, chacun les consulte depuis son espace.
   // Ordre : du "moi" (missions, temps, objectifs, congés, évaluations) vers
   // l'orga (BU, équipe, rapport). L'accueil ouvre la navigation.
   const tabs = [];
@@ -266,9 +266,7 @@ export default function CollabAccueil() {
     evaluations: `Donne ton feedback aux personnes avec qui tu as travaillé. Le périmètre est défini par la direction.`,
     'ma-bu': `Le staffing et la santé de ta Business Unit. Visible par tous les membres de la BU.`,
     rapport: `Analyse transverse de la rentabilité, du staffing et des marges sur ton périmètre.`,
-    objectifs: isManager
-      ? `Tes objectifs individuels + les objectifs de ta BU. Tu peux proposer une progression ; ton manager valide.`
-      : `Tes objectifs individuels + les objectifs de ta BU. Tu peux proposer une progression ; ton manager valide.`,
+    objectifs: `Tes objectifs individuels et ceux de ta BU, avec leur statut.`,
     conges: `Solde, demandes en cours, historique. Dépose une demande, elle part en validation chez ton manager.`,
     management: `Les personnes que tu manages : valider leurs congés, suivre leurs objectifs, préparer les reviews. Un badge indique le nombre de demandes en attente.`,
   };
@@ -404,13 +402,13 @@ export default function CollabAccueil() {
             const tObjs = c.bu_id ? getBuObjectives([c.bu_id], settings) : [];
             return tObjs.length > 0 && <>
               <div className="section-title" style={{marginTop:0}}>👥 Objectifs de BU</div>
-              {tObjs.map((o,i) => <div key={i} style={{display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:'1px solid var(--lavender)'}}><div style={{flex:1,fontWeight:600,color:'var(--navy)',fontSize:'0.88rem'}}>{o.titre}</div><Badge type="blue">BU</Badge><span style={{fontWeight:700,fontSize:'0.82rem',color:'var(--blue)'}}>{o.progression||0}%</span></div>)}
+              {tObjs.map((o,i) => <div key={i} style={{display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:'1px solid var(--lavender)'}}><div style={{flex:1,fontWeight:600,color:'var(--navy)',fontSize:'0.88rem'}}>{o.titre}</div><Badge type="blue">BU</Badge></div>)}
             </>;
           })()}
           {/* Individual objectives */}
           {enCours.length > 0 && <>
             <div className="section-title" style={{marginTop: 12}}>🎯 Objectifs individuels</div>
-            {enCours.slice(0,3).map(o => <div key={o.id} style={{display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:'1px solid var(--lavender)'}}><div style={{flex:1,fontWeight:600,color:'var(--navy)',fontSize:'0.88rem'}}>{o.titre}</div><span style={{fontWeight:700,fontSize:'0.82rem',color:'var(--pink)'}}>{o.progression||0}%</span></div>)}
+            {enCours.slice(0,3).map(o => <div key={o.id} style={{display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:'1px solid var(--lavender)'}}><div style={{flex:1,fontWeight:600,color:'var(--navy)',fontSize:'0.88rem'}}>{o.titre}</div><Badge type={STATUS_COLORS[o.statut]}>{STATUS_LABELS[o.statut]}</Badge></div>)}
           </>}
         </div>
       </div></FadeIn>}
@@ -428,10 +426,6 @@ export default function CollabAccueil() {
                   <span style={{fontWeight:700,color:'var(--navy)',flex:1}}>{o.titre}</span>
                   <Badge type="blue">BU</Badge>
                 </div>
-                <div style={{marginBottom:4}}>
-                  <div style={{display:'flex',justifyContent:'space-between',fontSize:'0.7rem',fontWeight:700,color:'var(--muted)',marginBottom:4}}><span>Progression</span><span>{o.progression||0}%</span></div>
-                  <ProgressBar value={o.progression||0} color="linear-gradient(90deg, var(--skyblue), var(--blue))" />
-                </div>
                 {(o.dateDebut||o.dateFin) && <div style={{fontSize:'0.72rem',color:'var(--muted)'}}>📅 {fmtDate(o.dateDebut)} → {fmtDate(o.dateFin)}</div>}
               </div>
             ))}
@@ -439,14 +433,14 @@ export default function CollabAccueil() {
         })()}
 
         {/* Individual objectives */}
-        {enCours.length > 0 && <><div className="section-title">Objectifs individuels en cours ({enCours.length})</div>{enCours.map((o,i)=><ObjCard key={o.id} o={o} i={i} collabId={c.id} managerId={c.manager_id} />)}</>}
-        {atteints.length > 0 && <><div className="section-title" style={{marginTop:24}}>✅ Atteints ({atteints.length})</div>{atteints.map((o,i)=><ObjCard key={o.id} o={o} i={i} collabId={c.id} managerId={c.manager_id} />)}</>}
+        {enCours.length > 0 && <><div className="section-title">Objectifs individuels en cours ({enCours.length})</div>{enCours.map((o,i)=><ObjCard key={o.id} o={o} i={i} />)}</>}
+        {atteints.length > 0 && <><div className="section-title" style={{marginTop:24}}>✅ Atteints ({atteints.length})</div>{atteints.map((o,i)=><ObjCard key={o.id} o={o} i={i} />)}</>}
         {objs.length===0 && (!c.bu_id || getBuObjectives([c.bu_id], settings).length===0) && (
           <div className="card" style={{ padding: 24, textAlign: 'center' }}>
             <div style={{ fontSize: '2rem', marginBottom: 8 }}>🎯</div>
             <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--navy)', marginBottom: 6 }}>Aucun objectif pour le moment</div>
             <div style={{ fontSize: '0.82rem', color: 'var(--muted)', maxWidth: 420, margin: '0 auto' }}>
-              Tes objectifs individuels sont fixés avec ton manager lors des points réguliers. Tu pourras y proposer tes progressions, qui seront validées par lui.
+              Tes objectifs individuels sont fixés avec ton manager lors des points réguliers. Tu les retrouveras ici avec leur statut (en cours, atteint, non atteint).
             </div>
           </div>
         )}

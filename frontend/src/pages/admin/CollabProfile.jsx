@@ -59,12 +59,11 @@ export default function CollabProfile() {
   const objsAtteints = objs.filter(o => o.statut === 'atteint');
   const manager = c.manager_id ? getManagerName(c.manager_id) : null;
 
-  const openAddObj = () => { setEditingObj(null); setObjForm({ titre:'', description:'', date_debut:'', date_fin:'', statut:'en-cours', progression:0, recurrence:'' }); setObjModal(true); };
-  const openEditObj = (o) => { setEditingObj(o.id); setObjForm({ titre:o.titre, description:o.description||'', date_debut:o.date_debut||'', date_fin:o.date_fin||'', statut:o.statut, progression:o.progression||0, recurrence:o.recurrence||'' }); setObjModal(true); };
+  const openAddObj = () => { setEditingObj(null); setObjForm({ titre:'', description:'', date_debut:'', date_fin:'', statut:'en-cours' }); setObjModal(true); };
+  const openEditObj = (o) => { setEditingObj(o.id); setObjForm({ titre:o.titre, description:o.description||'', date_debut:o.date_debut||'', date_fin:o.date_fin||'', statut:o.statut }); setObjModal(true); };
   const saveObj = async () => {
     if (!objForm.titre) { showToast('Titre obligatoire'); return; }
-    const prog = objForm.statut==='atteint'?100:parseInt(objForm.progression)||0;
-    const row = { collaborateur_id:id, titre:objForm.titre, description:objForm.description||null, date_debut:objForm.date_debut||null, date_fin:objForm.date_fin||null, statut:objForm.statut, progression:prog, recurrence:objForm.recurrence||null };
+    const row = { collaborateur_id:id, titre:objForm.titre, description:objForm.description||null, date_debut:objForm.date_debut||null, date_fin:objForm.date_fin||null, statut:objForm.statut };
     try {
       if (editingObj) {
         const existing = objs.find(o=>o.id===editingObj);
@@ -72,7 +71,6 @@ export default function CollabProfile() {
         if (existing) {
           if (existing.titre!==objForm.titre) changes.push({champ:'Titre',avant:existing.titre,apres:objForm.titre});
           if (existing.statut!==objForm.statut) changes.push({champ:'Statut',avant:STATUS_LABELS[existing.statut],apres:STATUS_LABELS[objForm.statut]});
-          if ((existing.progression||0)!==prog) changes.push({champ:'Progression',avant:(existing.progression||0)+'%',apres:prog+'%'});
           if ((existing.date_debut||'')!==(objForm.date_debut||'')) changes.push({champ:'Date début',avant:fmtDate(existing.date_debut),apres:fmtDate(objForm.date_debut)});
           if ((existing.date_fin||'')!==(objForm.date_fin||'')) changes.push({champ:'Date fin',avant:fmtDate(existing.date_fin),apres:fmtDate(objForm.date_fin)});
         }
@@ -85,8 +83,8 @@ export default function CollabProfile() {
         row.historique = [{date:new Date().toISOString().split('T')[0], auteur:'Admin', changes:[{champ:'Création',avant:'',apres:objForm.titre}]}];
         await api.createObjectif(row);
       }
-      await reload(); setObjModal(false); showToast('Objectif enregistré !');
-    } catch(e) { showToast('Erreur: '+e.message); }
+      await reload(); setObjModal(false); showToast('Objectif enregistré');
+    } catch(e) { showToast('Erreur : '+e.message); }
   };
   const deleteObj = async (oid) => {
     if (!window.confirm('Supprimer ?')) return;
@@ -106,7 +104,7 @@ export default function CollabProfile() {
   ];
   const tabSubtitles = {
     apercu: `Snapshot de ${c.prenom} en 5 secondes · alertes, prochaine absence, missions en cours, objectifs.`,
-    objectifs: `Objectifs individuels de ${c.prenom}. Tu peux en ajouter, modifier et suivre la progression.`,
+    objectifs: `Objectifs individuels de ${c.prenom}. Tu peux en ajouter, modifier et mettre à jour leur statut.`,
     activite: `Staffing hebdo et cumul par mission de ${c.prenom}, importés depuis Napta.`,
     conges: `Solde, historique et demandes en cours de ${c.prenom}. Pour créer / valider, aller dans Congés & Absences.`,
     equipe: `Les personnes managées par ${c.prenom}. Clique sur l'une d'elle pour ouvrir sa fiche.`,
@@ -181,9 +179,7 @@ export default function CollabProfile() {
             <div className="form-field full"><label>Description</label><textarea value={objForm.description||''} onChange={e=>setObjForm({...objForm,description:e.target.value})} /></div>
             <div className="form-field"><label>Début</label><input type="date" value={objForm.date_debut||''} onChange={e=>setObjForm({...objForm,date_debut:e.target.value})} /></div>
             <div className="form-field"><label>Fin</label><input type="date" value={objForm.date_fin||''} onChange={e=>setObjForm({...objForm,date_fin:e.target.value})} /></div>
-            <div className="form-field"><label>Statut</label><select value={objForm.statut||'en-cours'} onChange={e=>setObjForm({...objForm,statut:e.target.value})}>{Object.entries(STATUS_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
-            <div className="form-field"><label>Progression ({objForm.progression||0}%)</label><input type="range" min="0" max="100" value={objForm.progression||0} onChange={e=>setObjForm({...objForm,progression:e.target.value})} /></div>
-            <div className="form-field full"><label>Récurrence</label><select value={objForm.recurrence||''} onChange={e=>setObjForm({...objForm,recurrence:e.target.value})}><option value="">Aucune</option><option value="hebdo">Hebdomadaire</option><option value="mensuel">Mensuel</option></select></div>
+            <div className="form-field full"><label>Statut</label><select value={objForm.statut||'en-cours'} onChange={e=>setObjForm({...objForm,statut:e.target.value})}>{Object.entries(STATUS_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
           </div>
           <div style={{ display:'flex', gap:10, justifyContent:'flex-end', marginTop:8 }}>
             <button className="btn btn-ghost" onClick={()=>setObjModal(false)}>Annuler</button>
@@ -229,21 +225,20 @@ export default function CollabProfile() {
 }
 
 function ObjCard({ o, i, onEdit, onDelete }) {
-  const pct = o.statut==='atteint'?100:(o.progression||0);
-  const colors = { 'en-cours':'linear-gradient(90deg,var(--pink),var(--blue))', 'atteint':'var(--green)', 'non-atteint':'var(--orange)', 'en-attente':'var(--lavender)' };
   const [showHist, setShowHist] = useState(false);
+  const borderColor = o.statut === 'atteint' ? 'var(--green)'
+    : o.statut === 'non-atteint' ? 'var(--orange)'
+    : 'var(--pink)';
   return (
-    <div className="card" style={{ marginBottom:10, padding:16, borderLeft:`4px solid ${o.statut==='atteint'?'var(--green)':'var(--pink)'}`, opacity:o.statut==='atteint'?0.85:1 }}>
+    <div className="card" style={{ marginBottom:10, padding:16, borderLeft:`4px solid ${borderColor}`, opacity:o.statut==='atteint'?0.9:1 }}>
       <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:8 }}>
         <span style={{ background:o.statut==='atteint'?'var(--green)':'var(--pink)', color:'white', borderRadius:'50%', width:24, height:24, display:'inline-flex', alignItems:'center', justifyContent:'center', fontSize:'0.75rem', fontWeight:800 }}>{o.statut==='atteint'?'✓':i+1}</span>
         <span style={{ flex:1, fontWeight:700, color:'var(--navy)' }}>{o.titre}</span>
         <Badge type={STATUS_COLORS[o.statut]}>{STATUS_LABELS[o.statut]}</Badge>
-        {o.recurrence && <Badge type="blue">🔄 {o.recurrence==='hebdo'?'Hebdo':'Mensuel'}</Badge>}
         <button className="btn btn-ghost btn-sm" aria-label="Modifier" onClick={()=>onEdit(o)}>✏️</button>
         <button className="btn btn-danger btn-sm" aria-label="Supprimer" onClick={()=>onDelete(o.id)}>🗑️</button>
       </div>
       {o.description && <div style={{ fontSize:'0.82rem', color:'var(--muted)', marginBottom:8 }}>{o.description}</div>}
-      <div style={{marginBottom:6}}><div style={{display:'flex',justifyContent:'space-between',fontSize:'0.7rem',fontWeight:700,color:'var(--muted)',marginBottom:4}}><span>Progression</span><span>{pct}%</span></div><ProgressBar value={pct} color={colors[o.statut]} /></div>
       <div style={{ display:'flex', justifyContent:'space-between', fontSize:'0.72rem', color:'var(--muted)' }}>
         <span>📅 Du {fmtDate(o.date_debut)} au {fmtDate(o.date_fin)}</span>
         {o.historique?.length > 0 && <button onClick={()=>setShowHist(!showHist)} style={{background:'none',border:'none',color:'var(--muted)',fontSize:'0.72rem',fontWeight:700,cursor:'pointer',textDecoration:'underline'}}>📜 Historique ({o.historique.length})</button>}
@@ -252,7 +247,7 @@ function ObjCard({ o, i, onEdit, onDelete }) {
         {[...o.historique].reverse().map((h,hi) => (
           <div key={hi} style={{display:'flex',gap:10,padding:'6px 8px',background:'var(--offwhite)',borderRadius:6,marginBottom:4,fontSize:'0.78rem'}}>
             <span style={{color:'var(--muted)',fontWeight:600,minWidth:70}}>{fmtDate(h.date)}</span>
-            <div style={{flex:1}}><strong>{h.auteur}</strong>{h.changes?.map((ch,ci)=><div key={ci} style={{color:'var(--muted)',marginTop:2}}>{ch.champ}: <span style={{textDecoration:'line-through',color:'var(--red)'}}>{ch.avant}</span> → <span style={{color:'var(--green)',fontWeight:600}}>{ch.apres}</span></div>)}</div>
+            <div style={{flex:1}}><strong>{h.auteur}</strong>{(h.changes||[]).filter(ch=>ch.champ!=='Progression').map((ch,ci)=><div key={ci} style={{color:'var(--muted)',marginTop:2}}>{ch.champ}: <span style={{textDecoration:'line-through',color:'var(--red)'}}>{ch.avant}</span> → <span style={{color:'var(--green)',fontWeight:600}}>{ch.apres}</span></div>)}</div>
           </div>
         ))}
       </div>}
@@ -626,11 +621,8 @@ function OverviewTab({ c, absences, settings, collabs, objs, navigate, onGoTab }
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {objsEnCours.map(o => (
                 <div key={o.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--navy)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.titre}</div>
-                    <ProgressBar value={o.progression || 0} color="linear-gradient(90deg,var(--pink),var(--blue))" />
-                  </div>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--muted)', minWidth: 32, textAlign: 'right' }}>{o.progression || 0}%</div>
+                  <span style={{ background:'var(--pink)', color:'white', borderRadius:'50%', width:18, height:18, display:'inline-flex', alignItems:'center', justifyContent:'center', fontSize:'0.65rem', fontWeight:800, flexShrink:0 }}>🎯</span>
+                  <div style={{ flex: 1, minWidth: 0, fontSize: '0.85rem', fontWeight: 600, color: 'var(--navy)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.titre}</div>
                 </div>
               ))}
             </div>
