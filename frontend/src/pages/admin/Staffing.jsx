@@ -45,6 +45,8 @@ export default function Staffing() {
   const [bulkEdit, setBulkEdit] = useState(null); // { collab?, projet?, mode:'create'|'edit', assignment? }
   const [detailCollab, setDetailCollab] = useState(null);
   const [detailProject, setDetailProject] = useState(null);
+  const [materializing, setMaterializing] = useState(false);
+  const [materializePlan, setMaterializePlan] = useState(null);
 
   const reload = () => {
     setLoading(true);
@@ -182,12 +184,22 @@ export default function Staffing() {
       if (!out.byProjectCollab[key]) out.byProjectCollab[key] = [];
       out.byProjectCollab[key].push({ source: 'native', assignment: a });
     });
-    // Napta synthétique
+    // Index des couples (mission_id, collaborateur_id) déjà matérialisés en natif.
+    // Quand Napta a été matérialisé (via /admin/staffing bouton ou cron), un assignment
+    // natif existe déjà pour ce couple : on ignore la synth correspondante pour éviter
+    // le double comptage.
+    const nativeCouples = new Set(
+      (assignments || []).map(a => `${a.mission_id}::${a.collaborateur_id}`),
+    );
+
+    // Napta synthétique — uniquement pour les couples PAS encore matérialisés.
     (synth || []).forEach(a => {
       const mission = a.mission;
       if (!mission) return;
       const natif = billableProjets.find(p => (p.nom || '').toLowerCase() === (mission.nom || '').toLowerCase());
       const pid = natif ? natif.id : `napta:${mission.nom}`;
+      // Déjà matérialisé en natif pour ce couple → l'assignment natif compte, on skip la synth.
+      if (natif && nativeCouples.has(`${natif.id}::${a.collaborateur_id}`)) return;
       if (!filteredProjetIds.has(pid)) return;
       if (!filteredCollabIds.has(a.collaborateur_id)) return;
       const jpSem = Number(a.jours_par_semaine || (Number(a.taux_staffing || 0) / 100 * 5));
@@ -302,6 +314,29 @@ export default function Staffing() {
   const resetFilters = () => { setFilters({ bu: '', bureau: '', poste: '', client: '', projet: '', statut: '' }); setSearch(''); };
   const hasFilters = Object.values(filters).some(v => v) || search.trim().length > 0;
 
+  // Matérialisation Napta : convertit les lignes napta_staffing en missions +
+  // assignments natifs éditables. Dry-run d'abord pour montrer le plan à l'admin.
+  const previewMaterialize = async () => {
+    setMaterializing(true);
+    try {
+      const plan = await api.naptaMaterialize(year, true);
+      setMaterializePlan(plan);
+    } catch (e) {
+      showToast('⚠️ ' + (e.message || 'Erreur dry-run matérialisation'));
+    } finally { setMaterializing(false); }
+  };
+  const applyMaterialize = async () => {
+    setMaterializing(true);
+    try {
+      const res = await api.naptaMaterialize(year, false);
+      showToast(`✓ ${res.missions_created} missions + ${res.assignments_created} assignments créés`);
+      setMaterializePlan(null);
+      reload();
+    } catch (e) {
+      showToast('⚠️ ' + (e.message || 'Erreur matérialisation'));
+    } finally { setMaterializing(false); }
+  };
+
   // Cell click handler : ouvre l'édition de cellule pour un couple collab × période
   const onCellClick = (collab, period) => {
     // Collecter tous les assignments natifs qui chevauchent cette période
@@ -331,6 +366,10 @@ export default function Staffing() {
               style={{ padding: '7px 10px', borderRadius: 8, border: '1.5px solid var(--lavender)', fontSize: '0.84rem' }}>
               {[2024, 2025, 2026, 2027].map(y => <option key={y} value={y}>Année {y}</option>)}
             </select>
+            <button className="btn btn-ghost" onClick={previewMaterialize} disabled={materializing}
+              title="Convertir les lignes Napta en missions + assignments natifs éditables">
+              🔁 Matérialiser Napta
+            </button>
             <button className="btn btn-primary" onClick={() => setBulkEdit({ mode: 'create' })}>
               ➕ Nouveau staffing
             </button>
@@ -477,6 +516,29 @@ export default function Staffing() {
           onAddBlock={() => { setBulkEdit({ mode: 'create', preset: { collaborateur_id: detailCollab.id } }); setDetailCollab(null); }}
           assignments={assignments}
         />
+      )}
+
+      {materializePlan && (
+        <Modal open onClose={() => setMaterializePlan(null)} title={`Matérialiser Napta — ${year}`}>
+          <div style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
+            Convertit les lignes Napta importées en <strong>missions + assignments natifs</strong> éditables.
+            Après cette opération, l'admin peut modifier le staffing issu de Napta directement depuis cette page.
+            Idempotent : relancer n'écrase pas les données déjà matérialisées.
+          </div>
+          <div style={{ padding: 14, background: 'var(--bg-info)', borderRadius: 10, color: 'var(--text-info)', marginBottom: 14 }}>
+            <div style={{ fontWeight: 700, marginBottom: 8 }}>Plan</div>
+            <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7, fontSize: '0.86rem' }}>
+              <li><strong>{materializePlan.missions_created}</strong> missions à créer <span style={{ color: 'var(--muted)' }}>({materializePlan.missions_existing} déjà en base)</span></li>
+              <li><strong>{materializePlan.assignments_created}</strong> assignments à créer <span style={{ color: 'var(--muted)' }}>({materializePlan.assignments_existing} déjà en base)</span></li>
+            </ul>
+          </div>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+            <button className="btn btn-ghost" onClick={() => setMaterializePlan(null)} disabled={materializing}>Annuler</button>
+            <button className="btn btn-primary" onClick={applyMaterialize} disabled={materializing || (materializePlan.missions_created + materializePlan.assignments_created === 0)}>
+              {materializing ? 'Matérialisation…' : '✓ Appliquer'}
+            </button>
+          </div>
+        </Modal>
       )}
 
       {detailProject && (

@@ -19,6 +19,9 @@ export default function MissionDetail() {
 
   const [mission, setMission] = useState(null);
   const [clients, setClients] = useState([]);
+  const [bus, setBus] = useState([]);
+  const [bureaux, setBureaux] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('equipe');
   const [form, setForm] = useState({});
@@ -30,12 +33,41 @@ export default function MissionDetail() {
 
   async function loadMission() {
     try {
-      const [missions, c] = await Promise.all([api.getMissions(), api.getClients()]);
+      const [missions, c, b, bg, cat] = await Promise.all([
+        api.getMissions(),
+        api.getClients(),
+        api.listBusinessUnits().catch(() => []),
+        api.listBureaux().catch(() => []),
+        api.listCategories().catch(() => []),
+      ]);
       setClients(c || []);
+      setBus(b || []);
+      setBureaux(bg || []);
+      setCategories(cat || []);
       const m = (missions || []).find(x => x.id === id);
       if (m) {
         setMission(m);
-        setForm({ nom:m.nom, client_id:m.client_id||'', description:m.description||'', categorie:m.categorie||'', date_debut:m.date_debut||'', date_fin:m.date_fin||'', budget_vendu:m.budget_vendu||'', methode_facturation:m.methode_facturation||'regie', responsable_id:m.responsable_id||'', lien_propale:m.lien_propale||'' });
+        setForm({
+          nom: m.nom || '',
+          client_id: m.client_id || '',
+          description: m.description || '',
+          categorie: m.categorie || '',
+          category_id: m.category_id || '',
+          bu_id: m.bu_id || '',
+          bureau_id: m.bureau_id || '',
+          date_debut: m.date_debut || '',
+          date_fin: m.date_fin || '',
+          tjm: m.tjm || '',
+          budget_vendu: m.budget_vendu || '',
+          enveloppe_jours_hommes: m.enveloppe_jours_hommes || '',
+          frais: m.frais || '',
+          methode_facturation: m.methode_facturation || 'regie',
+          responsable_id: m.responsable_id || '',
+          lien_propale: m.lien_propale || '',
+          statut: m.statut || 'en_cours',
+          ao_reference: m.ao_reference || '',
+          id_externe: m.id_externe || '',
+        });
       }
     } catch(e) { console.error(e); }
     setLoading(false);
@@ -55,7 +87,30 @@ export default function MissionDetail() {
   const saveInfos = async () => {
     try {
       const clientObj = clients.find(c => c.id === form.client_id);
-      const row = { ...form, client: clientObj?.nom||'', budget_vendu: form.budget_vendu ? parseFloat(form.budget_vendu) : null, responsable_id: form.responsable_id||null, lien_propale: form.lien_propale||null, description: form.description||null, categorie: form.categorie||null, date_debut: form.date_debut||null, date_fin: form.date_fin||null };
+      const num = (v) => (v === '' || v === null || v === undefined) ? null : parseFloat(v);
+      const str = (v) => (v || null);
+      const row = {
+        nom: form.nom,
+        client: clientObj?.nom || form.client || '',
+        client_id: form.client_id || null,
+        description: str(form.description),
+        categorie: str(form.categorie),
+        category_id: form.category_id || null,
+        bu_id: form.bu_id || null,
+        bureau_id: form.bureau_id || null,
+        date_debut: form.date_debut || null,
+        date_fin: form.date_fin || null,
+        tjm: num(form.tjm),
+        budget_vendu: num(form.budget_vendu),
+        enveloppe_jours_hommes: num(form.enveloppe_jours_hommes),
+        frais: num(form.frais),
+        methode_facturation: str(form.methode_facturation),
+        responsable_id: form.responsable_id || null,
+        lien_propale: str(form.lien_propale),
+        statut: str(form.statut),
+        ao_reference: str(form.ao_reference),
+        id_externe: str(form.id_externe),
+      };
       await api.updateMission(id, row);
       await loadMission();
       showToast('Mission mise à jour');
@@ -334,19 +389,87 @@ export default function MissionDetail() {
 
       {/* TAB: INFOS */}
       {tab==='infos' && <FadeIn><div>
-        <div className="form-grid">
-          <div className="form-field"><label>Nom</label><input value={form.nom||''} onChange={e=>setForm({...form,nom:e.target.value})} /></div>
-          <div className="form-field"><label>Client</label><select value={form.client_id||''} onChange={e=>setForm({...form,client_id:e.target.value})}><option value="">—</option>{clients.map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</select></div>
-          <div className="form-field"><label>Catégorie</label><select value={form.categorie||''} onChange={e=>setForm({...form,categorie:e.target.value})}><option value="">—</option>{missionCategories.map(c=><option key={c} value={c}>{c}</option>)}</select></div>
-          <div className="form-field"><label>Facturation</label><select value={form.methode_facturation||'regie'} onChange={e=>setForm({...form,methode_facturation:e.target.value})}><option value="regie">Régie</option><option value="forfait">Forfait</option></select></div>
-          <div className="form-field"><label>Date début</label><input type="date" value={form.date_debut||''} onChange={e=>setForm({...form,date_debut:e.target.value})} /></div>
-          <div className="form-field"><label>Date fin</label><input type="date" value={form.date_fin||''} onChange={e=>setForm({...form,date_fin:e.target.value})} /></div>
-          <div className="form-field"><label>Budget vendu (€)</label><input type="number" value={form.budget_vendu||''} onChange={e=>setForm({...form,budget_vendu:e.target.value})} /></div>
-          <div className="form-field"><label>Responsable</label><select value={form.responsable_id||''} onChange={e=>setForm({...form,responsable_id:e.target.value})}><option value="">Aucun</option>{collabs.map(c=><option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}</select></div>
-          <div className="form-field"><label>Lien propale</label><input type="url" value={form.lien_propale||''} onChange={e=>setForm({...form,lien_propale:e.target.value})} placeholder="https://..." /></div>
+        {/* Section 1 : Identité */}
+        <InfoSection title="Identité" icon="📌">
+          <div className="form-grid">
+            <div className="form-field"><label>Nom du projet *</label><input value={form.nom||''} onChange={e=>setForm({...form,nom:e.target.value})} /></div>
+            <div className="form-field"><label>Client *</label><select value={form.client_id||''} onChange={e=>setForm({...form,client_id:e.target.value})}><option value="">—</option>{clients.map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</select></div>
+            <div className="form-field"><label>Statut</label>
+              <select value={form.statut||'en_cours'} onChange={e=>setForm({...form,statut:e.target.value})}>
+                <option value="en_cours">En cours</option>
+                <option value="avant_vente">Avant-vente</option>
+                <option value="termine">Terminé</option>
+                <option value="archive">Archivé</option>
+              </select>
+            </div>
+            <div className="form-field"><label>Référence AO (si avant-vente)</label><input value={form.ao_reference||''} onChange={e=>setForm({...form,ao_reference:e.target.value})} placeholder="ex : AO-2026-042" /></div>
+            <div className="form-field"><label>ID externe (Napta, CRM…)</label><input value={form.id_externe||''} onChange={e=>setForm({...form,id_externe:e.target.value})} placeholder="laisse vide si natif" /></div>
+            <div className="form-field"><label>Responsable projet</label><select value={form.responsable_id||''} onChange={e=>setForm({...form,responsable_id:e.target.value})}><option value="">Aucun</option>{collabs.map(c=><option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}</select></div>
+          </div>
+        </InfoSection>
+
+        {/* Section 2 : Organisation */}
+        <InfoSection title="Organisation" icon="🏢">
+          <div className="form-grid">
+            <div className="form-field"><label>Business Unit</label>
+              <select value={form.bu_id||''} onChange={e=>setForm({...form,bu_id:e.target.value})}>
+                <option value="">—</option>
+                {bus.map(b=><option key={b.id} value={b.id}>{b.nom}</option>)}
+              </select>
+            </div>
+            <div className="form-field"><label>Bureau</label>
+              <select value={form.bureau_id||''} onChange={e=>setForm({...form,bureau_id:e.target.value})}>
+                <option value="">—</option>
+                {bureaux.map(b=><option key={b.id} value={b.id}>{b.nom}</option>)}
+              </select>
+            </div>
+            <div className="form-field"><label>Catégorie projet</label>
+              <select value={form.category_id||''} onChange={e=>setForm({...form,category_id:e.target.value})}>
+                <option value="">—</option>
+                {categories.map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}
+              </select>
+            </div>
+            <div className="form-field"><label>Catégorie technique (legacy)</label>
+              <select value={form.categorie||''} onChange={e=>setForm({...form,categorie:e.target.value})}>
+                <option value="">—</option>
+                {missionCategories.map(c=><option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+          </div>
+        </InfoSection>
+
+        {/* Section 3 : Cadrage financier & temps */}
+        <InfoSection title="Cadrage & finance" icon="💰">
+          <div className="form-grid">
+            <div className="form-field"><label>Date début</label><input type="date" value={form.date_debut||''} onChange={e=>setForm({...form,date_debut:e.target.value})} /></div>
+            <div className="form-field"><label>Date fin</label><input type="date" value={form.date_fin||''} onChange={e=>setForm({...form,date_fin:e.target.value})} /></div>
+            <div className="form-field"><label>Méthode facturation</label>
+              <select value={form.methode_facturation||'regie'} onChange={e=>setForm({...form,methode_facturation:e.target.value})}>
+                <option value="regie">Régie</option>
+                <option value="forfait">Forfait</option>
+                <option value="forfait_regie">Mixte</option>
+              </select>
+            </div>
+            <div className="form-field"><label>TJM moyen projet (€)</label><input type="number" min="0" step="10" value={form.tjm||''} onChange={e=>setForm({...form,tjm:e.target.value})} placeholder="ex : 750" /></div>
+            <div className="form-field"><label>Budget vendu (€)</label><input type="number" min="0" step="1000" value={form.budget_vendu||''} onChange={e=>setForm({...form,budget_vendu:e.target.value})} placeholder="ex : 120000" /></div>
+            <div className="form-field"><label>Enveloppe jours-hommes</label><input type="number" min="0" step="1" value={form.enveloppe_jours_hommes||''} onChange={e=>setForm({...form,enveloppe_jours_hommes:e.target.value})} placeholder="ex : 160" /></div>
+            <div className="form-field"><label>Frais prévus (€)</label><input type="number" min="0" step="100" value={form.frais||''} onChange={e=>setForm({...form,frais:e.target.value})} placeholder="déplacements, outils…" /></div>
+            <div className="form-field"><label>Lien propale / contrat</label><input type="url" value={form.lien_propale||''} onChange={e=>setForm({...form,lien_propale:e.target.value})} placeholder="https://..." /></div>
+          </div>
+        </InfoSection>
+
+        {/* Section 4 : Descriptif */}
+        <InfoSection title="Descriptif & cadrage" icon="📝">
+          <div className="form-field">
+            <label>Description / contexte / objectifs</label>
+            <textarea value={form.description||''} onChange={e=>setForm({...form,description:e.target.value})} style={{minHeight:120}} placeholder="Contexte client, enjeu métier, livrables attendus, interlocuteurs côté client, risques identifiés…" />
+          </div>
+        </InfoSection>
+
+        <div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:16}}>
+          <button className="btn btn-ghost" onClick={loadMission}>Annuler les modifs</button>
+          <button className="btn btn-primary" onClick={saveInfos}>💾 Enregistrer</button>
         </div>
-        <div className="form-field" style={{marginTop:8}}><label>Description</label><textarea value={form.description||''} onChange={e=>setForm({...form,description:e.target.value})} style={{minHeight:80}} /></div>
-        <div style={{display:'flex',justifyContent:'flex-end',marginTop:16}}><button className="btn btn-primary" onClick={saveInfos}>💾 Enregistrer</button></div>
       </div></FadeIn>}
 
       {/* TAB: FINANCE */}
@@ -410,6 +533,17 @@ export default function MissionDetail() {
           </table>
         </div>}
       </div></FadeIn>}
+    </div>
+  );
+}
+
+function InfoSection({ title, icon, children }) {
+  return (
+    <div className="card" style={{ padding: 14, marginBottom: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--navy)', marginBottom: 10 }}>
+        <span style={{ fontSize: '0.95rem' }}>{icon}</span>{title}
+      </div>
+      {children}
     </div>
   );
 }
