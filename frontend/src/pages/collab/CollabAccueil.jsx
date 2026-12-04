@@ -236,6 +236,20 @@ export default function CollabAccueil() {
   tabs.push(['missions', '🚀 Mes missions']);
   tabs.push(['feuille-temps', '⏱️ Feuille de temps']);
   tabs.push(['evaluations', '⭐ Mes évaluations']);
+  // Sous-titre contextuel sous la tab bar pour dire ce que l'onglet permet.
+  const tabSubtitles = {
+    accueil: `Ta vue du jour : annonces, actions à faire, solde de congés, prochaines absences, objectifs clefs.`,
+    missions: `Les projets sur lesquels tu es staffé·e cette année, importés depuis Napta.`,
+    'feuille-temps': `Déclare le temps passé par jour et par mission. À remplir chaque fin de semaine.`,
+    evaluations: `Donne ton feedback aux personnes avec qui tu as travaillé. Le périmètre est défini par la direction.`,
+    'ma-bu': `Le staffing et la santé de ta Business Unit. Visible par tous les membres de la BU.`,
+    rapport: `Analyse transverse de la rentabilité, du staffing et des marges sur ton périmètre.`,
+    objectifs: isManager
+      ? `Tes objectifs individuels + les objectifs de ta BU. Tu peux proposer une progression ; ton manager valide.`
+      : `Tes objectifs individuels + les objectifs de ta BU. Tu peux proposer une progression ; ton manager valide.`,
+    conges: `Solde, demandes en cours, historique. Dépose une demande, elle part en validation chez ton manager.`,
+    management: `Les personnes que tu manages : valider leurs congés, suivre leurs objectifs, préparer les reviews.`,
+  };
   // Ma BU est maintenant visible pour tout le monde : chacun doit pouvoir
   // consulter le staffing de sa BU, même sans en être le directeur.
   tabs.push(['ma-bu', '🏢 Ma BU']);
@@ -284,7 +298,7 @@ export default function CollabAccueil() {
         </div>
       </div>
 
-      <div className="tabs-scroll" style={{display:'flex',gap:6,marginBottom:24,background:'var(--offwhite)',padding:6,borderRadius:12,overflowX:'auto',WebkitOverflowScrolling:'touch'}}>
+      <div className="tabs-scroll" style={{display:'flex',gap:6,marginBottom:10,background:'var(--offwhite)',padding:6,borderRadius:12,overflowX:'auto',WebkitOverflowScrolling:'touch'}}>
         {tabs.map(([k,l]) => (
           <button key={k} onClick={()=>{changeTab(k); if(k==='conges') loadAbsences(selectedId);}} style={{position:'relative',flex:'1 0 auto',padding:'10px 14px',borderRadius:10,border:'none',fontFamily:'inherit',fontSize:'0.78rem',fontWeight:700,cursor:'pointer',whiteSpace:'nowrap',background:tab===k?'var(--pink)':'transparent',color:tab===k?'white':'var(--muted)',border:tab===k?'none':'1.5px solid var(--lavender)',boxShadow:tab===k?'0 4px 14px rgba(255,50,133,0.3)':'none'}}>
             {l}
@@ -293,6 +307,12 @@ export default function CollabAccueil() {
           </button>
         ))}
       </div>
+
+      {tabSubtitles[tab] && (
+        <div style={{ fontSize: '0.78rem', color: 'var(--muted)', margin: '0 2px 14px 2px', lineHeight: 1.5 }}>
+          {tabSubtitles[tab]}
+        </div>
+      )}
 
       {/* ACCUEIL */}
       {tab==='accueil' && <FadeIn><div>
@@ -390,7 +410,15 @@ export default function CollabAccueil() {
         {/* Individual objectives */}
         {enCours.length > 0 && <><div className="section-title">Objectifs individuels en cours ({enCours.length})</div>{enCours.map((o,i)=><ObjCard key={o.id} o={o} i={i} collabId={c.id} managerId={c.manager_id} />)}</>}
         {atteints.length > 0 && <><div className="section-title" style={{marginTop:24}}>✅ Atteints ({atteints.length})</div>{atteints.map((o,i)=><ObjCard key={o.id} o={o} i={i} collabId={c.id} managerId={c.manager_id} />)}</>}
-        {objs.length===0 && (!c.bu_id || getBuObjectives([c.bu_id], settings).length===0) && <EmptyState icon="🎯" text="Aucun objectif" />}
+        {objs.length===0 && (!c.bu_id || getBuObjectives([c.bu_id], settings).length===0) && (
+          <div className="card" style={{ padding: 24, textAlign: 'center' }}>
+            <div style={{ fontSize: '2rem', marginBottom: 8 }}>🎯</div>
+            <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--navy)', marginBottom: 6 }}>Aucun objectif pour le moment</div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--muted)', maxWidth: 420, margin: '0 auto' }}>
+              Tes objectifs individuels sont fixés avec ton manager lors des points réguliers. Tu pourras y proposer tes progressions, qui seront validées par lui.
+            </div>
+          </div>
+        )}
       </div></FadeIn>}
 
       {/* MISSIONS (Napta) */}
