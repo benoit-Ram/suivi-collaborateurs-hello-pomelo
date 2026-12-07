@@ -146,11 +146,13 @@ export class NaptaService {
             client: r['Client'] || null,
             project_status: r['Project status'] || null,
             project_category: r['Project category'] || null,
-            // Préfère l'office utilisateur (Thor/Deadpool/Hancock/Hulk) quand il
-            // est plus parlant que la BU projet (souvent "N/A"). Compat ancien
-            // format : on retombe sur "Business Unit (Project)" si "Office" absent.
-            business_unit_project: (r['Office'] && r['Office'] !== 'N/A' ? r['Office'] : null)
-              || (r['Business Unit (Project)'] && r['Business Unit (Project)'] !== 'N/A' ? r['Business Unit (Project)'] : null),
+            // BU du projet d'abord (vraie BU métier du projet). Si elle est "N/A"
+            // ou vide (typique pour les projets où les partenaires sont staffés),
+            // on retombe sur l'Office du collab (Thor/Deadpool/Hancock/Hulk pour
+            // les partenaires, TECH/BU truc pour les salariés) : ça donne au
+            // filtre BU du Rapport un classement utile même sans BU projet.
+            business_unit_project: (r['Business Unit (Project)'] && r['Business Unit (Project)'] !== 'N/A' ? r['Business Unit (Project)'] : null)
+              || (r['Office'] && r['Office'] !== 'N/A' ? r['Office'] : null),
             assignment_title: r['Assignment Title'] || null,
             staffing_start_date: this.parseFrenchDate(r['Staffing period start date']),
             staffing_end_date: this.parseFrenchDate(r['Staffing period end date']),
