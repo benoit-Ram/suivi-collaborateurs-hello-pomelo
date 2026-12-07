@@ -21,6 +21,24 @@ export class AuthService {
     this.googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
   }
 
+  /** Lit le mapping domaine → bu_id depuis settings. Vide si non configuré. */
+  private async getPartnerDomains(): Promise<Record<string, string>> {
+    const row = await this.database.db
+      .selectFrom('settings')
+      .select('value')
+      .where('key', '=', 'partner_domains')
+      .executeTakeFirst();
+    const val = row?.value;
+    if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+    // Normalise les clés en lowercase sans @ initial pour matcher proprement.
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(val)) {
+      const dom = String(k).toLowerCase().replace(/^@+/, '');
+      if (dom && typeof v === 'string') out[dom] = v;
+    }
+    return out;
+  }
+
   /** Verify Google credential and issue app JWT */
   async login(googleCredential: string) {
     // Verify Google JWT server-side
@@ -37,24 +55,56 @@ export class AuthService {
 
     if (!payload?.email) throw new UnauthorizedException('Email manquant dans le token');
 
-    // Restrict to @hello-pomelo.com domain
-    if (!payload.email.toLowerCase().endsWith('@hello-pomelo.com')) {
-      throw new UnauthorizedException('Seuls les comptes @hello-pomelo.com sont autorises.');
+    const emailLower = payload.email.toLowerCase();
+    const domain = emailLower.split('@')[1] || '';
+    const isPomelo = domain === 'hello-pomelo.com';
+    const partnerDomains = await this.getPartnerDomains();
+    const partnerBuId = partnerDomains[domain] || null;
+    const isPartnerDomain = !!partnerBuId;
+
+    // Only accept @hello-pomelo.com and configured partner domains
+    if (!isPomelo && !isPartnerDomain) {
+      throw new UnauthorizedException('Domaine non autorise. Contactez votre administrateur.');
     }
 
     // Find collaborateur by email (case-insensitive). Kysely n'a pas de .ilike
     // générique — on utilise une comparaison lowered des deux côtés.
-    const emailLower = payload.email.toLowerCase();
-    const collab = await this.database.db
+    let collab = await this.database.db
       .selectFrom('collaborateurs')
-      .select(['id', 'email', 'prenom', 'nom', 'is_admin', 'photo_url'])
+      .select(['id', 'email', 'prenom', 'nom', 'is_admin', 'photo_url', 'type'])
       .where(sql<boolean>`lower(${sql.ref('email')}) = ${emailLower}`)
       .executeTakeFirst();
 
-    if (!collab) throw new UnauthorizedException(`Aucun collaborateur pour ${payload.email}`);
+    if (!collab) {
+      // Auto-provision partenaire : Google nous donne un vrai nom et une BU
+      // déductible du domaine, l'admin finalisera la fiche s'il le souhaite.
+      if (isPartnerDomain) {
+        const givenName: string = (payload.given_name || payload.name?.split(' ')[0] || '').trim() || 'Partenaire';
+        const familyName: string = (payload.family_name || payload.name?.split(' ').slice(1).join(' ') || '').trim() || emailLower.split('@')[0];
+        const inserted = await this.database.db
+          .insertInto('collaborateurs')
+          .values({
+            prenom: givenName,
+            nom: familyName,
+            poste: 'Partenaire',
+            email: payload.email,
+            photo_url: payload.picture || null,
+            bu_id: partnerBuId,
+            type: 'partenaire',
+          } as any)
+          .returning(['id', 'email', 'prenom', 'nom', 'is_admin', 'photo_url', 'type'])
+          .executeTakeFirstOrThrow();
+        collab = inserted;
+      } else {
+        throw new UnauthorizedException(`Aucun collaborateur pour ${payload.email}`);
+      }
+    }
 
-    const isSuperAdmin = emailLower === SUPER_ADMIN_EMAIL;
-    const isAdmin = isSuperAdmin || collab.is_admin === true;
+    const isPartner = collab.type === 'partenaire';
+    // Un partenaire ne peut jamais être admin, même si la colonne is_admin
+    // avait été flippée par erreur en base.
+    const isSuperAdmin = !isPartner && emailLower === SUPER_ADMIN_EMAIL;
+    const isAdmin = !isPartner && (isSuperAdmin || collab.is_admin === true);
 
     // Save Google photo if available
     if (payload.picture && payload.picture !== collab.photo_url) {
@@ -74,6 +124,7 @@ export class AuthService {
         picture: payload.picture || collab.photo_url,
         isAdmin,
         isSuperAdmin,
+        isPartner,
       },
       JWT_SECRET,
       { expiresIn: JWT_EXPIRY },
@@ -88,6 +139,7 @@ export class AuthService {
         collabId: collab.id,
         isAdmin,
         isSuperAdmin,
+        isPartner,
       },
     };
   }

@@ -209,6 +209,9 @@ export default function Settings() {
       {/* Référentiels Phase 1 : Bureaux, Catégories, Business Units */}
       <ReferentielsAdmin showToast={showToast} collabs={collabs} />
 
+      {/* Partenaires : mapping domaine mail → BU */}
+      <PartnersAdmin partnerDomains={settings.partner_domains || {}} showToast={showToast} />
+
       {/* Évaluations croisées — config + génération */}
       <EvaluationsAdmin showToast={showToast} collabs={collabs} />
 
@@ -762,6 +765,93 @@ function BusinessUnitsAdmin({ showToast, collabs }) {
         <select value={dir} onChange={e => setDir(e.target.value)} style={{ flex: '1 1 120px', padding: '6px 8px', fontSize: '0.85rem' }}>
           <option value="">Directeur (opt.)</option>
           {collabs.map(c => <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
+        </select>
+        <button className="btn btn-primary btn-sm" onClick={add}>+ Ajouter</button>
+      </div>
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────────────────────
+// Partenaires : mapping domaine mail → BU, utilisé par l'auth pour
+// auto-provisionner les comptes partenaires au premier login Google.
+// ────────────────────────────────────────────────────────────────
+function PartnersAdmin({ partnerDomains, showToast }) {
+  const [bus, setBus] = useState([]);
+  const [domain, setDomain] = useState('');
+  const [buId, setBuId] = useState('');
+  const [local, setLocal] = useState(partnerDomains || {});
+
+  useEffect(() => {
+    api.listBusinessUnits().then(data => setBus(data || [])).catch(() => setBus([]));
+  }, []);
+  useEffect(() => { setLocal(partnerDomains || {}); }, [partnerDomains]);
+
+  const save = async (next) => {
+    try {
+      await api.upsertSetting('partner_domains', next);
+      setLocal(next);
+      showToast('Mapping mis à jour');
+    } catch (e) { showToast('Erreur : ' + e.message); }
+  };
+
+  const add = async () => {
+    const d = domain.trim().toLowerCase().replace(/^@+/, '');
+    if (!d || !buId) { showToast('Domaine et BU requis'); return; }
+    if (!d.includes('.')) { showToast('Domaine invalide'); return; }
+    const next = { ...local, [d]: buId };
+    await save(next);
+    setDomain(''); setBuId('');
+  };
+
+  const remove = async (dom) => {
+    const next = { ...local };
+    delete next[dom];
+    await save(next);
+  };
+
+  const entries = Object.entries(local).sort((a, b) => a[0].localeCompare(b[0]));
+
+  return (
+    <div className="card" style={{ marginBottom: 20 }}>
+      <div className="section-title" style={{ marginTop: 0 }}>Partenaires , domaines email</div>
+      <p style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 12 }}>
+        Chaque domaine listé ici déclenche la création automatique d'un collaborateur de type "Partenaire" au premier login Google, rattaché à la BU choisie. Tout autre domaine reste refusé à la connexion.
+      </p>
+
+      {entries.length === 0
+        ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)', fontStyle: 'italic', padding: '8px 0' }}>Aucun partenaire configuré.</div>
+        : <table style={{ marginBottom: 12 }}>
+            <thead><tr>
+              <th>Domaine</th><th>Business Unit</th><th style={{ textAlign: 'right' }}></th>
+            </tr></thead>
+            <tbody>{entries.map(([dom, bid]) => {
+              const bu = bus.find(b => b.id === bid);
+              return <tr key={dom}>
+                <td style={{ fontWeight: 600, color: 'var(--navy)' }}>@{dom}</td>
+                <td>{bu ? bu.nom : <span style={{ color: 'var(--text-warning)' }}>⚠ BU introuvable</span>}</td>
+                <td style={{ textAlign: 'right' }}>
+                  <button type="button" aria-label={`Retirer ${dom}`} className="btn btn-danger btn-sm" style={{ padding: '4px 8px' }} onClick={() => remove(dom)}>✕</button>
+                </td>
+              </tr>;
+            })}</tbody>
+          </table>
+      }
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <input
+          placeholder="hello-thor.com"
+          value={domain}
+          onChange={e => setDomain(e.target.value)}
+          style={{ flex: '1 1 160px', minWidth: 160, border: '1.5px solid var(--lavender)', borderRadius: 8, padding: '8px 10px', fontSize: '0.85rem', fontFamily: 'inherit' }}
+        />
+        <select
+          value={buId}
+          onChange={e => setBuId(e.target.value)}
+          style={{ padding: '8px 10px', borderRadius: 8, border: '1.5px solid var(--lavender)', fontSize: '0.85rem', fontFamily: 'inherit' }}
+        >
+          <option value="">Choisir une BU...</option>
+          {bus.filter(b => b.actif !== false).map(b => <option key={b.id} value={b.id}>{b.nom}</option>)}
         </select>
         <button className="btn btn-primary btn-sm" onClick={add}>+ Ajouter</button>
       </div>

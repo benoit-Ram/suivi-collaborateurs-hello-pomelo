@@ -19,7 +19,7 @@ import Rapport from '../admin/Rapport';
 
 export default function CollabAccueil() {
   const navigate = useNavigate();
-  const { user: authUser, collabs: authCollabs, isAdmin } = useAuth();
+  const { user: authUser, collabs: authCollabs, isAdmin, isPartner } = useAuth();
   const { showToast } = useData();
   const [searchParams, setSearchParams] = useSearchParams();
   const impersonateId = isAdmin ? (searchParams.get('impersonate') || null) : null;
@@ -280,12 +280,17 @@ export default function CollabAccueil() {
   // retourne en cliquant sur son nom, son avatar, le logo ou "🏠 Accueil" du
   // fil d'Ariane. Non-manager : 3 onglets. Manager : 4 onglets.
   const equipePending = pendingCount + todoEvalCount;
-  const tabs = [
-    ['travail', '🚀 Mon travail'],
-    ['bu',      '🏢 Ma BU'],
-    ...(isManager ? [['equipe', equipePending > 0 ? `👔 Mon équipe (${equipePending})` : '👔 Mon équipe']] : []),
-    ['conges',  isManager ? '🏖️ Mes congés' : '🏖️ Congés'],
-  ];
+  // Un partenaire voit uniquement Mon travail (missions, feuilles de temps,
+  // évaluations). Pas de BU, pas de congés RH, pas de Mon équipe, pas d'accès
+  // aux objectifs internes.
+  const tabs = isPartner
+    ? [['travail', '🚀 Mon travail']]
+    : [
+        ['travail', '🚀 Mon travail'],
+        ['bu',      '🏢 Ma BU'],
+        ...(isManager ? [['equipe', equipePending > 0 ? `👔 Mon équipe (${equipePending})` : '👔 Mon équipe']] : []),
+        ['conges',  isManager ? '🏖️ Mes congés' : '🏖️ Congés'],
+      ];
   const tabSubtitles = {
     accueil: `Ta vue du jour : annonces, actions à faire, solde de congés, prochaines absences, objectifs clefs.`,
     travail: `Ce que tu fais (missions, feuille de temps) et ce que tu construis (objectifs, évaluations).`,
@@ -456,7 +461,11 @@ export default function CollabAccueil() {
       {/* MON TRAVAIL — missions + feuille de temps + objectifs + évaluations */}
       {tab==='travail' && <FadeIn><div>
         <SubTabs
-          items={[
+          items={isPartner ? [
+            ['missions', '🚀 Mes missions'],
+            ['temps', '⏱️ Feuille de temps'],
+            ['evaluations', todoEvalCount > 0 ? `⭐ Évaluations (${todoEvalCount})` : '⭐ Évaluations'],
+          ] : [
             ['missions', '🚀 Mes missions'],
             ['temps', '⏱️ Feuille de temps'],
             ['objectifs', '🎯 Objectifs'],
@@ -465,7 +474,7 @@ export default function CollabAccueil() {
           current={sub}
           onChange={changeSub}
         />
-        {sub === 'missions' && <MissionsTab collabId={c.id} isResponsable={false} collabs={collabs} />}
+        {sub === 'missions' && <MissionsTab collabId={c.id} />}
         {sub === 'temps' && <FeuilleTempsTab currentCollab={c} />}
 
         {sub === 'objectifs' && <div>

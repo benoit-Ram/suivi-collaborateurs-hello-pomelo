@@ -107,7 +107,12 @@ export function AuthProvider({ children }) {
       if (user) {
         const collab = (data || []).find(c => c.id === user.collabId);
         if (collab) {
-          const updated = { ...user, isAdmin: user.isSuperAdmin || collab.is_admin === true };
+          const isPartner = collab.type === 'partenaire';
+          const updated = {
+            ...user,
+            isPartner,
+            isAdmin: !isPartner && (user.isSuperAdmin || collab.is_admin === true),
+          };
           setUser(updated);
           localStorage.setItem(SESSION_KEY, JSON.stringify(updated));
         }
@@ -121,6 +126,7 @@ export function AuthProvider({ children }) {
       isAuthenticated: !!user,
       isAdmin: user?.isAdmin || false,
       isSuperAdmin: user?.isSuperAdmin || false,
+      isPartner: user?.isPartner || false,
       GOOGLE_CLIENT_ID,
     }}>
       {children}

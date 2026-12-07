@@ -150,7 +150,13 @@ export default function Collaborateurs() {
               <td style={{position:'sticky', left:0, background:'var(--white)', boxShadow:'1px 0 0 var(--lavender)', zIndex:1}}>
                 <div style={{display:'flex',alignItems:'center',gap:10}}>
                   <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={32} />
-                  <div><div style={{fontWeight:700}}>{c.prenom} {c.nom}</div><div style={{fontSize:'0.72rem',color:'var(--muted)'}}>{c.email}</div></div>
+                  <div>
+                    <div style={{fontWeight:700,display:'flex',alignItems:'center',gap:6}}>
+                      {c.prenom} {c.nom}
+                      {c.type === 'partenaire' && <span style={{fontSize:'0.58rem',fontWeight:800,letterSpacing:'0.06em',padding:'2px 6px',borderRadius:4,background:'var(--bg-info)',color:'var(--text-info)',textTransform:'uppercase'}}>Partenaire</span>}
+                    </div>
+                    <div style={{fontSize:'0.72rem',color:'var(--muted)'}}>{c.email}</div>
+                  </div>
                 </div>
               </td>
               <td>

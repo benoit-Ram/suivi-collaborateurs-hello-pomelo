@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Delete, Patch, Body, Param, Query, HttpCode, BadRequestException, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Patch, Body, Param, Query, Req, HttpCode, BadRequestException, ForbiddenException, ParseIntPipe } from '@nestjs/common';
 import { NaptaService } from './napta.service';
 
 @Controller('napta')
@@ -47,12 +47,18 @@ export class NaptaController {
     return this.svc.getSyntheticAssignments(year);
   }
 
-  // ─── Staffing (lecture, tous rôles) ───
+  // ─── Staffing (lecture) ───
+  // Un non-admin ne peut lire que son propre staffing (corrige une fuite via
+  // bidouille d'URL depuis le portail collab : avant, n'importe qui pouvait
+  // appeler ?collab_id=<autre_uuid> et récupérer le staffing d'un collègue).
   @Get('staffing')
-  async getStaffing(@Query('collab_id') collabId: string, @Query('year') yearStr: string) {
+  async getStaffing(@Query('collab_id') collabId: string, @Query('year') yearStr: string, @Req() req: any) {
     if (!collabId) throw new BadRequestException('collab_id requis');
     const year = parseInt(yearStr || '0', 10);
     if (!year || year < 2020 || year > 2100) throw new BadRequestException('year invalide');
+    if (!req.user?.isAdmin && collabId !== req.user?.sub) {
+      throw new ForbiddenException('Accès refusé : vous ne pouvez voir que votre propre staffing');
+    }
     return await this.svc.getStaffingForCollab(collabId, year);
   }
 

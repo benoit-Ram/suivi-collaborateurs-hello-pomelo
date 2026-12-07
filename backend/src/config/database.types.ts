@@ -78,6 +78,7 @@ export interface CollaborateursTable {
   bureau_id: string | null;
   cjm_defaut: NumericIn | null;
   bu_id: string | null;
+  type: Generated<string>; // 'salarie' | 'partenaire'
 }
 
 export interface ClientsTable {

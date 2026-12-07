@@ -334,6 +334,25 @@ ALTER TABLE collaborateurs ALTER COLUMN missions_access SET DEFAULT false;
 Côté settings, les questions `questions_manager` / `questions_collab` acceptent un champ optionnel
 `groupes: ['staffable'] | ['support'] | ['staffable','support']`. Absence du champ = visible par tous.
 
+## Migration v23 — Intégration des partenaires
+
+À appliquer avec le déploiement du backend v23+. Ajoute une typologie
+collaborateur (salarié vs. partenaire) pour que l'auth Google puisse
+auto-provisionner un partenaire depuis son domaine mail, et que le
+portail collab restreigne ses onglets.
+
+```sql
+ALTER TABLE collaborateurs
+  ADD COLUMN IF NOT EXISTS type text NOT NULL DEFAULT 'salarie';
+
+-- Un domaine mail → une BU. Clé settings 'partner_domains' qui tient
+-- un objet JSON { 'hello-thor.com': '<uuid BU Thor>', ... }. L'admin
+-- la configure dans Paramètres → Partenaires.
+INSERT INTO settings (key, value)
+VALUES ('partner_domains', '{}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
+```
+
 ## Migration v22 — Simplification des objectifs
 
 À appliquer après le déploiement du backend v22+ (les colonnes et la

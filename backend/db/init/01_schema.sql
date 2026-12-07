@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS public.collaborateurs (
   solde_reference_date date,
   groupe_entretien text,
   objectifs_access boolean DEFAULT false,
-  entretiens_access boolean DEFAULT false
+  entretiens_access boolean DEFAULT false,
+  type text NOT NULL DEFAULT 'salarie'
 );
 
 CREATE INDEX IF NOT EXISTS idx_collaborateurs_manager_id ON public.collaborateurs(manager_id);
