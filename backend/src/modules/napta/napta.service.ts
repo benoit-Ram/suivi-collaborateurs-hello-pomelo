@@ -646,7 +646,7 @@ export class NaptaService {
       throw new BadRequestException('Sync Napta IAPI non configuré (NAPTA_API_BASE_URL/NAPTA_API_TOKEN manquants)');
     }
 
-    // 1. Récupère users (pour email + position + office) et assignments en parallèle
+    // 1. Récupère users (pour email + position + BU) et assignments en parallèle
     const t0 = Date.now();
     const [users, assignments] = await Promise.all([
       this.apiSvc.listAllUsers(),
@@ -654,9 +654,11 @@ export class NaptaService {
     ]);
     this.logger.log(`[sync] IAPI fetched ${users.length} users, ${assignments.length} assignments in ${Date.now() - t0}ms`);
 
-    // 2. Index users par id
+    // 2. Index users par napta_id (string). L'IAPI retourne id: { napta_id, external_id }.
     const userById = new Map<string, NaptaApiUser>();
-    for (const u of users) userById.set(String(u.id), u);
+    for (const u of users) {
+      if (u?.id?.napta_id != null) userById.set(String(u.id.napta_id), u);
+    }
 
     // 3. Index email → collaborateur local
     const collabs = await this.dbSvc.db.selectFrom('collaborateurs').select(['id', 'email']).execute();
@@ -689,57 +691,83 @@ export class NaptaService {
     };
     const rows: Omit<StaffingRow, 'import_id'>[] = [];
     let matched = 0, unmatched = 0;
+
+    // Résout l'ID numérique d'un objet IAPI { napta_id, external_id } ou d'un nested
+    const naptaIdOf = (ref: any): string | null => {
+      if (!ref) return null;
+      if (typeof ref === 'object' && ref.napta_id != null) return String(ref.napta_id);
+      if (typeof ref === 'number' || typeof ref === 'string') return String(ref);
+      return null;
+    };
+
+    // Lundi ISO de la semaine contenant d
+    const isoMondayOf = (d: Date): { iso: string; week: string } => {
+      const monday = new Date(d);
+      const day = (monday.getDay() + 6) % 7;
+      monday.setDate(monday.getDate() - day);
+      const iso = monday.toISOString().slice(0, 10);
+      const year = monday.getFullYear();
+      const jan4 = new Date(year, 0, 4);
+      const wk = Math.ceil((((+monday - +jan4) / 86400000) + 1) / 7);
+      return { iso, week: `${year}-W${String(wk).padStart(2, '0')}` };
+    };
+
+    // workload IAPI peut être en 0..1 ou 0..100 selon la version → normalisation en 0..1
+    const normUtil = (v: any): number | null => {
+      if (v == null) return null;
+      const n = Number(v);
+      if (!Number.isFinite(n)) return null;
+      return n > 1.5 ? n / 100 : n; // > 1.5 → forcément en %
+    };
+
     for (const a of assignments) {
-      const u = userById.get(String(a.user_id));
-      const email = (u?.email || '').toLowerCase().trim();
+      const userRef = (a as any).user;
+      const projectRef = (a as any).project;
+      const userId = naptaIdOf(userRef);
+      const projectId = naptaIdOf(projectRef);
+      const u = userId ? userById.get(userId) : undefined;
+      const email = ((userRef?.email || u?.email) || '').toLowerCase().trim();
       const collabId = email ? emailToId.get(email) ?? null : null;
-      // Projet : résolu depuis un index projects ultérieurement si nécessaire.
-      // Pour l'instant on écrit les IDs bruts, le nom/client viendront d'un index
-      // projects local construit à la volée (voir TODO plus bas).
+      const projectNameInline = projectRef?.name ?? null;
       const base = {
-        napta_user_id: String(a.user_id),
-        email: u?.email ?? null,
+        napta_user_id: userId,
+        email: userRef?.email ?? u?.email ?? null,
         first_name: u?.first_name ?? null,
         last_name: u?.last_name ?? null,
         position: u?.position ?? null,
-        napta_project_id: String(a.project_id),
-        project: null as string | null,            // résolu plus bas
+        napta_project_id: projectId,
+        project: projectNameInline,                     // résolu + hydraté plus bas
         client: null as string | null,
         project_status: null as string | null,
         project_category: null as string | null,
         business_unit_project: u?.business_unit ?? null,
         assignment_title: a.assignment_title ?? null,
-        staffing_start_date: a.staffing_start_date ?? null,
-        staffing_end_date: a.staffing_end_date ?? null,
+        staffing_start_date: (a as any).start_date ?? null,
+        staffing_end_date: (a as any).end_date ?? null,
         daily_fee: typeof a.daily_fee === 'number' ? a.daily_fee : null,
         staffing_type: a.staffing_type ?? null,
         collaborateur_id: collabId,
       };
       if (collabId) matched++; else unmatched++;
-      // Chaque assignment porte une liste de semaines (periods). Sans periods :
-      // une seule ligne ancrée sur staffing_start_date (approximation).
+
       const periods = Array.isArray(a.periods) && a.periods.length ? a.periods : null;
       if (periods) {
         for (const p of periods) {
-          rows.push({ ...base, period: p.period, period_start_date: p.period_start_date, util_rate: p.util_rate });
+          const startIso = (p as any).start_date || (p as any).period_start_date || null;
+          const util = normUtil((p as any).workload ?? (p as any).util_rate);
+          let periodStr = (p as any).period as string | undefined;
+          let periodStart = startIso as string | null;
+          if (startIso && (!periodStr || !/^\d{4}-W\d{2}$/.test(periodStr))) {
+            const w = isoMondayOf(new Date(startIso));
+            periodStr = w.week;
+            periodStart = w.iso;
+          }
+          if (!periodStr || !periodStart) continue; // impossible à ancrer, skip
+          rows.push({ ...base, period: periodStr, period_start_date: periodStart, util_rate: util });
         }
       } else if (base.staffing_start_date) {
-        // Fallback : 1 ligne par assignment sur la semaine du start_date
-        const d = new Date(base.staffing_start_date);
-        const monday = new Date(d);
-        const day = (monday.getDay() + 6) % 7; // lundi = 0
-        monday.setDate(monday.getDate() - day);
-        const iso = monday.toISOString().slice(0, 10);
-        const year = monday.getFullYear();
-        // Numéro ISO week
-        const jan4 = new Date(year, 0, 4);
-        const wk = Math.ceil((((+monday - +jan4) / 86400000) + 1) / 7);
-        rows.push({
-          ...base,
-          period: `${year}-W${String(wk).padStart(2, '0')}`,
-          period_start_date: iso,
-          util_rate: null,
-        });
+        const w = isoMondayOf(new Date(base.staffing_start_date));
+        rows.push({ ...base, period: w.week, period_start_date: w.iso, util_rate: null });
       }
     }
 
@@ -748,15 +776,26 @@ export class NaptaService {
     if (projectIds.size) {
       try {
         const projects = await this.apiSvc.listAllProjects();
-        const projectById = new Map(projects.map(p => [String(p.id), p]));
+        const projectById = new Map<string, any>();
+        for (const p of projects) {
+          const pid = p?.id?.napta_id != null ? String(p.id.napta_id) : null;
+          if (pid) projectById.set(pid, p);
+        }
         for (const r of rows) {
           const p = r.napta_project_id ? projectById.get(r.napta_project_id) : null;
           if (p) {
-            r.project = p.name ?? null;
-            r.client = p.client_name ?? null;
+            if (!r.project) r.project = p.name ?? null;
+            r.client = p.client ?? null;
             r.project_status = p.status ?? null;
             r.project_category = p.category ?? null;
-            if (!r.business_unit_project) r.business_unit_project = p.business_unit ?? null;
+            if (!r.business_unit_project) {
+              // business_units est un array côté projects d'après le guide
+              if (Array.isArray(p.business_units) && p.business_units.length) {
+                r.business_unit_project = p.business_units[0] ?? null;
+              } else if (typeof p.business_unit === 'string') {
+                r.business_unit_project = p.business_unit;
+              }
+            }
           }
         }
       } catch (e: any) {

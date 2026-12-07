@@ -59,8 +59,10 @@ PORT=4000
 FRONTEND_URL=http://localhost:3000   # Pour CORS
 
 # Sync Napta IAPI (optionnel, désactivé par défaut)
-NAPTA_API_BASE_URL=https://app.napta.io/iapi/v1
-NAPTA_API_TOKEN=<token Bearer>
+NAPTA_API_BASE_URL=https://api.napta.io/integration/v1
+NAPTA_OAUTH_URL=https://login.napta.io/oauth/token
+NAPTA_CLIENT_ID=<client_id IAPI>
+NAPTA_CLIENT_SECRET=<client_secret IAPI>
 NAPTA_SYNC_ENABLED=false             # true pour activer le cron quotidien
 ```
 

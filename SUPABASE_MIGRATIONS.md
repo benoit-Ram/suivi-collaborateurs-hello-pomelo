@@ -27,12 +27,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS uniq_napta_staffing_sync
 Variables d'environnement backend à ajouter dans Infisical :
 
 ```
-NAPTA_API_BASE_URL=https://app.napta.io/iapi/v1   # à confirmer avec la doc IAPI
-NAPTA_API_TOKEN=<token Bearer IAPI>               # secret Infisical
+NAPTA_API_BASE_URL=https://api.napta.io/integration/v1
+NAPTA_OAUTH_URL=https://login.napta.io/oauth/token
+NAPTA_CLIENT_ID=<client_id IAPI>                  # secret Infisical
+NAPTA_CLIENT_SECRET=<client_secret IAPI>          # secret Infisical
 NAPTA_SYNC_ENABLED=false                          # mettre true quand tout est validé
 NAPTA_API_TIMEOUT_MS=15000                        # optionnel
-NAPTA_API_PAGE_SIZE=100                           # optionnel
+NAPTA_API_PAGE_SIZE=500                           # optionnel (max 500 côté IAPI)
 ```
+
+L'auth IAPI est OAuth2 client_credentials : le backend obtient un
+access_token via `POST ${NAPTA_OAUTH_URL}` avec `audience=integration`,
+le cache 2h, et l'envoie en `Authorization: Bearer <token>` sur chaque
+appel. Les credentials sont à demander à Napta par retour de l'email de
+migration si pas déjà disponibles.
 
 Le cron `napta-sync-daily` tourne à 2h du matin Europe/Paris, mais reste
 désactivé tant que `NAPTA_SYNC_ENABLED` n'est pas `true`. Un déclenchement
