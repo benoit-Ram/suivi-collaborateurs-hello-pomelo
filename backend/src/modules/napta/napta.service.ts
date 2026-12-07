@@ -16,14 +16,21 @@ export class NaptaService {
 
   // ─── Parsing CSV Napta ───
   //
-  // Format observé (export "Suivi individuel du staffing" mode Avancé) :
-  //   - Séparateur : ';'
-  //   - Toutes les valeurs quotées : "..."
-  //   - Décimales FR : "0,5" → 0.5
-  //   - Dates : "DD-MM-YYYY" → "YYYY-MM-DD"
-  //   - 40 colonnes, header en 1re ligne.
+  // Deux formats supportés :
+  //   A. Ancien export "Suivi individuel du staffing" mode Avancé (hebdo) :
+  //      - 40 cols, Period = "2026-W01", "Util. rate (holidays excl.)"
+  //   B. Nouveau export Napta (déc. 2026) : granularité mensuelle
+  //      - 40 cols, Period = "2026-M01", "Staffed days" (jours directement),
+  //        Office + "Business Unit (User)" séparés, BOM UTF-8 en tête.
+  //
+  // Les deux arrivent sur le même parseur. Les valeurs sont normalisées pour
+  // que le code aval (qui fait `util_rate * 5`) continue de donner des jours
+  // justes : pour le format mensuel on stocke `util_rate = staffed_days / 5`.
+  //
+  // Commun : séparateur ';', valeurs quotées, décimales FR "0,5", dates "DD-MM-YYYY".
   private parseCSV(text: string): CsvRow[] {
-    const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    // Strip BOM UTF-8 en tête (certains exports Napta l'ajoutent)
+    let normalized = text.replace(/^﻿/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
     const lines = normalized.split('\n');
     if (lines.length < 2) throw new BadRequestException('CSV vide ou invalide');
 
@@ -75,11 +82,16 @@ export class NaptaService {
   private detectYear(rows: CsvRow[]): number {
     const periods = rows.map(r => r['Period'] || '').filter(Boolean);
     if (!periods.length) throw new BadRequestException('Aucune période détectée dans le CSV');
-    const years = new Set(periods.map(p => parseInt(p.slice(0, 4), 10)));
-    if (years.size !== 1) {
-      throw new BadRequestException(`Le CSV mélange plusieurs années (${[...years].join(', ')}) — exporter 1 seule année à la fois`);
+    // On garde l'année dominante (celle qui a le plus de lignes) : l'export
+    // mensuel 2026 + Q1 2027 doit s'importer entier sans être rejeté.
+    const years = new Map<number, number>();
+    for (const p of periods) {
+      const y = parseInt(p.slice(0, 4), 10);
+      if (Number.isFinite(y)) years.set(y, (years.get(y) || 0) + 1);
     }
-    return [...years][0];
+    if (!years.size) throw new BadRequestException('Aucune année détectable dans les périodes');
+    const dominant = [...years.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    return dominant;
   }
 
   // ─── Import ───
@@ -114,6 +126,14 @@ export class NaptaService {
           const email = (r['Email'] || '').toLowerCase().trim();
           const collabId = email ? emailToId.get(email) ?? null : null;
           if (collabId) matched++; else unmatched++;
+          // Normalisation du taux : ancien format (util_rate hebdo) ou nouveau
+          // (Staffed days mensuel). Dans les deux cas on stocke un util_rate
+          // tel que `util_rate * 5` donne le bon nombre de jours sur la période.
+          const utilOld = this.parseFrenchNumber(r['Util. rate (holidays excl.)']);
+          const staffedDays = this.parseFrenchNumber(r['Staffed days']);
+          const utilNormalized = utilOld != null
+            ? utilOld
+            : (staffedDays != null ? staffedDays / 5 : null);
           return {
             import_id: imp.id,
             napta_user_id: r['User ID'] || null,
@@ -126,7 +146,11 @@ export class NaptaService {
             client: r['Client'] || null,
             project_status: r['Project status'] || null,
             project_category: r['Project category'] || null,
-            business_unit_project: r['Business Unit (Project)'] && r['Business Unit (Project)'] !== 'N/A' ? r['Business Unit (Project)'] : null,
+            // Préfère l'office utilisateur (Thor/Deadpool/Hancock/Hulk) quand il
+            // est plus parlant que la BU projet (souvent "N/A"). Compat ancien
+            // format : on retombe sur "Business Unit (Project)" si "Office" absent.
+            business_unit_project: (r['Office'] && r['Office'] !== 'N/A' ? r['Office'] : null)
+              || (r['Business Unit (Project)'] && r['Business Unit (Project)'] !== 'N/A' ? r['Business Unit (Project)'] : null),
             assignment_title: r['Assignment Title'] || null,
             staffing_start_date: this.parseFrenchDate(r['Staffing period start date']),
             staffing_end_date: this.parseFrenchDate(r['Staffing period end date']),
@@ -134,7 +158,7 @@ export class NaptaService {
             staffing_type: r['Staffing type'] || null,
             period: r['Period'],
             period_start_date: this.parseFrenchDate(r['Period start date']) ?? r['Period start date'],
-            util_rate: this.parseFrenchNumber(r['Util. rate (holidays excl.)']),
+            util_rate: utilNormalized,
             collaborateur_id: collabId,
           };
         });
