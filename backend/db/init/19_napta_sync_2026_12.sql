@@ -125,7 +125,35 @@ WHERE lower(c.email) = lower(n.email)
 -- 6) Import des anciens collaborateurs Pomelo dans collaborateurs_archive.
 --    Filtre : on skippe ceux déjà dans collaborateurs (actifs), ceux déjà
 --    archivés (sur l'email), et les comptes techniques.
+--    La table peut ne pas encore exister (migration 17 jamais rejouée en
+--    prod) ; on la crée au besoin avec le même schéma que db/init/17.
 -- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.collaborateurs_archive (
+  archive_id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  original_id         uuid NOT NULL,
+  prenom              text,
+  nom                 text,
+  email               text,
+  poste               text,
+  bureau              text,
+  bu_id               uuid,
+  bu_nom              text,
+  manager_id          uuid,
+  manager_nom         text,
+  date_entree         date,
+  date_sortie         date,
+  photo_url           text,
+  archived_at         timestamptz NOT NULL DEFAULT now(),
+  archived_by         uuid,
+  archived_by_nom     text,
+  payload             jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_collaborateurs_archive_archived_at
+  ON public.collaborateurs_archive (archived_at DESC);
+CREATE INDEX IF NOT EXISTS idx_collaborateurs_archive_original_id
+  ON public.collaborateurs_archive (original_id);
+CREATE INDEX IF NOT EXISTS idx_collaborateurs_archive_email
+  ON public.collaborateurs_archive (lower(email));
 WITH input(prenom, nom, email, poste) AS (
   VALUES
     ('Alexandra','W.',          'alexandra@hello-pomelo.com',         'Consultant'),
