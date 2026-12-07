@@ -223,7 +223,11 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
     const m = missionById[a.mission_id];
     const c = collabById[a.collaborateur_id];
     if (!m || !c) return;
-    if (buSet.size > 0 && !buSet.has(m.bu_id)) return;
+    // Filtre BU : accepte la BU de la mission OU la BU du collaborateur.
+    // Pour les partenaires, les missions synthétiques Napta portent la BU du
+    // projet client (TECH, etc.), pas la BU partenaire (Deadpool, Hulk...).
+    // Le filtre BU=Deadpool doit donc remonter aussi via c.bu_id du collab.
+    if (buSet.size > 0 && !buSet.has(m.bu_id) && !buSet.has(c.bu_id)) return;
     if (catSet.size > 0 && !catSet.has(m.category_id)) return;
 
     const tjm = Number(a.tjm || m.tjm || 0);
