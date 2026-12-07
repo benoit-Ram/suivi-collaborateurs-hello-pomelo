@@ -57,6 +57,11 @@ SUPABASE_URL=https://xxx.supabase.co
 SUPABASE_KEY=<clé publique>
 PORT=4000
 FRONTEND_URL=http://localhost:3000   # Pour CORS
+
+# Sync Napta IAPI (optionnel, désactivé par défaut)
+NAPTA_API_BASE_URL=https://app.napta.io/iapi/v1
+NAPTA_API_TOKEN=<token Bearer>
+NAPTA_SYNC_ENABLED=false             # true pour activer le cron quotidien
 ```
 
 ## Conventions de code

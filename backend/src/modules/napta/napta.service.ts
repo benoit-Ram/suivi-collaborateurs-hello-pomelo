@@ -1,6 +1,7 @@
 import { Injectable, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DatabaseService } from '../../config/database.service';
+import { NaptaApiService, NaptaApiAssignment, NaptaApiUser } from './napta-api.service';
 
 type CsvRow = Record<string, string>;
 
@@ -8,7 +9,10 @@ type CsvRow = Record<string, string>;
 export class NaptaService {
   private readonly logger = new Logger(NaptaService.name);
 
-  constructor(private readonly dbSvc: DatabaseService) {}
+  constructor(
+    private readonly dbSvc: DatabaseService,
+    private readonly apiSvc: NaptaApiService,
+  ) {}
 
   // ─── Parsing CSV Napta ───
   //
@@ -622,6 +626,229 @@ export class NaptaService {
       this.logger.log(`[cron] Napta matérialisation ${year} : ${res.missions_created} missions, ${res.assignments_created} assignments créés (${res.missions_existing + res.assignments_existing} déjà présents)`);
     } catch (e: any) {
       this.logger.error(`[cron] Napta matérialisation échouée : ${e?.message || e}`);
+    }
+  }
+
+  // ─── Sync Napta IAPI (remplace progressivement l'upload CSV) ───
+  //
+  // Tire les assignments depuis l'IAPI Napta sur une fenêtre [start, end]
+  // et upsert dans napta_staffing sur (napta_user_id, napta_project_id, period).
+  // Les lignes CSV historiques (sans ces IDs) ne sont pas touchées grâce à
+  // l'index unique partiel (migration 21).
+  //
+  // Idempotent : une relance ne crée pas de doublons.
+  async syncFromApi(params: { start: string; end: string; dryRun?: boolean }): Promise<any> {
+    const { start, end, dryRun = false } = params;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
+      throw new BadRequestException('start et end doivent être au format YYYY-MM-DD');
+    }
+    if (!this.apiSvc.isConfigured()) {
+      throw new BadRequestException('Sync Napta IAPI non configuré (NAPTA_API_BASE_URL/NAPTA_API_TOKEN manquants)');
+    }
+
+    // 1. Récupère users (pour email + position + office) et assignments en parallèle
+    const t0 = Date.now();
+    const [users, assignments] = await Promise.all([
+      this.apiSvc.listAllUsers(),
+      this.apiSvc.listAssignments(start, end),
+    ]);
+    this.logger.log(`[sync] IAPI fetched ${users.length} users, ${assignments.length} assignments in ${Date.now() - t0}ms`);
+
+    // 2. Index users par id
+    const userById = new Map<string, NaptaApiUser>();
+    for (const u of users) userById.set(String(u.id), u);
+
+    // 3. Index email → collaborateur local
+    const collabs = await this.dbSvc.db.selectFrom('collaborateurs').select(['id', 'email']).execute();
+    const emailToId = new Map<string, string>();
+    for (const c of collabs) if (c.email) emailToId.set(c.email.toLowerCase(), c.id);
+
+    // 4. Déroule les assignments en lignes napta_staffing (1 ligne par semaine)
+    type StaffingRow = {
+      import_id: string;
+      napta_user_id: string | null;
+      email: string | null;
+      first_name: string | null;
+      last_name: string | null;
+      position: string | null;
+      napta_project_id: string | null;
+      project: string | null;
+      client: string | null;
+      project_status: string | null;
+      project_category: string | null;
+      business_unit_project: string | null;
+      assignment_title: string | null;
+      staffing_start_date: string | null;
+      staffing_end_date: string | null;
+      daily_fee: number | null;
+      staffing_type: string | null;
+      period: string;
+      period_start_date: string;
+      util_rate: number | null;
+      collaborateur_id: string | null;
+    };
+    const rows: Omit<StaffingRow, 'import_id'>[] = [];
+    let matched = 0, unmatched = 0;
+    for (const a of assignments) {
+      const u = userById.get(String(a.user_id));
+      const email = (u?.email || '').toLowerCase().trim();
+      const collabId = email ? emailToId.get(email) ?? null : null;
+      // Projet : résolu depuis un index projects ultérieurement si nécessaire.
+      // Pour l'instant on écrit les IDs bruts, le nom/client viendront d'un index
+      // projects local construit à la volée (voir TODO plus bas).
+      const base = {
+        napta_user_id: String(a.user_id),
+        email: u?.email ?? null,
+        first_name: u?.first_name ?? null,
+        last_name: u?.last_name ?? null,
+        position: u?.position ?? null,
+        napta_project_id: String(a.project_id),
+        project: null as string | null,            // résolu plus bas
+        client: null as string | null,
+        project_status: null as string | null,
+        project_category: null as string | null,
+        business_unit_project: u?.business_unit ?? null,
+        assignment_title: a.assignment_title ?? null,
+        staffing_start_date: a.staffing_start_date ?? null,
+        staffing_end_date: a.staffing_end_date ?? null,
+        daily_fee: typeof a.daily_fee === 'number' ? a.daily_fee : null,
+        staffing_type: a.staffing_type ?? null,
+        collaborateur_id: collabId,
+      };
+      if (collabId) matched++; else unmatched++;
+      // Chaque assignment porte une liste de semaines (periods). Sans periods :
+      // une seule ligne ancrée sur staffing_start_date (approximation).
+      const periods = Array.isArray(a.periods) && a.periods.length ? a.periods : null;
+      if (periods) {
+        for (const p of periods) {
+          rows.push({ ...base, period: p.period, period_start_date: p.period_start_date, util_rate: p.util_rate });
+        }
+      } else if (base.staffing_start_date) {
+        // Fallback : 1 ligne par assignment sur la semaine du start_date
+        const d = new Date(base.staffing_start_date);
+        const monday = new Date(d);
+        const day = (monday.getDay() + 6) % 7; // lundi = 0
+        monday.setDate(monday.getDate() - day);
+        const iso = monday.toISOString().slice(0, 10);
+        const year = monday.getFullYear();
+        // Numéro ISO week
+        const jan4 = new Date(year, 0, 4);
+        const wk = Math.ceil((((+monday - +jan4) / 86400000) + 1) / 7);
+        rows.push({
+          ...base,
+          period: `${year}-W${String(wk).padStart(2, '0')}`,
+          period_start_date: iso,
+          util_rate: null,
+        });
+      }
+    }
+
+    // 5. Hydrate project/client/BU/category depuis l'IAPI projects (en 1 appel)
+    const projectIds = new Set(rows.map(r => r.napta_project_id).filter(Boolean) as string[]);
+    if (projectIds.size) {
+      try {
+        const projects = await this.apiSvc.listAllProjects();
+        const projectById = new Map(projects.map(p => [String(p.id), p]));
+        for (const r of rows) {
+          const p = r.napta_project_id ? projectById.get(r.napta_project_id) : null;
+          if (p) {
+            r.project = p.name ?? null;
+            r.client = p.client_name ?? null;
+            r.project_status = p.status ?? null;
+            r.project_category = p.category ?? null;
+            if (!r.business_unit_project) r.business_unit_project = p.business_unit ?? null;
+          }
+        }
+      } catch (e: any) {
+        this.logger.warn(`[sync] listAllProjects échoué, lignes sans project/client : ${e?.message || e}`);
+      }
+    }
+
+    if (dryRun) {
+      return { dry_run: true, start, end, rows_planned: rows.length, matched, unmatched };
+    }
+
+    // 6. Transaction : crée l'import + upsert les lignes
+    const result = await this.dbSvc.db.transaction().execute(async (trx) => {
+      const imp = await trx
+        .insertInto('napta_imports')
+        .values({
+          filename: `api-sync-${start}_${end}-${new Date().toISOString().slice(0, 19).replace(/:/g, '')}`,
+          year: parseInt(start.slice(0, 4), 10),
+          rows_count: rows.length,
+          uploaded_by: 'cron/api',
+          notes: `Sync IAPI ${start} → ${end}`,
+          source: 'api',
+        } as any)
+        .returning(['id', 'filename', 'year', 'rows_count', 'uploaded_at'])
+        .executeTakeFirstOrThrow();
+
+      const CHUNK = 500;
+      let upserted = 0;
+      for (let i = 0; i < rows.length; i += CHUNK) {
+        const chunk = rows.slice(i, i + CHUNK).map(r => ({ ...r, import_id: imp.id }));
+        await trx
+          .insertInto('napta_staffing')
+          .values(chunk as any)
+          .onConflict(oc => oc
+            .columns(['napta_user_id', 'napta_project_id', 'period'])
+            .where(eb => eb.and([
+              eb('napta_user_id', 'is not', null),
+              eb('napta_project_id', 'is not', null),
+            ]))
+            .doUpdateSet((eb: any) => ({
+              import_id: eb.ref('excluded.import_id'),
+              email: eb.ref('excluded.email'),
+              first_name: eb.ref('excluded.first_name'),
+              last_name: eb.ref('excluded.last_name'),
+              position: eb.ref('excluded.position'),
+              project: eb.ref('excluded.project'),
+              client: eb.ref('excluded.client'),
+              project_status: eb.ref('excluded.project_status'),
+              project_category: eb.ref('excluded.project_category'),
+              business_unit_project: eb.ref('excluded.business_unit_project'),
+              assignment_title: eb.ref('excluded.assignment_title'),
+              staffing_start_date: eb.ref('excluded.staffing_start_date'),
+              staffing_end_date: eb.ref('excluded.staffing_end_date'),
+              daily_fee: eb.ref('excluded.daily_fee'),
+              staffing_type: eb.ref('excluded.staffing_type'),
+              period_start_date: eb.ref('excluded.period_start_date'),
+              util_rate: eb.ref('excluded.util_rate'),
+              collaborateur_id: eb.ref('excluded.collaborateur_id'),
+            })),
+          )
+          .execute();
+        upserted += chunk.length;
+      }
+      this.logger.log(`[sync] import ${imp.id} : ${upserted} upserts (${matched} matchés / ${unmatched} non matchés)`);
+      return { ...imp, source: 'api', upserted, matched, unmatched, start, end };
+    });
+
+    return result;
+  }
+
+  /**
+   * Cron de sync IAPI Napta — opt-in via NAPTA_SYNC_ENABLED=true.
+   * Tourne à 2h du matin heure Paris, juste avant la matérialisation (3h).
+   * Fenêtre : [1er janvier année courante, +6 mois] (couvre forecast et réel).
+   * Désactivé par défaut tant que les endpoints IAPI exacts ne sont pas confirmés.
+   */
+  @Cron('0 0 2 * * *', { timeZone: 'Europe/Paris', name: 'napta-sync-daily' })
+  async scheduledSync(): Promise<void> {
+    if (process.env.NAPTA_SYNC_ENABLED !== 'true') return;
+    if (!this.apiSvc.isConfigured()) {
+      this.logger.warn('[cron] NAPTA_SYNC_ENABLED=true mais NAPTA_API_BASE_URL/TOKEN manquants, skip');
+      return;
+    }
+    const now = new Date();
+    const start = `${now.getFullYear()}-01-01`;
+    const end6m = new Date(now); end6m.setMonth(end6m.getMonth() + 6);
+    const end = end6m.toISOString().slice(0, 10);
+    try {
+      const res = await this.syncFromApi({ start, end });
+      this.logger.log(`[cron] Napta sync ${start}→${end} : ${res.upserted} upserts, ${res.matched} matchés`);
+    } catch (e: any) {
+      this.logger.error(`[cron] Napta sync échoué : ${e?.message || e}`);
     }
   }
 

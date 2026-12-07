@@ -4,6 +4,41 @@
 
 Ouvrez votre projet Supabase → **SQL Editor** → **New query**, collez et exécutez :
 
+## Migration v24 — Sync Napta IAPI (prépare l'auto-sync)
+
+À appliquer en prod (DO Managed) avant d'activer `NAPTA_SYNC_ENABLED=true`.
+Idempotent, n'altère pas les données CSV existantes.
+
+```sql
+ALTER TABLE napta_imports
+  ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'csv';
+
+ALTER TABLE napta_imports
+  ADD CONSTRAINT napta_imports_source_chk
+  CHECK (source IN ('csv', 'api'));
+
+-- Index unique partiel : upsert stable (user, project, period) pour le sync IAPI.
+-- Partiel car les anciennes lignes CSV "Empty Staffing" n'ont pas ces IDs.
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_napta_staffing_sync
+  ON napta_staffing (napta_user_id, napta_project_id, period)
+  WHERE napta_user_id IS NOT NULL AND napta_project_id IS NOT NULL;
+```
+
+Variables d'environnement backend à ajouter dans Infisical :
+
+```
+NAPTA_API_BASE_URL=https://app.napta.io/iapi/v1   # à confirmer avec la doc IAPI
+NAPTA_API_TOKEN=<token Bearer IAPI>               # secret Infisical
+NAPTA_SYNC_ENABLED=false                          # mettre true quand tout est validé
+NAPTA_API_TIMEOUT_MS=15000                        # optionnel
+NAPTA_API_PAGE_SIZE=100                           # optionnel
+```
+
+Le cron `napta-sync-daily` tourne à 2h du matin Europe/Paris, mais reste
+désactivé tant que `NAPTA_SYNC_ENABLED` n'est pas `true`. Un déclenchement
+manuel admin est possible via `POST /api/napta/sync { start, end, dry_run }`.
+
+
 ```sql
 -- Ajouter les colonnes date_debut et date_fin à la table objectifs
 ALTER TABLE objectifs ADD COLUMN IF NOT EXISTS date_debut date;

@@ -38,6 +38,21 @@ export class NaptaController {
     return this.svc.materializeToNative(year, !!body?.dry_run);
   }
 
+  // ─── Sync IAPI Napta (remplace progressivement l'upload CSV) ───
+  // Appel manuel (admin uniquement) : POST /napta/sync { start, end, dry_run }
+  // Le cron quotidien (opt-in via NAPTA_SYNC_ENABLED) fait la même chose
+  // automatiquement à 2h du matin.
+  @Post('sync')
+  @HttpCode(200)
+  sync(@Body() body: { start?: string; end?: string; dry_run?: boolean }, @Req() req: any) {
+    if (!req.user?.isAdmin) throw new ForbiddenException('Admin only');
+    const now = new Date();
+    const start = body?.start || `${now.getFullYear()}-01-01`;
+    const end6m = new Date(now); end6m.setMonth(end6m.getMonth() + 6);
+    const end = body?.end || end6m.toISOString().slice(0, 10);
+    return this.svc.syncFromApi({ start, end, dryRun: !!body?.dry_run });
+  }
+
   // Lecture agrégée de napta_staffing au format "pseudo-assignment + mission".
   // Utilisé par le module Rapport pour afficher la data Napta sans l'avoir
   // matérialisée. Chaque ligne a `source: 'napta'`.
