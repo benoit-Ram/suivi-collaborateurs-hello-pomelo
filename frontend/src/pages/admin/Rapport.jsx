@@ -73,7 +73,16 @@ const PRESETS = [
 
 // ─── HELPERS DATE ──────────────────────────────────────────────────────────────
 
-function iso(d) { return d.toISOString().split('T')[0]; }
+// Formatte une Date en YYYY-MM-DD en fuseau LOCAL. toISOString() convertit en
+// UTC, ce qui recule la date d'un jour en France l'hiver (new Date(2026,0,1)
+// à minuit local = 2025-12-31T23:00:00Z). Résultat : "Cette année" partait
+// au 31/12/2025, year = 2025 côté fetch, et les partenaires 2026 disparaissaient.
+function iso(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 function parseIso(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
 function addDays(d, n) { const r = new Date(d); r.setDate(d.getDate() + n); return r; }
 function startOfWeek(d) { const r = new Date(d); r.setDate(d.getDate() - ((d.getDay() + 6) % 7)); r.setHours(0,0,0,0); return r; }
