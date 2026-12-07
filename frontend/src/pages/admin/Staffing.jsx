@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useData } from '../../services/DataContext';
-import { PageHeader, Avatar, Badge, Modal, fmtDate } from '../../components/UI';
+import { PageHeader, Avatar, Badge, PartnerBadge, Modal, fmtDate } from '../../components/UI';
 
 /**
  * Admin — Pilotage staffing ESN.
@@ -991,7 +991,10 @@ function StaffingTable({ viewMode, periods, collabs, availableCollabs = [], proj
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                           <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={26} />
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontWeight: 500, color: 'var(--blue-900)', fontSize: '0.84rem' }}>{c.prenom} {c.nom}</div>
+                            <div style={{ fontWeight: 500, color: 'var(--blue-900)', fontSize: '0.84rem', display:'flex', alignItems:'center', gap:6, flexWrap:'wrap' }}>
+                              <span>{c.prenom} {c.nom}</span>
+                              <PartnerBadge collab={c} />
+                            </div>
                             {c.poste && <div style={{ fontSize: '0.66rem', color: 'var(--muted)' }}>{c.poste}</div>}
                           </div>
                         </div>

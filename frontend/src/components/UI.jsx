@@ -24,6 +24,30 @@ export function Badge({ type, team, children }) {
   return <span className={`badge ${cls[type]||'badge-gray'}`}>{children}</span>;
 }
 
+// Petit badge discret posé à côté d'un nom quand le collab est de type
+// 'partenaire', pour que les responsables de projet voient d'un coup d'œil
+// qui est externe à Hello Pomelo. `size` sm / md influe sur la taille,
+// défaut sm. Rend null pour un salarié : safe à poser partout.
+export function PartnerBadge({ collab, size = 'sm' }) {
+  if (!collab || collab.type !== 'partenaire') return null;
+  const dims = size === 'md'
+    ? { padding: '2px 8px', fontSize: '0.68rem' }
+    : { padding: '1px 6px', fontSize: '0.58rem' };
+  return (
+    <span style={{
+      ...dims,
+      borderRadius: 4,
+      fontWeight: 700,
+      letterSpacing: '0.04em',
+      textTransform: 'uppercase',
+      background: 'var(--bg-info)',
+      color: 'var(--text-info)',
+      border: '1px solid var(--border-info, var(--lavender))',
+      whiteSpace: 'nowrap',
+    }} title="Collaborateur partenaire (externe Hello Pomelo)">Partenaire</span>
+  );
+}
+
 // ── STAT CARD ──
 export function StatCard({ value, label, color, onClick }) {
   return (

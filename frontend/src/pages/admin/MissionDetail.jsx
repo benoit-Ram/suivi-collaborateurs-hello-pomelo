@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
-import { PageHeader, Badge, Avatar, FadeIn, Skeleton, fmtDate, getAbsenceDays } from '../../components/UI';
+import { PageHeader, Badge, Avatar, PartnerBadge, FadeIn, Skeleton, fmtDate, getAbsenceDays } from '../../components/UI';
 import { calcConsumedBudget, calcMonthlyCA, fmtEuro, tauxFromJPS } from '../../utils/missionCalcs';
 
 export default function MissionDetail() {
@@ -236,9 +236,10 @@ export default function MissionDetail() {
                 const c = a.collaborateurs;
                 const ca = calcConsumedBudget([a], now);
                 return <tr key={a.id}>
-                  <td><div style={{display:'flex',alignItems:'center',gap:6}}>
+                  <td><div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}}>
                     {c && <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={24} />}
                     <span style={{fontWeight:700,color:'var(--navy)'}}>{c ? `${c.prenom} ${c.nom}` : '—'}</span>
+                    <PartnerBadge collab={c} />
                   </div></td>
                   <td><select defaultValue={a.role||''} onChange={e=>updateAssign(a.id,'role',e.target.value)} style={{...inputStyle,width:100}}>
                     <option value="">—</option>{missionRoles.map(r=><option key={r.label} value={r.label}>{r.label}</option>)}
@@ -301,7 +302,10 @@ export default function MissionDetail() {
                     <div style={{display:'flex',alignItems:'center',gap:4}}>
                       {c && <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={18} />}
                       <div>
-                        <span style={{fontWeight:700,color:'var(--navy)',fontSize:'0.68rem'}}>{c?c.prenom+' '+c.nom[0]+'.':'—'}</span>
+                        <div style={{display:'flex',alignItems:'center',gap:4}}>
+                          <span style={{fontWeight:700,color:'var(--navy)',fontSize:'0.68rem'}}>{c?c.prenom+' '+c.nom[0]+'.':'—'}</span>
+                          <PartnerBadge collab={c} />
+                        </div>
                         <div style={{fontSize:'0.55rem',color:'var(--muted)'}}>{a.role||''}{a.notes?` · ${a.notes}`:''}</div>
                       </div>
                     </div>

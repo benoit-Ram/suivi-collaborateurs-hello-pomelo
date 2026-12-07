@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { PageHeader, Badge, Avatar, Modal } from '../../components/UI';
+import { PageHeader, Badge, Avatar, PartnerBadge, Modal } from '../../components/UI';
 import { api } from '../../services/api';
 import { useData } from '../../services/DataContext';
 import { useAuth } from '../../services/AuthContext';
@@ -178,10 +178,10 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
     ? [
         (a, m) => ({ key: 'c:' + (m.client_id || m.client || 'na'), label: m.client_nom || m.client || '—', extra: null, icon: '🏢' }),
         (a, m) => ({ key: 'p:' + m.id, label: m.nom, extra: m.category_nom || null, icon: '🎯' }),
-        (a, m, c) => ({ key: 'u:' + c.id, label: `${c.prenom} ${c.nom}`, extra: c.poste || null, icon: '👤' }),
+        (a, m, c) => ({ key: 'u:' + c.id, label: `${c.prenom} ${c.nom}`, extra: c.poste || null, icon: '👤', isPartner: c.type === 'partenaire' }),
       ]
     : [
-        (a, m, c) => ({ key: 'u:' + c.id, label: `${c.prenom} ${c.nom}`, extra: c.poste || null, icon: '👤' }),
+        (a, m, c) => ({ key: 'u:' + c.id, label: `${c.prenom} ${c.nom}`, extra: c.poste || null, icon: '👤', isPartner: c.type === 'partenaire' }),
         (a, m) => ({ key: 'p:' + m.id, label: m.nom, extra: m.client_nom || m.client || null, icon: '🎯' }),
       ];
 
@@ -518,8 +518,10 @@ export default function Rapport() {
             return (
               <button key={col.key} onClick={() => toggleCol(col.key)}
                 style={{
-                  padding: '5px 12px', borderRadius: 16, border: '1.5px solid var(--lavender)',
-                  background: active ? 'var(--navy)' : 'var(--white)', color: active ? 'white' : 'var(--navy)',
+                  padding: '5px 12px', borderRadius: 16,
+                  border: active ? '1.5px solid var(--pink)' : '1.5px solid var(--lavender)',
+                  background: active ? 'var(--pink)' : 'var(--white)',
+                  color: active ? '#fff' : 'var(--navy)',
                   fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
                 }}>{active ? '✓ ' : ''}{col.label}</button>
             );
@@ -779,6 +781,9 @@ function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageCli
                   display: 'flex', alignItems: 'center', gap: 6,
                 }}>
                   {r.label}
+                  {r.isPartner && (
+                    <PartnerBadge collab={{ type: 'partenaire' }} />
+                  )}
                   {r.sources && r.sources.has('napta') && !r.sources.has('native') && (
                     <span style={{ fontSize: '0.56rem', fontWeight: 800, letterSpacing: '0.05em', padding: '2px 5px', borderRadius: 4, background: 'var(--bg-info)', color: 'var(--text-info)', textTransform: 'uppercase' }}>Napta</span>
                   )}
