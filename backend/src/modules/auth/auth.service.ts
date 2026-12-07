@@ -106,13 +106,34 @@ export class AuthService {
     const isSuperAdmin = !isPartner && emailLower === SUPER_ADMIN_EMAIL;
     const isAdmin = !isPartner && (isSuperAdmin || collab.is_admin === true);
 
-    // Save Google photo if available
+    // Save Google photo if available, et pour un partenaire, rafraîchir
+    // prenom/nom depuis Google si l'une des deux valeurs stockées ressemble à
+    // un placeholder tronqué (une seule lettre, ou "lettre + point"). C'est
+    // ce qu'un import initial depuis une liste d'adresses mail aura produit ;
+    // Google renvoie le vrai nom complet, on remplace.
+    const updates: Record<string, any> = {};
     if (payload.picture && payload.picture !== collab.photo_url) {
+      updates.photo_url = payload.picture;
+    }
+    if (isPartner) {
+      const looksTruncated = (s: string | null | undefined) => {
+        if (!s) return true;
+        const t = String(s).trim();
+        return t.length <= 2 || /^[A-Za-zÀ-ÿ]\.?$/.test(t) || /^[A-Za-zÀ-ÿ]+\.$/.test(t);
+      };
+      const givenName: string = (payload.given_name || payload.name?.split(' ')[0] || '').trim();
+      const familyName: string = (payload.family_name || payload.name?.split(' ').slice(1).join(' ') || '').trim();
+      if (givenName && looksTruncated(collab.prenom)) updates.prenom = givenName;
+      if (familyName && looksTruncated(collab.nom)) updates.nom = familyName;
+    }
+    if (Object.keys(updates).length) {
       await this.database.db
         .updateTable('collaborateurs')
-        .set({ photo_url: payload.picture })
+        .set(updates)
         .where('id', '=', collab.id)
         .execute();
+      if (updates.prenom) collab.prenom = updates.prenom;
+      if (updates.nom) collab.nom = updates.nom;
     }
 
     // Issue our own JWT

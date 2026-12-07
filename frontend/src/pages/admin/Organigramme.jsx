@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../../services/DataContext';
 import { api } from '../../services/api';
@@ -29,21 +29,44 @@ export default function Organigramme({ embedded = false }) {
   const [selManager, setSelManager] = useState('');
   const [searchCollab, setSearchCollab] = useState('');
   const [searchManager, setSearchManager] = useState('');
+  const [bus, setBus] = useState([]);
+  useEffect(() => { api.listBusinessUnits().then(setBus).catch(() => setBus([])); }, []);
 
-  // Construit l'arbre. Trois cas font qu'un collab devient racine implicite :
+  // Salariés et partenaires sont séparés : l'orga hiérarchique n'a de sens
+  // que pour les salariés. Les partenaires sont listés en-dessous, groupés
+  // par BU, car ils n'ont pas de manager interne.
+  const salaries = collabs.filter(c => c.type !== 'partenaire');
+  const partenaires = collabs.filter(c => c.type === 'partenaire');
+
+  // Construit l'arbre des salariés. Trois cas font qu'un collab devient
+  // racine implicite :
   //  - pas de manager_id (ex: PDG)
   //  - manager_id pointe vers un id inconnu (import partiel, archivé…)
   //  - manager_id === id (self-managed, pattern Lucca pour les top-managers)
-  // Garantit que 100 % des collabs apparaissent.
-  const existingIds = new Set(collabs.map(c => c.id));
+  const existingIds = new Set(salaries.map(c => c.id));
   const isValidParent = (c) => c.manager_id && c.manager_id !== c.id && existingIds.has(c.manager_id);
   const childrenMap = {};
-  collabs.forEach(c => {
+  salaries.forEach(c => {
     if (isValidParent(c)) { (childrenMap[c.manager_id] = childrenMap[c.manager_id]||[]).push(c); }
   });
-  const roots = collabs
+  const roots = salaries
     .filter(c => !isValidParent(c))
     .sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
+
+  // Partenaires groupés par BU (pour la section du bas)
+  const buIndex = Object.fromEntries((bus || []).map(b => [b.id, b.nom]));
+  const partenairesByBu = partenaires.reduce((acc, p) => {
+    const key = p.bu_id || '__sans_bu';
+    (acc[key] = acc[key] || []).push(p);
+    return acc;
+  }, {});
+  const partenairesBuEntries = Object.entries(partenairesByBu)
+    .map(([buId, list]) => ({
+      buId,
+      buName: buId === '__sans_bu' ? 'Sans BU' : (buIndex[buId] || 'BU inconnue'),
+      list: list.sort((a, b) => (a.nom || '').localeCompare(b.nom || '')),
+    }))
+    .sort((a, b) => a.buName.localeCompare(b.buName));
 
   const filteredCollab = searchCollab.length >= 2 ? collabs.filter(c => (c.prenom+' '+c.nom).toLowerCase().includes(searchCollab.toLowerCase())) : [];
   const filteredManager = searchManager.length >= 2 ? collabs.filter(c => c.id !== selCollab && (c.prenom+' '+c.nom).toLowerCase().includes(searchManager.toLowerCase())) : [];
@@ -99,20 +122,36 @@ export default function Organigramme({ embedded = false }) {
     win.document.write(`<div class="meta">Hello Pomelo · Export du ${dateStr} à ${timeStr}</div>`);
 
     // Stats
-    const nbManagers = new Set(collabs.filter(c=>c.manager_id).map(c=>c.manager_id)).size;
+    const nbManagers = new Set(salaries.filter(c=>c.manager_id).map(c=>c.manager_id)).size;
     const nbBu = new Set(collabs.map(c=>c.bu_id).filter(Boolean)).size;
     win.document.write(`<div class="stats">`);
-    win.document.write(`<div class="stat-item"><div class="stat-val">${collabs.length}</div><div class="stat-label">Collaborateurs</div></div>`);
+    win.document.write(`<div class="stat-item"><div class="stat-val">${salaries.length}</div><div class="stat-label">Salariés</div></div>`);
+    win.document.write(`<div class="stat-item"><div class="stat-val">${partenaires.length}</div><div class="stat-label">Partenaires</div></div>`);
     win.document.write(`<div class="stat-item"><div class="stat-val">${nbManagers}</div><div class="stat-label">Managers</div></div>`);
     win.document.write(`<div class="stat-item"><div class="stat-val">${nbBu}</div><div class="stat-label">BU</div></div>`);
-    win.document.write(`<div class="stat-item"><div class="stat-val">${roots.length}</div><div class="stat-label">Sans manager</div></div>`);
     win.document.write(`</div>`);
 
-    // Tree
+    // Tree salariés
+    win.document.write(`<h2 style="font-size:1rem;margin:16px 0 8px;color:#111821;">Salariés</h2>`);
     if (roots.length) {
       roots.forEach(r => { win.document.write(renderNode(r, 0)); });
     } else {
-      win.document.write(`<p style="color:#747472;font-style:italic;">Aucun collaborateur.</p>`);
+      win.document.write(`<p style="color:#747472;font-style:italic;">Aucun salarié.</p>`);
+    }
+
+    // Partenaires par BU
+    if (partenaires.length) {
+      win.document.write(`<h2 style="font-size:1rem;margin:28px 0 8px;color:#111821;">Partenaires</h2>`);
+      partenairesBuEntries.forEach(({ buName, list }) => {
+        win.document.write(`<div style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#57152C;margin:16px 0 6px;">${escapeHtml(buName)} · ${list.length}</div>`);
+        list.forEach(p => {
+          win.document.write(`<div style="display:flex;align-items:center;gap:10px;padding:6px 12px;background:#F8F7F6;border-radius:8px;margin-bottom:4px;">`);
+          const initials = (p.prenom||'')[0] + (p.nom||'')[0];
+          win.document.write(`<div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#D9306B,#0000EA);color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.68rem;">${escapeHtml(initials)}</div>`);
+          win.document.write(`<div><div style="font-weight:700;font-size:0.82rem;color:#111821;">${escapeHtml(p.prenom)} ${escapeHtml(p.nom)}</div>`);
+          win.document.write(`<div style="font-size:0.7rem;color:#747472;">${escapeHtml(p.email||p.poste||'')}</div></div></div>`);
+        });
+      });
     }
 
     // Footer
@@ -157,14 +196,51 @@ export default function Organigramme({ embedded = false }) {
 
       {viewMode === 'chart' && (
         <div style={{ marginBottom:24 }}>
-          <OrgChart collabs={collabs} childrenMap={childrenMap} roots={roots} onSelect={(id) => navigate(`/admin/collaborateurs/${id}`)} />
+          <OrgChart collabs={salaries} childrenMap={childrenMap} roots={roots} onSelect={(id) => navigate(`/admin/collaborateurs/${id}`)} />
         </div>
       )}
 
       {viewMode === 'tree' && (
         <div className="card" style={{ marginBottom:24 }}>
-          <div className="section-title" style={{marginTop:0}}>Liste hiérarchique</div>
-          {roots.length ? roots.map(r => <TreeNode key={r.id} c={r} childrenMap={childrenMap} depth={0} navigate={navigate} />) : <p style={{color:'var(--muted)'}}>Aucun collaborateur</p>}
+          <div className="section-title" style={{marginTop:0}}>Liste hiérarchique , salariés</div>
+          {roots.length ? roots.map(r => <TreeNode key={r.id} c={r} childrenMap={childrenMap} depth={0} navigate={navigate} />) : <p style={{color:'var(--muted)'}}>Aucun salarié</p>}
+        </div>
+      )}
+
+      {/* Partenaires : hors de la hiérarchie interne, groupés par BU. */}
+      {partenaires.length > 0 && (
+        <div className="card" style={{ marginBottom:24 }}>
+          <div className="section-title" style={{marginTop:0, display:'flex', alignItems:'center', gap:10}}>
+            <span>🤝 Partenaires</span>
+            <span style={{fontSize:'0.72rem',fontWeight:600,color:'var(--muted)'}}>{partenaires.length} {partenaires.length > 1 ? 'partenaires' : 'partenaire'}</span>
+          </div>
+          {partenairesBuEntries.map(({ buId, buName, list }) => (
+            <div key={buId} style={{marginBottom:18}}>
+              <div style={{fontSize:'0.78rem',fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--text-info)',marginBottom:8,display:'flex',alignItems:'center',gap:8}}>
+                <span style={{padding:'2px 8px',borderRadius:4,background:'var(--bg-info)'}}>{buName}</span>
+                <span style={{fontSize:'0.72rem',fontWeight:600,color:'var(--muted)',textTransform:'none',letterSpacing:0}}>{list.length}</span>
+              </div>
+              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill, minmax(220px, 1fr))',gap:8}}>
+                {list.map(p => (
+                  <button
+                    type="button"
+                    key={p.id}
+                    onClick={() => navigate(`/admin/collaborateurs/${p.id}`)}
+                    aria-label={`Voir la fiche de ${p.prenom} ${p.nom}`}
+                    style={{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',background:'var(--white)',borderRadius:10,border:'1px solid var(--lavender)',cursor:'pointer',textAlign:'left',fontFamily:'inherit',transition:'transform 0.15s, box-shadow 0.15s'}}
+                    onMouseOver={e=>{e.currentTarget.style.transform='translateY(-1px)';e.currentTarget.style.boxShadow='var(--shadow-sm)';}}
+                    onMouseOut={e=>{e.currentTarget.style.transform='';e.currentTarget.style.boxShadow='';}}
+                  >
+                    <Avatar prenom={p.prenom} nom={p.nom} photoUrl={p.photo_url} size={32} />
+                    <div style={{minWidth:0,flex:1}}>
+                      <div style={{fontWeight:700,fontSize:'0.82rem',color:'var(--navy)',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{p.prenom} {p.nom}</div>
+                      <div style={{fontSize:'0.68rem',color:'var(--muted)',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{p.email || p.poste}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
