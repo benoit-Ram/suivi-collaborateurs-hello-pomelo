@@ -18,6 +18,7 @@ export default function Collaborateurs() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [businessUnits, setBusinessUnits] = useState([]);
+  const [equipes, setEquipes] = useState([]);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const buFilter = searchParams.get('bu') || '';
@@ -30,7 +31,10 @@ export default function Collaborateurs() {
     setSearchParams(sp, { replace: true });
   };
 
-  useEffect(() => { api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([])); }, []);
+  useEffect(() => {
+    api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([]));
+    api.listEquipes().then(setEquipes).catch(() => setEquipes([]));
+  }, []);
   const buById = useMemo(() => Object.fromEntries((businessUnits||[]).map(b => [b.id, b])), [businessUnits]);
   const buFilterNom = buFilter ? (buById[buFilter]?.nom) : null;
   const clearBuFilter = () => { const sp = new URLSearchParams(searchParams); sp.delete('bu'); setSearchParams(sp, { replace: true }); };
@@ -264,6 +268,7 @@ export default function Collaborateurs() {
         initial={editing ? collabs.find(c => c.id === editing) : undefined}
         settings={settings}
         businessUnits={businessUnits}
+        equipes={equipes}
         collabs={collabs}
         showToast={showToast}
       />

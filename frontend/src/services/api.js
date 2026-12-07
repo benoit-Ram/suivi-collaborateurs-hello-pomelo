@@ -167,6 +167,11 @@ export const api = {
   updateBusinessUnit: (id, dto) => request(`/referentiels/business-units/${id}`, { method: 'PATCH', body: dto }),
   deleteBusinessUnit: (id) => request(`/referentiels/business-units/${id}`, { method: 'DELETE' }),
 
+  listEquipes: () => request('/referentiels/equipes'),
+  createEquipe: (dto) => request('/referentiels/equipes', { method: 'POST', body: dto }),
+  updateEquipe: (id, dto) => request(`/referentiels/equipes/${id}`, { method: 'PATCH', body: dto }),
+  deleteEquipe: (id) => request(`/referentiels/equipes/${id}`, { method: 'DELETE' }),
+
   // ── Projets Phase 2 ──────────────────────────────────────────
   listProjets: (filters = {}) => {
     const p = new URLSearchParams();

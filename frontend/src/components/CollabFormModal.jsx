@@ -16,7 +16,7 @@ import { api } from '../services/api';
  *  - collabs : tous les collabs (pour l'option manager)
  *  - showToast
  */
-export default function CollabFormModal({ open, onClose, onSaved, initial, settings = {}, businessUnits = [], collabs = [], showToast }) {
+export default function CollabFormModal({ open, onClose, onSaved, initial, settings = {}, businessUnits = [], equipes = [], collabs = [], showToast }) {
   const editing = initial?.id;
   const [form, setForm] = useState(() => initial ? { ...initial, manager_id: initial.manager_id || '' } : emptyForm());
   const [saving, setSaving] = useState(false);
@@ -34,7 +34,8 @@ export default function CollabFormModal({ open, onClose, onSaved, initial, setti
       prenom: form.prenom, nom: form.nom, poste: form.poste,
       email: form.email || null, telephone: form.telephone || null,
       date_entree: form.date_entree || null, bureau: form.bureau || null,
-      bu_id: form.bu_id || null, contrat: form.contrat || null,
+      bu_id: form.bu_id || null, equipe_id: form.equipe_id || null,
+      contrat: form.contrat || null,
       type_poste: form.type_poste || null, manager_id: form.manager_id || null,
       cjm_defaut: form.cjm_defaut === '' || form.cjm_defaut == null ? null : Number(form.cjm_defaut),
     };
@@ -81,6 +82,13 @@ export default function CollabFormModal({ open, onClose, onSaved, initial, setti
           </select>
           <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 4 }}>Rattachement unique. Les BU se gèrent dans Paramètres.</div>
         </div>
+        <div className="form-field full"><label>Équipe</label>
+          <select value={form.equipe_id || ''} onChange={e => setForm({ ...form, equipe_id: e.target.value })}>
+            <option value="">— Aucune —</option>
+            {equipes.map(eq => <option key={eq.id} value={eq.id}>{eq.nom}</option>)}
+          </select>
+          <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 4 }}>IRONMAN (staffables HP), Support (non staffables), ou équipe partenaire.</div>
+        </div>
         <div className="form-field full"><label>Manager</label>
           <select value={form.manager_id || ''} onChange={e => setForm({ ...form, manager_id: e.target.value })}>
             <option value="">— Aucun —</option>
@@ -103,5 +111,5 @@ export default function CollabFormModal({ open, onClose, onSaved, initial, setti
 }
 
 function emptyForm() {
-  return { prenom: '', nom: '', poste: '', email: '', telephone: '', date_entree: '', bureau: '', bu_id: '', contrat: '', type_poste: '', manager_id: '', cjm_defaut: '' };
+  return { prenom: '', nom: '', poste: '', email: '', telephone: '', date_entree: '', bureau: '', bu_id: '', equipe_id: '', contrat: '', type_poste: '', manager_id: '', cjm_defaut: '' };
 }

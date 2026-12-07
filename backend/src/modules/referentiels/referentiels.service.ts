@@ -88,6 +88,30 @@ export class ReferentielsService {
     return { success: true };
   }
 
+  // ── Équipes ─────────────────────────────────────────────────────
+  // Dimension collab (pas mission). IRONMAN / Support / équipes partenaires.
+  // Portée uniquement par collaborateurs.equipe_id (migration 23).
+  listEquipes() {
+    return this.dbSvc.db.selectFrom('equipes').selectAll().orderBy('nom', 'asc').execute();
+  }
+
+  async createEquipe(dto: { nom: string; code?: string; actif?: boolean }) {
+    if (!dto?.nom?.trim()) throw new BadRequestException('nom requis');
+    return this.dbSvc.db.insertInto('equipes').values(dto as any).returningAll().executeTakeFirstOrThrow();
+  }
+
+  async updateEquipe(id: string, dto: any) {
+    const row = await this.dbSvc.db.updateTable('equipes').set(dto).where('id', '=', id).returningAll().executeTakeFirst();
+    if (!row) throw new NotFoundException('Équipe introuvable');
+    return row;
+  }
+
+  async deleteEquipe(id: string) {
+    const res = await this.dbSvc.db.deleteFrom('equipes').where('id', '=', id).executeTakeFirst();
+    if (res.numDeletedRows === 0n) throw new NotFoundException('Équipe introuvable');
+    return { success: true };
+  }
+
   /**
    * BU rattachée à l'utilisateur + équipe + projets + CA agrégé.
    * Rattachement = directeur de la BU en priorité, sinon collaborateurs.bu_id.

@@ -48,11 +48,16 @@ export default function CollabProfile() {
   const [objForm, setObjForm] = useState({});
   const [editingObj, setEditingObj] = useState(null);
   const [businessUnits, setBusinessUnits] = useState([]);
-  useEffect(() => { api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([])); }, []);
+  const [equipes, setEquipes] = useState([]);
+  useEffect(() => {
+    api.listBusinessUnits().then(setBusinessUnits).catch(() => setBusinessUnits([]));
+    api.listEquipes().then(setEquipes).catch(() => setEquipes([]));
+  }, []);
   const navigate = useNavigate();
   const c = collabs.find(x => x.id === id);
   if (!c) return <EmptyState icon="👤" text="Collaborateur non trouvé" />;
   const buNom = (businessUnits.find(b => b.id === c.bu_id) || {}).nom || '';
+  const equipeNom = (equipes.find(e => e.id === c.equipe_id) || {}).nom || '';
 
   const objs = c.objectifs || [];
   const objsEnCours = objs.filter(o => o.statut !== 'atteint');
@@ -131,6 +136,7 @@ export default function CollabProfile() {
             {c.date_entree && <span>📅 {fmtDate(c.date_entree)}</span>}
             {c.bureau && <span>🏢 {c.bureau}</span>}
             {buNom && <LinkSpan title="Filtrer la liste des collaborateurs sur cette BU" onClick={() => navigate(`/admin/collaborateurs?bu=${c.bu_id}`)}>👥 {buNom}</LinkSpan>}
+            {equipeNom && <span title="Équipe">🛡️ {equipeNom}</span>}
             {c.contrat && <span>📄 {c.contrat}</span>}
             {manager && c.manager_id && <LinkSpan title="Ouvrir la fiche du manager" onClick={() => navigate(`/admin/collaborateurs/${c.manager_id}`)}>👔 {manager}</LinkSpan>}
             {c.date_fin_essai && <span>⏰ Fin PE: {fmtDate(c.date_fin_essai)}</span>}
@@ -217,6 +223,7 @@ export default function CollabProfile() {
         initial={c}
         settings={settings}
         businessUnits={businessUnits}
+        equipes={equipes}
         collabs={collabs}
         showToast={showToast}
       />

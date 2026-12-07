@@ -33,6 +33,7 @@ export interface Database {
   bureaux_geographiques: BureauxGeographiquesTable;
   project_categories: ProjectCategoriesTable;
   business_units: BusinessUnitsTable;
+  equipes: EquipesTable;
   mission_proprietaires: MissionProprietairesTable;
   projet_proprietaire_requests: ProjetProprietaireRequestsTable;
   projet_postes: ProjetPostesTable;
@@ -79,6 +80,7 @@ export interface CollaborateursTable {
   cjm_defaut: NumericIn | null;
   bu_id: string | null;
   type: Generated<string>; // 'salarie' | 'partenaire'
+  equipe_id: string | null;
 }
 
 export interface ClientsTable {
@@ -361,6 +363,14 @@ export interface BusinessUnitsTable {
   nom: string;
   code: string | null;
   directeur_id: string | null;
+  actif: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+
+export interface EquipesTable {
+  id: Generated<string>;
+  nom: string;
+  code: string | null;
   actif: Generated<boolean>;
   created_at: Generated<Date>;
 }

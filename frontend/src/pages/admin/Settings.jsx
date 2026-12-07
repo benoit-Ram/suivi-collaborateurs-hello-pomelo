@@ -617,6 +617,7 @@ function ReferentielsAdmin({ showToast, collabs }) {
         <BureauxAdmin showToast={showToast} />
         <CategoriesAdmin showToast={showToast} />
         <BusinessUnitsAdmin showToast={showToast} collabs={sortedCollabs} />
+        <EquipesAdmin showToast={showToast} />
       </div>
     </div>
   );
@@ -672,6 +673,19 @@ function BureauxAdmin({ showToast }) {
     placeholder="Ville (Paris, Lyon...)"
     onCreate={async dto => { try { await api.createBureau(dto); load(); showToast('Bureau créé'); } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); throw e; } }}
     onDelete={async id => { try { await api.deleteBureau(id); load(); showToast('Bureau supprimé'); } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); } }}
+  />;
+}
+
+function EquipesAdmin({ showToast }) {
+  const [items, setItems] = useState(null);
+  const load = () => api.listEquipes().then(setItems).catch(() => setItems([]));
+  useEffect(() => { load(); }, []);
+  return <SimpleListAdmin
+    title="🛡️ Équipes"
+    items={items}
+    placeholder="Nom (IRONMAN, Deadpool...)"
+    onCreate={async dto => { try { await api.createEquipe(dto); load(); showToast('Équipe créée'); } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); throw e; } }}
+    onDelete={async id => { try { await api.deleteEquipe(id); load(); showToast('Équipe supprimée'); } catch (e) { showToast('⚠️ ' + (e.message || 'Erreur')); } }}
   />;
 }
 

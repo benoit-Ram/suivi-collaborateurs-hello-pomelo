@@ -66,4 +66,17 @@ export class ReferentielsController {
 
   @Delete('business-units/:id')
   deleteBusinessUnit(@Param('id') id: string) { return this.svc.deleteBusinessUnit(id); }
+
+  // ── Équipes ─────────────────────────
+  @Get('equipes')
+  listEquipes() { return this.svc.listEquipes(); }
+
+  @Post('equipes')
+  createEquipe(@Body() dto: any) { return this.svc.createEquipe(dto); }
+
+  @Patch('equipes/:id')
+  updateEquipe(@Param('id') id: string, @Body() dto: any) { return this.svc.updateEquipe(id, dto); }
+
+  @Delete('equipes/:id')
+  deleteEquipe(@Param('id') id: string) { return this.svc.deleteEquipe(id); }
 }

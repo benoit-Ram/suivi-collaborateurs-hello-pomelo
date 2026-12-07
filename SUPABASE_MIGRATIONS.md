@@ -4,6 +4,50 @@
 
 Ouvrez votre projet Supabase → **SQL Editor** → **New query**, collez et exécutez :
 
+## Migration v25 — Table equipes (IRONMAN, Support, partenaires)
+
+Dimension collab indépendante de la BU : classe les collaborateurs par
+équipe organisationnelle (IRONMAN pour les salariés HP staffables, Support
+pour les non staffables, et les équipes partenaires). Portée uniquement
+par `collaborateurs.equipe_id`. Auto-assigne les partenaires dont la BU
+porte le même nom qu'une équipe (Thor, Deadpool, Hulk, Hancock, Jonzz,
+Freelance). Les salariés HP restent sans équipe, à classer via l'écran
+Collaborateurs.
+
+```sql
+CREATE TABLE IF NOT EXISTS public.equipes (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  nom text NOT NULL UNIQUE,
+  code text UNIQUE,
+  actif boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.equipes (nom, code, actif) VALUES
+  ('IRONMAN',   'IRONMAN',   true),
+  ('Support',   'SUPPORT',   true),
+  ('Thor',      'THOR',      true),
+  ('Deadpool',  'DEADPOOL',  true),
+  ('Hulk',      'HULK',      true),
+  ('Hancock',   'HANCOCK',   true),
+  ('Jonzz',     'JONZZ',     true),
+  ('Freelance', 'FREELANCE', true)
+ON CONFLICT (nom) DO NOTHING;
+
+ALTER TABLE public.collaborateurs
+  ADD COLUMN IF NOT EXISTS equipe_id uuid REFERENCES public.equipes(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS idx_collaborateurs_equipe_id ON public.collaborateurs(equipe_id);
+
+UPDATE public.collaborateurs c
+SET equipe_id = e.id
+FROM public.equipes e, public.business_units bu
+WHERE c.bu_id = bu.id
+  AND lower(bu.nom) = lower(e.nom)
+  AND c.type = 'partenaire'
+  AND c.equipe_id IS NULL;
+```
+
 ## Migration v24 — Sync Napta IAPI (prépare l'auto-sync)
 
 À appliquer en prod (DO Managed) avant d'activer `NAPTA_SYNC_ENABLED=true`.

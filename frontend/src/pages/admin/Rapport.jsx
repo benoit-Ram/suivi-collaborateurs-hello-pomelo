@@ -171,6 +171,7 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
   });
   const buSet = new Set(filters.bu_ids || []);
   const catSet = new Set(filters.category_ids || []);
+  const equipeSet = new Set(filters.equipe_ids || []);
 
   // Hiérarchie selon le mode : chaque niveau fournit {key, label, extra} depuis l'assignment.
   const hierarchy = mode === 'client'
@@ -223,12 +224,12 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
     const m = missionById[a.mission_id];
     const c = collabById[a.collaborateur_id];
     if (!m || !c) return;
-    // Filtre BU : accepte la BU de la mission OU la BU du collaborateur.
-    // Pour les partenaires, les missions synthétiques Napta portent la BU du
-    // projet client (TECH, etc.), pas la BU partenaire (Deadpool, Hulk...).
-    // Le filtre BU=Deadpool doit donc remonter aussi via c.bu_id du collab.
-    if (buSet.size > 0 && !buSet.has(m.bu_id) && !buSet.has(c.bu_id)) return;
+    // Filtre BU : sur la BU métier du projet (missions synthétiques Napta ou
+    // missions natives). Pour filtrer par équipe d'appartenance du consultant
+    // (IRONMAN, Support, équipes partenaires), utiliser le filtre Équipe.
+    if (buSet.size > 0 && !buSet.has(m.bu_id)) return;
     if (catSet.size > 0 && !catSet.has(m.category_id)) return;
+    if (equipeSet.size > 0 && !equipeSet.has(c.equipe_id)) return;
 
     const tjm = Number(a.tjm || m.tjm || 0);
     const cjm = Number(a.cjm || c.cjm_defaut || 0);
@@ -317,11 +318,12 @@ export default function Rapport() {
   const [range, setRange] = useState(presetRange('this_month'));
   const [gran, setGran] = useState('month');
   const [mode, setMode] = useState('client');
-  const [filters, setFilters] = useState({ bu_ids: [], category_ids: [] });
+  const [filters, setFilters] = useState({ bu_ids: [], category_ids: [], equipe_ids: [] });
   const [selectedCols, setSelectedCols] = useState(() => new Set(COLS.filter(c => c.default).map(c => c.key)));
 
   const [bus, setBus] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [equipes, setEquipes] = useState([]);
   const [missions, setMissions] = useState(null);
   const [assignments, setAssignments] = useState(null);
   const [timeEntries, setTimeEntries] = useState([]);
@@ -336,8 +338,9 @@ export default function Rapport() {
     Promise.all([
       api.listBusinessUnits().catch(() => []),
       api.listCategories().catch(() => []),
+      api.listEquipes().catch(() => []),
       api.getRapportScope(impersonateId).catch(() => ({ is_admin: !!isAdmin && !impersonateId, mission_ids: null, client_ids: null })),
-    ]).then(([b, c, sc]) => { setBus(b); setCategories(c); setScope(sc); });
+    ]).then(([b, c, e, sc]) => { setBus(b); setCategories(c); setEquipes(e); setScope(sc); });
   }, [isAdmin, impersonateId]);
 
   useEffect(() => {
@@ -502,9 +505,10 @@ export default function Rapport() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', minWidth: 80 }}>Filtres</span>
           <MultiSelectFilter label="BU" selected={filters.bu_ids} onChange={v => setFilters(f => ({ ...f, bu_ids: v }))} options={bus.map(b => ({ v: b.id, l: b.nom }))} />
+          <MultiSelectFilter label="Équipe" selected={filters.equipe_ids} onChange={v => setFilters(f => ({ ...f, equipe_ids: v }))} options={equipes.map(e => ({ v: e.id, l: e.nom }))} />
           <MultiSelectFilter label="Catégorie" selected={filters.category_ids} onChange={v => setFilters(f => ({ ...f, category_ids: v }))} options={categories.map(c => ({ v: c.id, l: c.nom }))} />
-          {(filters.bu_ids.length > 0 || filters.category_ids.length > 0) && (
-            <button onClick={() => setFilters({ bu_ids: [], category_ids: [] })}
+          {(filters.bu_ids.length > 0 || filters.category_ids.length > 0 || filters.equipe_ids.length > 0) && (
+            <button onClick={() => setFilters({ bu_ids: [], category_ids: [], equipe_ids: [] })}
               style={{ padding: '5px 10px', border: 'none', background: 'var(--bg-info)', color: 'var(--text-info)', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>× Tout afficher</button>
           )}
         </div>
