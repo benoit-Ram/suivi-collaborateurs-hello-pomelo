@@ -760,6 +760,35 @@ function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageCli
     setExpanded(next);
   };
 
+  // Tri par colonne : clé "bucket:<bucketKey>:<colKey>" ou "total:<colKey>".
+  // Défaut : total CA descendant. Clic re-trie à tous les niveaux de la
+  // hiérarchie. Second clic sur la même colonne inverse le sens.
+  const [sort, setSort] = React.useState({ scope: 'total', bucketKey: null, colKey: 'ca', dir: 'desc' });
+  const toggleSort = (scope, bucketKey, colKey) => {
+    setSort(s => (s.scope === scope && s.bucketKey === bucketKey && s.colKey === colKey)
+      ? { ...s, dir: s.dir === 'asc' ? 'desc' : 'asc' }
+      : { scope, bucketKey, colKey, dir: 'desc' });
+  };
+  const sortedRows = React.useMemo(() => {
+    const getValue = (row) => {
+      if (sort.scope === 'total') return Number(row.totals?.[sort.colKey] || 0);
+      const cell = row.cells?.[sort.bucketKey];
+      return Number(cell?.[sort.colKey] || 0);
+    };
+    const sign = sort.dir === 'asc' ? 1 : -1;
+    const sortRec = (rows) => [...rows].sort((a, b) => {
+      const d = (getValue(a) - getValue(b)) * sign;
+      return d !== 0 ? d : (a.label || '').localeCompare(b.label || '');
+    }).map(r => r.children && r.children.length ? { ...r, children: sortRec(r.children) } : r);
+    return sortRec(report.rows);
+  }, [report.rows, sort]);
+
+  const sortIndicator = (scope, bucketKey, colKey) => (
+    sort.scope === scope && sort.bucketKey === bucketKey && sort.colKey === colKey
+      ? (sort.dir === 'asc' ? ' ▲' : ' ▼')
+      : ''
+  );
+
   // Rendu récursif des rows avec indentation
   const renderRow = (r, parentKey = '') => {
     const uniqueKey = parentKey + '>' + r.key;
@@ -824,6 +853,24 @@ function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageCli
               </div>
             </div>
           </td>
+          {colList.map((c, i) => {
+            const v = r.totals[c.key] || 0;
+            const isLast = i === colList.length - 1;
+            return (
+              <td key={'rt-' + c.key} style={{
+                padding: '8px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+                fontWeight: r.depth === 0 ? 700 : 600,
+                color: c.key === 'marge' && v < 0 ? 'var(--text-danger)' : 'var(--navy)',
+                background: r.depth === 0 ? 'var(--offwhite)' : bg,
+                borderLeft: i === 0 ? '2px solid var(--navy)' : 'none',
+                borderRight: isLast ? '2px solid var(--navy)' : 'none',
+                borderBottom: '1px solid var(--rule, var(--offwhite))',
+                fontSize: r.depth === 0 ? '0.78rem' : '0.74rem',
+              }}>
+                {(c.fmtTotal || c.fmt)(v)}
+              </td>
+            );
+          })}
           {buckets.map(b => colList.map((c, i) => {
             const v = r.cells[b.key][c.key] || 0;
             const isEmpty = v === 0;
@@ -841,22 +888,6 @@ function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageCli
               </td>
             );
           }))}
-          {colList.map((c, i) => {
-            const v = r.totals[c.key] || 0;
-            return (
-              <td key={'rt-' + c.key} style={{
-                padding: '8px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
-                fontWeight: r.depth === 0 ? 700 : 600,
-                color: c.key === 'marge' && v < 0 ? 'var(--text-danger)' : 'var(--navy)',
-                background: r.depth === 0 ? 'var(--offwhite)' : bg,
-                borderLeft: i === 0 ? '2px solid var(--navy)' : 'none',
-                borderBottom: '1px solid var(--rule, var(--offwhite))',
-                fontSize: r.depth === 0 ? '0.78rem' : '0.74rem',
-              }}>
-                {(c.fmtTotal || c.fmt)(v)}
-              </td>
-            );
-          })}
         </tr>
         {isOpen && hasKids && r.children.map(ch => renderRow(ch, uniqueKey))}
       </React.Fragment>
@@ -890,31 +921,43 @@ function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageCli
               <th style={{ padding: '10px 14px', textAlign: 'left', color: 'var(--navy)', position: 'sticky', left: 0, background: 'var(--offwhite)', zIndex: 2, minWidth: 260, borderBottom: '2px solid var(--lavender)' }}>
                 {levels[0]}
               </th>
+              <th colSpan={colList.length} style={{ padding: '8px 6px', textAlign: 'center', color: 'var(--navy)', borderBottom: '2px solid var(--lavender)', borderLeft: '2px solid var(--navy)', borderRight: '2px solid var(--navy)', background: 'var(--white)' }}>
+                <div style={{ fontWeight: 800, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total</div>
+              </th>
               {buckets.map(b => (
                 <th key={b.key} colSpan={colList.length} style={{ padding: '8px 6px', textAlign: 'center', color: 'var(--navy)', borderBottom: '2px solid var(--lavender)', borderLeft: '1px dashed var(--lavender)' }}>
                   <div style={{ fontWeight: 700, fontSize: '0.72rem' }}>{b.label}</div>
                 </th>
               ))}
-              <th colSpan={colList.length} style={{ padding: '8px 6px', textAlign: 'center', color: 'var(--navy)', borderBottom: '2px solid var(--lavender)', borderLeft: '2px solid var(--navy)', background: 'var(--white)' }}>
-                <div style={{ fontWeight: 800, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total</div>
-              </th>
             </tr>
             <tr style={{ background: 'var(--white)' }}>
               <th style={{ padding: '6px 14px', position: 'sticky', left: 0, background: 'var(--white)', zIndex: 2, borderBottom: '1px solid var(--lavender)' }} />
-              {buckets.map(b => colList.map(c => (
-                <th key={b.key + c.key} style={{ padding: '4px 6px', color: 'var(--muted)', fontSize: '0.64rem', textTransform: 'uppercase', fontWeight: 700, borderBottom: '1px solid var(--lavender)', borderLeft: colList.indexOf(c) === 0 ? '1px dashed var(--lavender)' : 'none' }}>
-                  {c.label}
-                </th>
-              )))}
-              {colList.map((c, i) => (
-                <th key={'tot-' + c.key} style={{ padding: '4px 6px', color: 'var(--muted)', fontSize: '0.64rem', textTransform: 'uppercase', fontWeight: 700, borderBottom: '1px solid var(--lavender)', borderLeft: i === 0 ? '2px solid var(--navy)' : 'none' }}>
-                  {c.label}
-                </th>
-              ))}
+              {colList.map((c, i) => {
+                const active = sort.scope === 'total' && sort.colKey === c.key;
+                return (
+                  <th key={'tot-' + c.key}
+                    onClick={() => toggleSort('total', null, c.key)}
+                    title={`Trier par total ${c.label}`}
+                    style={{ padding: '4px 6px', color: active ? 'var(--pink)' : 'var(--muted)', fontSize: '0.64rem', textTransform: 'uppercase', fontWeight: 700, borderBottom: '1px solid var(--lavender)', borderLeft: i === 0 ? '2px solid var(--navy)' : 'none', borderRight: i === colList.length - 1 ? '2px solid var(--navy)' : 'none', cursor: 'pointer', userSelect: 'none' }}>
+                    {c.label}{sortIndicator('total', null, c.key)}
+                  </th>
+                );
+              })}
+              {buckets.map(b => colList.map(c => {
+                const active = sort.scope === 'bucket' && sort.bucketKey === b.key && sort.colKey === c.key;
+                return (
+                  <th key={b.key + c.key}
+                    onClick={() => toggleSort('bucket', b.key, c.key)}
+                    title={`Trier par ${c.label} de ${b.label}`}
+                    style={{ padding: '4px 6px', color: active ? 'var(--pink)' : 'var(--muted)', fontSize: '0.64rem', textTransform: 'uppercase', fontWeight: 700, borderBottom: '1px solid var(--lavender)', borderLeft: colList.indexOf(c) === 0 ? '1px dashed var(--lavender)' : 'none', cursor: 'pointer', userSelect: 'none' }}>
+                    {c.label}{sortIndicator('bucket', b.key, c.key)}
+                  </th>
+                );
+              }))}
             </tr>
           </thead>
           <tbody>
-            {report.rows.map(r => renderRow(r))}
+            {sortedRows.map(r => renderRow(r))}
           </tbody>
         </table>
       </div>
