@@ -7,13 +7,21 @@ import OrgChart from '../../components/OrgChart';
 
 function TreeNode({ c, childrenMap, depth, navigate }) {
   const children = childrenMap[c.id] || [];
+  const isBU = c._isBU;
+  const onClick = isBU ? undefined : () => navigate(`/admin/collaborateurs/${c.id}`);
+  const label = isBU ? `Équipe ${c.nom}` : `Voir la fiche de ${c.prenom} ${c.nom}`;
   return (
     <div style={{ marginLeft: depth*22, borderLeft: depth?'2px solid var(--lavender)':'none', paddingLeft: depth?14:0, marginTop:8 }}>
-      <button type="button" onClick={() => navigate(`/admin/collaborateurs/${c.id}`)} aria-label={`Voir la fiche de ${c.prenom} ${c.nom}`} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 12px', background:'var(--white)', borderRadius:10, marginBottom:6, boxShadow:'var(--shadow-sm)', cursor:'pointer', transition:'all 0.15s', border:'none', width:'100%', textAlign:'left', fontFamily:'inherit' }}
-        onMouseOver={e=>e.currentTarget.style.transform='translateX(3px)'} onMouseOut={e=>e.currentTarget.style.transform=''}>
-        <Avatar prenom={c.prenom} nom={c.nom} photoUrl={c.photo_url} size={32} />
+      <button type="button" disabled={isBU} onClick={onClick} aria-label={label}
+        style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 12px',
+          background: isBU ? 'var(--bg-info)' : 'var(--white)', borderRadius:10, marginBottom:6,
+          boxShadow:'var(--shadow-sm)', cursor: isBU ? 'default' : 'pointer', transition:'all 0.15s',
+          border: isBU ? '1px dashed var(--border-info, var(--lavender))' : 'none', width:'100%', textAlign:'left', fontFamily:'inherit' }}
+        onMouseOver={e=>{ if(!isBU) e.currentTarget.style.transform='translateX(3px)'; }}
+        onMouseOut={e=>{ e.currentTarget.style.transform=''; }}>
+        <Avatar prenom={c.prenom || '🤝'} nom={c.nom} photoUrl={c.photo_url} size={32} />
         <div>
-          <div style={{ fontWeight:700, fontSize:'0.82rem', color:'var(--navy)' }}>{c.prenom} {c.nom}</div>
+          <div style={{ fontWeight:700, fontSize:'0.82rem', color: isBU ? 'var(--text-info)' : 'var(--navy)' }}>{c.prenom} {c.nom}</div>
           <div style={{ fontSize:'0.7rem', color:'var(--muted)' }}>{c.poste}</div>
         </div>
       </button>
@@ -67,6 +75,28 @@ export default function Organigramme({ embedded = false }) {
       list: list.sort((a, b) => (a.nom || '').localeCompare(b.nom || '')),
     }))
     .sort((a, b) => a.buName.localeCompare(b.buName));
+
+  // Intègre les BU partenaires dans l'orga : chaque BU devient une racine
+  // virtuelle (id `bu-<uuid>`) avec les partenaires de la BU comme enfants.
+  // OrgChart et TreeNode voient de simples "collabs". onSelect filtre ces
+  // racines virtuelles pour éviter de naviguer vers /admin/collaborateurs/bu-...
+  const buRoots = partenairesBuEntries.map(({ buId, buName, list }) => ({
+    id: `bu-${buId}`,
+    prenom: '',
+    nom: buName,
+    poste: 'Équipe partenaires',
+    photo_url: null,
+    _isBU: true,
+    _list: list,
+  }));
+  const chartCollabs = [...salaries, ...buRoots, ...partenaires];
+  const chartChildrenMap = { ...childrenMap };
+  buRoots.forEach(bu => { chartChildrenMap[bu.id] = bu._list; });
+  const chartRoots = [...roots, ...buRoots];
+  const handleChartSelect = (id) => {
+    if (typeof id === 'string' && id.startsWith('bu-')) return;
+    navigate(`/admin/collaborateurs/${id}`);
+  };
 
   const filteredCollab = searchCollab.length >= 2 ? collabs.filter(c => (c.prenom+' '+c.nom).toLowerCase().includes(searchCollab.toLowerCase())) : [];
   const filteredManager = searchManager.length >= 2 ? collabs.filter(c => c.id !== selCollab && (c.prenom+' '+c.nom).toLowerCase().includes(searchManager.toLowerCase())) : [];
@@ -196,14 +226,14 @@ export default function Organigramme({ embedded = false }) {
 
       {viewMode === 'chart' && (
         <div style={{ marginBottom:24 }}>
-          <OrgChart collabs={salaries} childrenMap={childrenMap} roots={roots} onSelect={(id) => navigate(`/admin/collaborateurs/${id}`)} />
+          <OrgChart collabs={chartCollabs} childrenMap={chartChildrenMap} roots={chartRoots} onSelect={handleChartSelect} />
         </div>
       )}
 
       {viewMode === 'tree' && (
         <div className="card" style={{ marginBottom:24 }}>
-          <div className="section-title" style={{marginTop:0}}>Liste hiérarchique , salariés</div>
-          {roots.length ? roots.map(r => <TreeNode key={r.id} c={r} childrenMap={childrenMap} depth={0} navigate={navigate} />) : <p style={{color:'var(--muted)'}}>Aucun salarié</p>}
+          <div className="section-title" style={{marginTop:0}}>Liste hiérarchique</div>
+          {chartRoots.length ? chartRoots.map(r => <TreeNode key={r.id} c={r} childrenMap={chartChildrenMap} depth={0} navigate={navigate} />) : <p style={{color:'var(--muted)'}}>Aucun collaborateur</p>}
         </div>
       )}
 
