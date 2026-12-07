@@ -170,7 +170,6 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
     teByAssignment[te.assignment_id].push(te);
   });
   const buSet = new Set(filters.bu_ids || []);
-  const bureauSet = new Set(filters.bureau_ids || []);
   const catSet = new Set(filters.category_ids || []);
 
   // Hiérarchie selon le mode : chaque niveau fournit {key, label, extra} depuis l'assignment.
@@ -225,7 +224,6 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
     const c = collabById[a.collaborateur_id];
     if (!m || !c) return;
     if (buSet.size > 0 && !buSet.has(m.bu_id)) return;
-    if (bureauSet.size > 0 && !bureauSet.has(m.bureau_id)) return;
     if (catSet.size > 0 && !catSet.has(m.category_id)) return;
 
     const tjm = Number(a.tjm || m.tjm || 0);
@@ -315,11 +313,10 @@ export default function Rapport() {
   const [range, setRange] = useState(presetRange('this_month'));
   const [gran, setGran] = useState('month');
   const [mode, setMode] = useState('client');
-  const [filters, setFilters] = useState({ bu_ids: [], bureau_ids: [], category_ids: [] });
+  const [filters, setFilters] = useState({ bu_ids: [], category_ids: [] });
   const [selectedCols, setSelectedCols] = useState(() => new Set(COLS.filter(c => c.default).map(c => c.key)));
 
   const [bus, setBus] = useState([]);
-  const [bureaux, setBureaux] = useState([]);
   const [categories, setCategories] = useState([]);
   const [missions, setMissions] = useState(null);
   const [assignments, setAssignments] = useState(null);
@@ -334,10 +331,9 @@ export default function Rapport() {
   useEffect(() => {
     Promise.all([
       api.listBusinessUnits().catch(() => []),
-      api.listBureaux().catch(() => []),
       api.listCategories().catch(() => []),
       api.getRapportScope(impersonateId).catch(() => ({ is_admin: !!isAdmin && !impersonateId, mission_ids: null, client_ids: null })),
-    ]).then(([b, bg, c, sc]) => { setBus(b); setBureaux(bg); setCategories(c); setScope(sc); });
+    ]).then(([b, c, sc]) => { setBus(b); setCategories(c); setScope(sc); });
   }, [isAdmin, impersonateId]);
 
   useEffect(() => {
@@ -502,10 +498,9 @@ export default function Rapport() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', minWidth: 80 }}>Filtres</span>
           <MultiSelectFilter label="BU" selected={filters.bu_ids} onChange={v => setFilters(f => ({ ...f, bu_ids: v }))} options={bus.map(b => ({ v: b.id, l: b.nom }))} />
-          <MultiSelectFilter label="Bureau" selected={filters.bureau_ids} onChange={v => setFilters(f => ({ ...f, bureau_ids: v }))} options={bureaux.map(b => ({ v: b.id, l: b.nom }))} />
           <MultiSelectFilter label="Catégorie" selected={filters.category_ids} onChange={v => setFilters(f => ({ ...f, category_ids: v }))} options={categories.map(c => ({ v: c.id, l: c.nom }))} />
-          {(filters.bu_ids.length > 0 || filters.bureau_ids.length > 0 || filters.category_ids.length > 0) && (
-            <button onClick={() => setFilters({ bu_ids: [], bureau_ids: [], category_ids: [] })}
+          {(filters.bu_ids.length > 0 || filters.category_ids.length > 0) && (
+            <button onClick={() => setFilters({ bu_ids: [], category_ids: [] })}
               style={{ padding: '5px 10px', border: 'none', background: 'var(--bg-info)', color: 'var(--text-info)', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>× Tout afficher</button>
           )}
         </div>
