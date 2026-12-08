@@ -1061,20 +1061,51 @@ export class NaptaService {
       if (fee > 0) g.daily_fees.push(fee);
       g.weeks.push({ start: r.period_start_date, util: Number(r.util_rate || 0) });
 
-      // Agrège les champs golden pour le mois correspondant si disponibles.
-      // Period Napta "2026-M01" devient clé bucket "2026-01" (ex. b.key généré
-      // par Rapport.jsx en granularité "mois").
+      // Agrège les contributions mensuelles de la ligne. Deux sources :
+      //   1. Golden finance_reporting : turnover_planned / workload_planned_days /
+      //      daily_fee_planned renseignés, on les prend tels quels.
+      //   2. Legacy (hebdo W01, mensuel sans golden, IAPI…) : on dérive une
+      //      approximation jours/CA par mois depuis util_rate × workDays ×
+      //      daily_fee pour que le total annuel soit cohérent dans toutes les
+      //      granularités, pas seulement en bucket mensuel.
       const period = (r as any).period as string | undefined;
       const mm = period ? period.match(/^(\d{4})-M(\d{2})$/) : null;
       const turnover = (r as any).turnover_planned != null ? Number((r as any).turnover_planned) : null;
       const workload = (r as any).workload_planned_days != null ? Number((r as any).workload_planned_days) : null;
       const dailyPlanned = (r as any).daily_fee_planned != null ? Number((r as any).daily_fee_planned) : null;
-      if (mm && (turnover != null || workload != null)) {
-        const monthKey = `${mm[1]}-${mm[2]}`;
+
+      // Mois rattaché à la ligne : M01…M12 pour une ligne mensuelle, sinon on
+      // prend le mois du period_start_date (une semaine à cheval sur 2 mois
+      // est rattachée au mois de son lundi, approximation acceptable).
+      let monthKey: string | null = null;
+      if (mm) monthKey = `${mm[1]}-${mm[2]}`;
+      else if (r.period_start_date) {
+        const d = new Date(r.period_start_date);
+        if (!isNaN(d.getTime())) {
+          monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        }
+      }
+
+      if (monthKey) {
         const existing = g.monthly.get(monthKey) || { days: 0, ca: 0, tjm: null as number | null };
-        if (workload != null) existing.days += workload;
-        if (turnover != null) existing.ca += turnover;
-        if (dailyPlanned != null && dailyPlanned > 0) existing.tjm = dailyPlanned;
+        if (turnover != null || workload != null) {
+          if (workload != null) existing.days += workload;
+          if (turnover != null) existing.ca += turnover;
+          if (dailyPlanned != null && dailyPlanned > 0) existing.tjm = dailyPlanned;
+        } else {
+          // Approximation legacy : jours = util × wd_period, CA = jours × daily_fee
+          // (daily_fee peut être daily_fee_planned ou legacy selon import).
+          const util = Number(r.util_rate || 0);
+          const dailyFee = Number(r.daily_fee || 0);
+          const wdPeriod = mm
+            ? this.workDaysInMonth(parseInt(mm[1], 10), parseInt(mm[2], 10))
+            : 5; // hebdo : 5 jours ouvrés
+          const days = util * wdPeriod;
+          const ca = days * dailyFee;
+          if (days > 0) existing.days += days;
+          if (ca > 0) existing.ca += ca;
+          if (existing.tjm == null && dailyFee > 0) existing.tjm = dailyFee;
+        }
         g.monthly.set(monthKey, existing);
       }
     }
