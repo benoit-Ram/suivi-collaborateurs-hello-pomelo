@@ -1250,6 +1250,18 @@ export class NaptaService {
     }
     this.logger.log(`[DIAG] ${assignments.length} assignments synth, CA par mois dans overrides: ${JSON.stringify(diagCaByMonth)}`);
 
+    // DIAG : distribution des date_debut (début de staffing) et date_fin sur les assignments
+    const diagStarts: Record<string, number> = {};
+    const diagEnds: Record<string, number> = {};
+    for (const a of assignments) {
+      const ds = (a.date_debut || 'null').slice(0, 7);
+      const df = (a.date_fin || 'null').slice(0, 7);
+      diagStarts[ds] = (diagStarts[ds] || 0) + 1;
+      diagEnds[df] = (diagEnds[df] || 0) + 1;
+    }
+    this.logger.log(`[DIAG] date_debut (YYYY-MM) distribution: ${JSON.stringify(diagStarts)}`);
+    this.logger.log(`[DIAG] date_fin (YYYY-MM) distribution: ${JSON.stringify(diagEnds)}`);
+
     return assignments;
   }
 }
