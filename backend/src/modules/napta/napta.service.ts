@@ -1015,6 +1015,17 @@ export class NaptaService {
       .where('project', 'is not', null)
       .execute();
 
+    // DIAG temporaire pour tracer la perte de CA sur M01-M05
+    const diagRowsByMonth: Record<string, { lignes: number; ca: number }> = {};
+    for (const r of rows) {
+      const p = r.period as string | null;
+      const key = p || 'none';
+      if (!diagRowsByMonth[key]) diagRowsByMonth[key] = { lignes: 0, ca: 0 };
+      diagRowsByMonth[key].lignes++;
+      diagRowsByMonth[key].ca += Number(r.turnover_planned || 0);
+    }
+    this.logger.log(`[DIAG] rows chargées: ${rows.length}, par période: ${JSON.stringify(diagRowsByMonth)}`);
+
     // Index BU pour résoudre business_unit_project → bu_id
     const bus: any[] = await db.selectFrom('business_units').select(['id', 'nom']).execute();
     const buByName: Record<string, string> = Object.fromEntries(bus.map(b => [b.nom.toLowerCase(), b.id]));
@@ -1227,6 +1238,17 @@ export class NaptaService {
         collab_virtuel: virtualCollab,
       });
     }
+
+    // DIAG temporaire : total CA agrégé dans les overrides monthly par mois
+    const diagCaByMonth: Record<string, number> = {};
+    for (const a of assignments) {
+      for (const [k, v] of Object.entries(a.staffing_overrides || {})) {
+        if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k) && v && typeof v === 'object') {
+          diagCaByMonth[k] = (diagCaByMonth[k] || 0) + Number((v as any).ca || 0);
+        }
+      }
+    }
+    this.logger.log(`[DIAG] ${assignments.length} assignments synth, CA par mois dans overrides: ${JSON.stringify(diagCaByMonth)}`);
 
     return assignments;
   }
