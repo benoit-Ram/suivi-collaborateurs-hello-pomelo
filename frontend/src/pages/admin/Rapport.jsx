@@ -1048,6 +1048,33 @@ function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageCli
                 );
               }))}
             </tr>
+            {/* Ligne de totaux : general (depuis report.totals) + par bucket
+                (somme des cells des rows racine, qui portent deja le total
+                agrege de leurs enfants). Sticky pour rester visible au scroll. */}
+            <tr style={{ background: 'var(--offwhite)' }}>
+              <th style={{ padding: '6px 14px', textAlign: 'left', position: 'sticky', left: 0, background: 'var(--offwhite)', zIndex: 2, fontSize: '0.64rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--navy)', borderBottom: '2px solid var(--navy)', letterSpacing: '0.05em' }}>
+                Σ Total general
+              </th>
+              {colList.map((c, i) => (
+                <th key={'gt-' + c.key}
+                  style={{ padding: '6px 6px', fontSize: '0.74rem', fontWeight: 800, color: 'var(--navy)', borderBottom: '2px solid var(--navy)', borderLeft: i === 0 ? '2px solid var(--navy)' : 'none', borderRight: i === colList.length - 1 ? '2px solid var(--navy)' : 'none', textAlign: 'right', whiteSpace: 'nowrap', background: 'var(--white)' }}>
+                  {(c.fmtTotal || c.fmt)(report.totals[c.key] || 0)}
+                </th>
+              ))}
+              {buckets.map(b => {
+                const bt = report.rows.reduce((acc, r) => {
+                  const cell = r.cells?.[b.key];
+                  if (cell) colList.forEach(c => { acc[c.key] = (acc[c.key] || 0) + Number(cell[c.key] || 0); });
+                  return acc;
+                }, {});
+                return colList.map((c, i) => (
+                  <th key={'bt-' + b.key + c.key}
+                    style={{ padding: '6px 6px', fontSize: '0.74rem', fontWeight: 800, color: 'var(--navy)', borderBottom: '2px solid var(--navy)', borderLeft: i === 0 ? '1px dashed var(--lavender)' : 'none', textAlign: 'right', whiteSpace: 'nowrap', background: 'var(--white)' }}>
+                    {(c.fmtTotal || c.fmt)(bt[c.key] || 0)}
+                  </th>
+                ));
+              })}
+            </tr>
           </thead>
           <tbody>
             {sortedRows.map(r => renderRow(r))}
