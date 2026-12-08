@@ -629,16 +629,21 @@ export class NaptaService {
     const buByName: Record<string, string> = Object.fromEntries(bus.map(b => [b.nom.toLowerCase(), b.id]));
 
     const existingMissions: any[] = await db.selectFrom('missions').select(['id', 'nom', 'id_externe']).execute();
-    const missionByKey = new Map<string, string>();
+    const missionByExtId = new Map<string, string>();
+    const missionByNom = new Map<string, string>();
     existingMissions.forEach(m => {
-      if (m.nom) missionByKey.set(('n:' + m.nom.toLowerCase().trim()), m.id);
-      if (m.id_externe) missionByKey.set(('e:' + m.id_externe), m.id);
+      if (m.id_externe) missionByExtId.set(m.id_externe, m.id);
+      if (m.nom) missionByNom.set(m.nom.toLowerCase().trim(), m.id);
     });
 
-    // 3. Regrouper par (projet) pour créer/retrouver la mission
+    // 3. Regrouper par (projet) pour créer/retrouver la mission.
+    // Key : napta_project_id si présent, sinon nom normalisé. Un projet qui
+    // existe déjà sous le même nom mais sans id_externe sera adopté (on lui
+    // posera l'id_externe au moment du upsert), ce qui évite le doublon de
+    // missions après un premier materialize pré-finance_reporting.
     const projectsIndex = new Map<string, any>();
     for (const r of naptaRows) {
-      if (!r.collaborateur_id) continue; // ignorer les lignes non matchées à un collab local
+      if (!r.collaborateur_id) continue;
       const key = r.napta_project_id ? 'e:' + r.napta_project_id : 'n:' + (r.project || '').toLowerCase().trim();
       if (!projectsIndex.has(key)) {
         projectsIndex.set(key, {
@@ -657,9 +662,21 @@ export class NaptaService {
       missions_created: 0, missions_existing: 0, assignments_created: 0, assignments_updated: 0, overrides_written: 0, details: [],
     };
 
-    for (const [key, p] of projectsIndex.entries()) {
-      // Mission : retrouve ou crée
-      let missionId = missionByKey.get(key);
+    for (const [, p] of projectsIndex.entries()) {
+      // Lookup mission : d'abord par id_externe Napta, puis par nom en
+      // fallback. Si trouvée par nom sans id_externe, on écrit l'id_externe
+      // pour adopter la mission existante au lieu d'en créer une doublon
+      // (cas du 1er import post-finance_reporting sur une base qui avait déjà
+      // des missions manuelles).
+      const nomKey = (p.nom || '').toLowerCase().trim();
+      let missionId: string | undefined;
+      let adoptedByNom = false;
+      if (p.id_externe) missionId = missionByExtId.get(p.id_externe);
+      if (!missionId && nomKey) {
+        const byNom = missionByNom.get(nomKey);
+        if (byNom) { missionId = byNom; adoptedByNom = true; }
+      }
+
       if (!missionId) {
         if (!dryRun) {
           const created: any = await db.insertInto('missions').values({
@@ -671,14 +688,21 @@ export class NaptaService {
             statut: 'en_cours',
           } as any).returningAll().executeTakeFirstOrThrow();
           missionId = created.id;
-          missionByKey.set(key, missionId!);
+          if (p.id_externe) missionByExtId.set(p.id_externe, missionId!);
+          if (nomKey) missionByNom.set(nomKey, missionId!);
         }
         plan.missions_created++;
       } else {
+        if (adoptedByNom && p.id_externe && !dryRun) {
+          await db.updateTable('missions')
+            .set({ id_externe: p.id_externe } as any)
+            .where('id', '=', missionId)
+            .execute();
+          missionByExtId.set(p.id_externe, missionId);
+        }
         plan.missions_existing++;
       }
 
-      // Assignments : un par collab × plage {min(staffing_start) → max(staffing_end)}
       const byCollab = new Map<string, any[]>();
       for (const r of p.rows) {
         if (!byCollab.has(r.collaborateur_id)) byCollab.set(r.collaborateur_id, []);
