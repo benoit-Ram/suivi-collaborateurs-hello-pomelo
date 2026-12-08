@@ -28,10 +28,6 @@ import { useAuth } from '../../services/AuthContext';
 
 // ─── CONSTANTES ────────────────────────────────────────────────────────────────
 
-const VIEWS = [
-  { key: 'staffing', label: 'Staffing individuel', hint: 'Qui est staffé, combien, où' },
-  { key: 'finance', label: 'Suivi financier global', hint: 'CA, coûts, marge par projet/client' },
-];
 
 const GRANULARITES = [
   { key: 'day', label: 'Jour' },
@@ -450,7 +446,6 @@ export default function Rapport() {
   const [searchParams] = useSearchParams();
   const impersonateId = isAdmin ? searchParams.get('impersonate') : null;
   const [scope, setScope] = useState(null); // {is_admin, mission_ids|null, client_ids|null}
-  const [view, setView] = useState('staffing');
   const [manageClient, setManageClient] = useState(null); // {id, nom} pour modal responsables
   const [preset, setPreset] = useState('this_month');
   const [range, setRange] = useState(presetRange('this_month'));
@@ -473,11 +468,6 @@ export default function Rapport() {
   // Ligne secondaire (filtres + colonnes) repliable pour alléger la vue
   // par défaut. Rouvre quand un filtre est actif pour qu'il reste visible.
   const hasAnyFilter = filters.bu_ids.length > 0 || filters.equipe_ids.length > 0 || filters.category_ids.length > 0;
-
-  // Vue "Staffing individuel" force le mode consultant.
-  useEffect(() => {
-    if (view === 'staffing' && mode !== 'consultant') setMode('consultant');
-  }, [view]);
 
   useEffect(() => {
     Promise.all([
@@ -595,29 +585,9 @@ export default function Rapport() {
     <div>
       <PageHeader
         title="Rapport"
-        subtitle="Staffing et finances — filtres, granularité et colonnes personnalisables"
+        subtitle="Staffing et suivi financier : qui est staffé, CA, coûts, marge, par consultant, projet ou client"
         actions={<button className="btn btn-ghost" onClick={exportCsv} disabled={!hasData}>📥 Export CSV</button>}
       />
-
-      {/* Switch de vue */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
-        {VIEWS.map(v => (
-          <button
-            key={v.key}
-            onClick={() => setView(v.key)}
-            style={{
-              flex: 1, padding: '14px 18px', borderRadius: 12, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-              background: view === v.key ? 'var(--pink)' : 'var(--white)',
-              color: view === v.key ? 'white' : 'var(--navy)',
-              boxShadow: view === v.key ? '0 8px 24px rgba(255,50,133,0.25)' : 'var(--shadow-sm)',
-              textAlign: 'left', border: view === v.key ? 'none' : '1.5px solid var(--lavender)',
-            }}
-          >
-            <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>{v.key === 'staffing' ? '👥 ' : '💰 '}{v.label}</div>
-            <div style={{ fontSize: '0.72rem', opacity: view === v.key ? 0.85 : 0.6, marginTop: 2 }}>{v.hint}</div>
-          </button>
-        ))}
-      </div>
 
       {/* Toolbar filtres : tout visible en permanence, groupé en 3 lignes
           sémantiques (période / affichage / filtres). Les MultiSelect sont
@@ -643,7 +613,6 @@ export default function Rapport() {
           <Segment>
             {MODES.map(m => (
               <SegBtn key={m.key} active={mode === m.key}
-                disabled={view === 'staffing' && m.key !== 'consultant'}
                 onClick={() => setMode(m.key)}>{m.icon} {m.label}</SegBtn>
             ))}
           </Segment>
