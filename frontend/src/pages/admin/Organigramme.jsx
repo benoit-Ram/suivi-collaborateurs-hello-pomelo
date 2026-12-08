@@ -76,11 +76,21 @@ export default function Organigramme({ embedded = false }) {
     }))
     .sort((a, b) => a.buName.localeCompare(b.buName));
 
-  // Intègre les BU partenaires dans l'orga : chaque BU devient une racine
-  // virtuelle (id `bu-<uuid>`) avec les partenaires de la BU comme enfants.
-  // OrgChart et TreeNode voient de simples "collabs". onSelect filtre ces
-  // racines virtuelles pour éviter de naviguer vers /admin/collaborateurs/bu-...
-  const buRoots = partenairesBuEntries.map(({ buId, buName, list }) => ({
+  // Chart salariés : uniquement les salariés et leurs managers (pas de
+  // partenaires melanges). L'arbre hierarchique garde sa lecture metier.
+  const chartCollabs = salaries;
+  const chartChildrenMap = childrenMap;
+  const chartRoots = roots;
+  const handleChartSelect = (id) => {
+    if (typeof id === 'string' && id.startsWith('bu-')) return;
+    navigate(`/admin/collaborateurs/${id}`);
+  };
+
+  // Chart partenaires distinct : chaque BU devient une racine virtuelle
+  // (id `bu-<uuid>`) avec les partenaires de la BU comme enfants. OrgChart
+  // reutilise car il voit de simples "collabs". onSelect filtre ces racines
+  // virtuelles pour eviter de naviguer vers /admin/collaborateurs/bu-...
+  const partnerBuRoots = partenairesBuEntries.map(({ buId, buName, list }) => ({
     id: `bu-${buId}`,
     prenom: '',
     nom: buName,
@@ -89,14 +99,10 @@ export default function Organigramme({ embedded = false }) {
     _isBU: true,
     _list: list,
   }));
-  const chartCollabs = [...salaries, ...buRoots, ...partenaires];
-  const chartChildrenMap = { ...childrenMap };
-  buRoots.forEach(bu => { chartChildrenMap[bu.id] = bu._list; });
-  const chartRoots = [...roots, ...buRoots];
-  const handleChartSelect = (id) => {
-    if (typeof id === 'string' && id.startsWith('bu-')) return;
-    navigate(`/admin/collaborateurs/${id}`);
-  };
+  const partnerChartCollabs = [...partnerBuRoots, ...partenaires];
+  const partnerChartChildrenMap = {};
+  partnerBuRoots.forEach(bu => { partnerChartChildrenMap[bu.id] = bu._list; });
+  const partnerChartRoots = partnerBuRoots;
 
   const filteredCollab = searchCollab.length >= 2 ? collabs.filter(c => (c.prenom+' '+c.nom).toLowerCase().includes(searchCollab.toLowerCase())) : [];
   const filteredManager = searchManager.length >= 2 ? collabs.filter(c => c.id !== selCollab && (c.prenom+' '+c.nom).toLowerCase().includes(searchManager.toLowerCase())) : [];
@@ -225,53 +231,47 @@ export default function Organigramme({ embedded = false }) {
       </div>
 
       {viewMode === 'chart' && (
-        <div style={{ marginBottom:24 }}>
-          <OrgChart collabs={chartCollabs} childrenMap={chartChildrenMap} roots={chartRoots} onSelect={handleChartSelect} />
-        </div>
+        <>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--navy)' }}>👥 Équipe interne</div>
+            <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--muted)' }}>{salaries.length} salarié{salaries.length > 1 ? 's' : ''}</span>
+          </div>
+          <div style={{ marginBottom: 32 }}>
+            <OrgChart collabs={chartCollabs} childrenMap={chartChildrenMap} roots={chartRoots} onSelect={handleChartSelect} />
+          </div>
+          {partenaires.length > 0 && (
+            <>
+              <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--navy)' }}>🤝 Partenaires</div>
+                <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--muted)' }}>{partenaires.length} partenaire{partenaires.length > 1 ? 's' : ''} · {partnerBuRoots.length} BU</span>
+              </div>
+              <div style={{ marginBottom: 24 }}>
+                <OrgChart collabs={partnerChartCollabs} childrenMap={partnerChartChildrenMap} roots={partnerChartRoots} onSelect={handleChartSelect} />
+              </div>
+            </>
+          )}
+        </>
       )}
 
       {viewMode === 'tree' && (
-        <div className="card" style={{ marginBottom:24 }}>
-          <div className="section-title" style={{marginTop:0}}>Liste hiérarchique</div>
-          {chartRoots.length ? chartRoots.map(r => <TreeNode key={r.id} c={r} childrenMap={chartChildrenMap} depth={0} navigate={navigate} />) : <p style={{color:'var(--muted)'}}>Aucun collaborateur</p>}
-        </div>
-      )}
-
-      {/* Partenaires : hors de la hiérarchie interne, groupés par BU. */}
-      {partenaires.length > 0 && (
-        <div className="card" style={{ marginBottom:24 }}>
-          <div className="section-title" style={{marginTop:0, display:'flex', alignItems:'center', gap:10}}>
-            <span>🤝 Partenaires</span>
-            <span style={{fontSize:'0.72rem',fontWeight:600,color:'var(--muted)'}}>{partenaires.length} {partenaires.length > 1 ? 'partenaires' : 'partenaire'}</span>
-          </div>
-          {partenairesBuEntries.map(({ buId, buName, list }) => (
-            <div key={buId} style={{marginBottom:18}}>
-              <div style={{fontSize:'0.78rem',fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--text-info)',marginBottom:8,display:'flex',alignItems:'center',gap:8}}>
-                <span style={{padding:'2px 8px',borderRadius:4,background:'var(--bg-info)'}}>{buName}</span>
-                <span style={{fontSize:'0.72rem',fontWeight:600,color:'var(--muted)',textTransform:'none',letterSpacing:0}}>{list.length}</span>
-              </div>
-              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill, minmax(220px, 1fr))',gap:8}}>
-                {list.map(p => (
-                  <button
-                    type="button"
-                    key={p.id}
-                    onClick={() => navigate(`/admin/collaborateurs/${p.id}`)}
-                    aria-label={`Voir la fiche de ${p.prenom} ${p.nom}`}
-                    style={{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',background:'var(--white)',borderRadius:10,border:'1px solid var(--lavender)',cursor:'pointer',textAlign:'left',fontFamily:'inherit',transition:'transform 0.15s, box-shadow 0.15s'}}
-                    onMouseOver={e=>{e.currentTarget.style.transform='translateY(-1px)';e.currentTarget.style.boxShadow='var(--shadow-sm)';}}
-                    onMouseOut={e=>{e.currentTarget.style.transform='';e.currentTarget.style.boxShadow='';}}
-                  >
-                    <Avatar prenom={p.prenom} nom={p.nom} photoUrl={p.photo_url} size={32} />
-                    <div style={{minWidth:0,flex:1}}>
-                      <div style={{fontWeight:700,fontSize:'0.82rem',color:'var(--navy)',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{p.prenom} {p.nom}</div>
-                      <div style={{fontSize:'0.68rem',color:'var(--muted)',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{p.email || p.poste}</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
+        <>
+          <div className="card" style={{ marginBottom: 16 }}>
+            <div className="section-title" style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span>👥 Équipe interne</span>
+              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--muted)' }}>{salaries.length} salarié{salaries.length > 1 ? 's' : ''}</span>
             </div>
-          ))}
-        </div>
+            {chartRoots.length ? chartRoots.map(r => <TreeNode key={r.id} c={r} childrenMap={chartChildrenMap} depth={0} navigate={navigate} />) : <p style={{ color: 'var(--muted)' }}>Aucun salarié</p>}
+          </div>
+          {partenaires.length > 0 && (
+            <div className="card" style={{ marginBottom: 24 }}>
+              <div className="section-title" style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>🤝 Partenaires</span>
+                <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--muted)' }}>{partenaires.length} partenaire{partenaires.length > 1 ? 's' : ''} · {partnerBuRoots.length} BU</span>
+              </div>
+              {partnerChartRoots.map(r => <TreeNode key={r.id} c={r} childrenMap={partnerChartChildrenMap} depth={0} navigate={navigate} />)}
+            </div>
+          )}
+        </>
       )}
 
       <Modal open={editOpen} onClose={closeEdit} title="Modifier une relation manager">
