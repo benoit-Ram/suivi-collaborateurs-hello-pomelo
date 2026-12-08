@@ -1059,7 +1059,7 @@ export class NaptaService {
           business_unit_project: r.business_unit_project,
           collaborateur_id: collabKey,
           daily_fees: [] as number[],
-          weeks: [] as { start: string; util: number }[],
+          weeks: [] as { start: string; end: string; util: number }[],
           // Agrégats golden par mois (clé YYYY-MM alignée sur Rapport.jsx).
           // Une ligne finance_reporting arrive déjà par (user × projet × mois),
           // donc en pratique 1 row = 1 bucket mensuel.
@@ -1069,7 +1069,28 @@ export class NaptaService {
       const g = grouped.get(key);
       const fee = Number(r.daily_fee || 0);
       if (fee > 0) g.daily_fees.push(fee);
-      g.weeks.push({ start: r.period_start_date, util: Number(r.util_rate || 0) });
+
+      // Calcul de la fenêtre temporelle couverte par la ligne. Pour une ligne
+      // mensuelle (Period = YYYY-Mnn), la fenêtre est tout le mois (1er au
+      // dernier jour), pas juste "lundi + 4 jours" comme pour l'hebdo.
+      // Sans ça, un assignment synthétique mensuel se retrouve avec
+      // date_fin = YYYY-MM-05 et le front le clampe au bucket mois en perdant
+      // ~80% du CA. Les overrides monthly (ci-dessous) ont leur propre
+      // fenêtre, mais le front filtre d'abord via a.date_debut/a.date_fin.
+      const period = (r as any).period as string | undefined;
+      const mm = period ? period.match(/^(\d{4})-M(\d{2})$/) : null;
+      let periodEnd: string = r.period_start_date;
+      if (mm) {
+        const y = parseInt(mm[1], 10);
+        const mo = parseInt(mm[2], 10);
+        const lastDay = new Date(y, mo, 0).getDate();
+        periodEnd = `${mm[1]}-${mm[2]}-${String(lastDay).padStart(2, '0')}`;
+      } else if (r.period_start_date) {
+        const d = new Date(r.period_start_date);
+        d.setDate(d.getDate() + 4);
+        periodEnd = d.toISOString().slice(0, 10);
+      }
+      g.weeks.push({ start: r.period_start_date, end: periodEnd, util: Number(r.util_rate || 0) });
 
       // Agrège les contributions mensuelles de la ligne. Deux sources :
       //   1. Golden finance_reporting : turnover_planned / workload_planned_days /
@@ -1078,8 +1099,6 @@ export class NaptaService {
       //      approximation jours/CA par mois depuis util_rate × workDays ×
       //      daily_fee pour que le total annuel soit cohérent dans toutes les
       //      granularités, pas seulement en bucket mensuel.
-      const period = (r as any).period as string | undefined;
-      const mm = period ? period.match(/^(\d{4})-M(\d{2})$/) : null;
       const turnover = (r as any).turnover_planned != null ? Number((r as any).turnover_planned) : null;
       const workload = (r as any).workload_planned_days != null ? Number((r as any).workload_planned_days) : null;
       const dailyPlanned = (r as any).daily_fee_planned != null ? Number((r as any).daily_fee_planned) : null;
@@ -1150,13 +1169,12 @@ export class NaptaService {
       const virtualCollab = (typeof g.collaborateur_id === 'string' && g.collaborateur_id.startsWith('napta-'))
         ? virtualCollabsMap.get(g.collaborateur_id) ?? null
         : null;
-      // Assignment : plage = min/max period, util moyen, TJM = premier daily_fee non nul
-      const starts = g.weeks.map(w => w.start).sort();
-      const ends = g.weeks.map(w => {
-        const d = new Date(w.start);
-        d.setDate(d.getDate() + 4);
-        return d.toISOString().slice(0, 10);
-      }).sort();
+      // Assignment : plage = min(period.start) → max(period.end). Pour une
+      // ligne mensuelle, period.end = dernier jour du mois (pas +4 jours).
+      // Le front clampe les buckets sur a.date_debut/a.date_fin : une
+      // date_fin trop courte efface les CA golden hors fenêtre.
+      const starts = g.weeks.map((w: any) => w.start).filter(Boolean).sort();
+      const ends = g.weeks.map((w: any) => w.end).filter(Boolean).sort();
       const dateDebut = starts[0] || null;
       const dateFin = ends[ends.length - 1] || null;
       // Deux familles d'overrides coexistent dans staffing_overrides :
@@ -1164,7 +1182,7 @@ export class NaptaService {
       //   - Mensuel golden : clé "YYYY-MM", valeur = { days, ca, tjm }.
       // Le front (Rapport.jsx) choisit la bonne selon la granularité du bucket.
       const overrides: Record<string, number | { days: number; ca: number; tjm: number | null }> = {};
-      g.weeks.forEach((w: { start: string; util: number }) => {
+      g.weeks.forEach((w: { start: string; end: string; util: number }) => {
         const d = new Date(w.start);
         const wn = Math.ceil(((+d - +new Date(d.getFullYear(), 0, 1)) / 86400000 + 1) / 7);
         overrides[`${d.getFullYear()}-W${String(wn).padStart(2, '0')}`] = Math.min(100, Math.round(w.util * 100));
@@ -1177,7 +1195,7 @@ export class NaptaService {
         };
       }
 
-      const avgUtil = g.weeks.reduce((s: number, w: { util: number }) => s + w.util, 0) / Math.max(1, g.weeks.length);
+      const avgUtil = g.weeks.reduce((s: number, w: { start: string; end: string; util: number }) => s + w.util, 0) / Math.max(1, g.weeks.length);
       // TJM de l'assignment : priorité au daily_fee_planned moyen pondéré par
       // les jours golden (plus juste que le "premier daily_fee non nul" qui
       // tombait sur le TJM d'une seule ligne).
