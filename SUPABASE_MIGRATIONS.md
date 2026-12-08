@@ -4,6 +4,38 @@
 
 Ouvrez votre projet Supabase → **SQL Editor** → **New query**, collez et exécutez :
 
+## Migration v26 — Correction util_rate CSV mensuel Napta
+
+À appliquer UNE SEULE FOIS pour corriger la data CSV déjà importée au format
+mensuel (Period = `2026-M01`). Le parser initial stockait
+`util_rate = staffed_days / 5` en supposant une granularité hebdo, ce qui
+multipliait les jours par ~4.2 dans le Rapport. Fix : recalculer chaque
+util_rate mensuel en divisant par le vrai nombre de jours ouvrés du mois.
+
+**Destructive si relancée** (diviserait à nouveau). À ne lancer qu'une seule
+fois après le déploiement du parser patché.
+
+```sql
+UPDATE public.napta_staffing s
+SET util_rate = s.util_rate * 5.0 / wd.workdays
+FROM (
+  SELECT id,
+    (SELECT COUNT(*)::int
+     FROM generate_series(
+       date_trunc('month', period_start_date)::date,
+       (date_trunc('month', period_start_date) + interval '1 month - 1 day')::date,
+       '1 day'::interval
+     ) d
+     WHERE EXTRACT(dow FROM d) NOT IN (0, 6)) AS workdays
+  FROM public.napta_staffing
+  WHERE period ~ '^\d{4}-M\d{2}$'
+    AND util_rate IS NOT NULL
+    AND period_start_date IS NOT NULL
+) wd
+WHERE s.id = wd.id
+  AND wd.workdays > 0;
+```
+
 ## Migration v25 — Table equipes (IRONMAN, Support, partenaires)
 
 Dimension collab indépendante de la BU : classe les collaborateurs par

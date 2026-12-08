@@ -79,6 +79,18 @@ export class NaptaService {
     return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
   }
 
+  // Jours ouvrés (lun-ven) d'un mois donné. Fériés ignorés pour rester
+  // cohérent avec workDays() du frontend (Rapport.jsx).
+  private workDaysInMonth(year: number, month: number): number {
+    const last = new Date(year, month, 0).getDate();
+    let count = 0;
+    for (let d = 1; d <= last; d++) {
+      const dow = new Date(year, month - 1, d).getDay();
+      if (dow !== 0 && dow !== 6) count++;
+    }
+    return count;
+  }
+
   private detectYear(rows: CsvRow[]): number {
     const periods = rows.map(r => r['Period'] || '').filter(Boolean);
     if (!periods.length) throw new BadRequestException('Aucune période détectée dans le CSV');
@@ -126,14 +138,29 @@ export class NaptaService {
           const email = (r['Email'] || '').toLowerCase().trim();
           const collabId = email ? emailToId.get(email) ?? null : null;
           if (collabId) matched++; else unmatched++;
-          // Normalisation du taux : ancien format (util_rate hebdo) ou nouveau
-          // (Staffed days mensuel). Dans les deux cas on stocke un util_rate
-          // tel que `util_rate * 5` donne le bon nombre de jours sur la période.
+          // Normalisation du taux util_rate (0..1) selon la granularité de la
+          // ligne. L'aval (getSyntheticAssignments) fait avgUtil * 5 pour en
+          // sortir des jours par semaine, puis la vue multiplie par (wd/5).
+          //
+          //   - Hebdo (Period = 2026-W01) : util_rate = staffed_days / 5
+          //     (staffed_days = jours/semaine).
+          //   - Mensuel (Period = 2026-M01) : util_rate = staffed_days /
+          //     workdays_in_month (staffed_days = jours staffés dans le mois).
+          //     Diviser par 5 gonflerait les totaux d'un facteur ~4.2 car
+          //     avgUtil*5 serait traité comme jours/semaine au lieu de taux.
+          //   - Ancien champ "Util. rate (holidays excl.)" : on le prend tel
+          //     quel (déjà un taux 0..1).
           const utilOld = this.parseFrenchNumber(r['Util. rate (holidays excl.)']);
           const staffedDays = this.parseFrenchNumber(r['Staffed days']);
+          const period = r['Period'] || '';
+          const mMonth = period.match(/^(\d{4})-M(\d{2})$/);
           const utilNormalized = utilOld != null
             ? utilOld
-            : (staffedDays != null ? staffedDays / 5 : null);
+            : (staffedDays != null
+                ? (mMonth
+                    ? staffedDays / this.workDaysInMonth(parseInt(mMonth[1], 10), parseInt(mMonth[2], 10))
+                    : staffedDays / 5)
+                : null);
           return {
             import_id: imp.id,
             napta_user_id: r['User ID'] || null,
