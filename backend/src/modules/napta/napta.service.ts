@@ -223,7 +223,17 @@ export class NaptaService {
             daily_fee: dailyFeePlanned ?? this.parseFrenchNumber(r['Daily fee']),
             staffing_type: r['Staffing type'] || r['Billing method'] || null,
             period: r['Period'],
-            period_start_date: this.parseFrenchDate(r['Period start date']) ?? r['Period start date'],
+            // period_start_date : la colonne existe seulement dans l'export
+            // staffing_report (format A/B). Dans finance_reporting (format C)
+            // on la dérive du Period : "2026-M01" → "2026-01-01" ; en secours
+            // on prend Export start date. Garde-fou : la colonne est NOT NULL
+            // en base, donc on retombe sur le 1er janvier de l'année détectée
+            // pour que l'import ne casse pas sur une ligne mal formée.
+            period_start_date: this.parseFrenchDate(r['Period start date'])
+              ?? r['Period start date']
+              ?? (mMonth ? `${mMonth[1]}-${mMonth[2]}-01` : null)
+              ?? this.parseFrenchDate(r['Export start date'])
+              ?? `${year}-01-01`,
             util_rate: utilNormalized,
             collaborateur_id: collabId,
             turnover_planned: turnoverPlanned,
