@@ -4,6 +4,35 @@
 
 Ouvrez votre projet Supabase → **SQL Editor** → **New query**, collez et exécutez :
 
+## Migration v27 — Support du format Napta "finance_reporting" (golden data prévisionnelle)
+
+Ajoute trois colonnes à `napta_staffing` pour accueillir la vraie donnée
+prévisionnelle Napta : `turnover_planned` (CA €), `workload_planned_days`
+(jours) et `daily_fee_planned` (TJM €). Le parser détecte automatiquement
+le format via la présence de "Turnover planned" en en-tête du CSV. Pour les
+anciens exports (staffing_report, IAPI), ces colonnes restent NULL et le
+calcul retombe sur util_rate × daily_fee comme avant. Avec cette data,
+le total CA 2026 du Rapport doit matcher à l'euro près le total officiel
+Napta (ex. 5 553 447,33 € pour 2026).
+
+```sql
+ALTER TABLE public.napta_staffing
+  ADD COLUMN IF NOT EXISTS turnover_planned       numeric(12, 2),
+  ADD COLUMN IF NOT EXISTS workload_planned_days  numeric(6, 2),
+  ADD COLUMN IF NOT EXISTS daily_fee_planned      numeric(10, 2);
+
+COMMENT ON COLUMN public.napta_staffing.turnover_planned IS
+  'CA prévisionnel de la ligne (€). Présent uniquement quand la ligne vient de l''export finance_reporting.';
+COMMENT ON COLUMN public.napta_staffing.workload_planned_days IS
+  'Jours prévus de staffing sur la période (généralement un mois). Golden data du format finance_reporting.';
+COMMENT ON COLUMN public.napta_staffing.daily_fee_planned IS
+  'TJM prévisionnel de la ligne. Peut différer de daily_fee (réel/facturé) selon l''export.';
+```
+
+Après la migration : réimporter le CSV `finance_reporting` dans Paramètres →
+Napta. Les anciens imports ne sont pas enrichis rétroactivement (relancer
+l'import si on veut la golden data pour un historique antérieur).
+
 ## Migration v26 — Correction util_rate CSV mensuel Napta
 
 À appliquer UNE SEULE FOIS pour corriger la data CSV déjà importée au format

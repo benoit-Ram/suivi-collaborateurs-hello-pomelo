@@ -308,6 +308,11 @@ export interface NaptaStaffingTable {
   util_rate: NumericIn | null;
   collaborateur_id: string | null;
   created_at: Generated<Date>;
+  // Format "finance_reporting" (nouveau, déc. 2026) : golden data prévisionnelle.
+  // Null pour les lignes issues du format staffing_report ou de l'IAPI.
+  turnover_planned: NumericIn | null;
+  workload_planned_days: NumericIn | null;
+  daily_fee_planned: NumericIn | null;
 }
 
 export interface BuDirectorsTable {

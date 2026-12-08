@@ -159,6 +159,32 @@ function workDays(fromIso, toIso) {
   return count;
 }
 
+// Jours ouvrés d'un mois entier (YYYY-MM) : sert à normaliser les overrides
+// mensuels Napta quand le bucket du Rapport ne couvre qu'une partie du mois.
+function workDaysOfMonth(monthKey) {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m) return 0;
+  const last = new Date(y, m, 0).getDate();
+  let count = 0;
+  for (let d = 1; d <= last; d++) {
+    const dow = new Date(y, m - 1, d).getDay();
+    if (dow !== 0 && dow !== 6) count++;
+  }
+  return count;
+}
+
+// Fenêtre d'intersection entre un mois YYYY-MM et un intervalle [fromIso, toIso].
+// Retourne null si pas d'intersection, sinon { from, to } en YYYY-MM-DD local.
+function clampMonthToRange(monthKey, fromIso, toIso) {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m) return null;
+  const monthStart = iso(new Date(y, m - 1, 1));
+  const monthEnd = iso(new Date(y, m, 0));
+  const from = monthStart > fromIso ? monthStart : fromIso;
+  const to = monthEnd < toIso ? monthEnd : toIso;
+  return from <= to ? { from, to } : null;
+}
+
 // ─── CALCUL DU RAPPORT ─────────────────────────────────────────────────────────
 
 /**
@@ -259,6 +285,21 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
       parentMap = node.children;
     });
 
+    // Pré-extrait les overrides mensuels Napta (clés YYYY-MM, objet
+    // { days, ca, tjm }). Ces overrides sont la "golden data" du format
+    // finance_reporting : quand ils existent, on consomme leurs CA/jours
+    // directement plutôt que de refaire util_rate × wd × tjm (évite les
+    // approximations de la moyenne annuelle).
+    const monthlyOv = {};
+    if (a.staffing_overrides && typeof a.staffing_overrides === 'object') {
+      for (const [k, v] of Object.entries(a.staffing_overrides)) {
+        if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k) && v && typeof v === 'object') {
+          monthlyOv[k] = v;
+        }
+      }
+    }
+    const hasMonthlyOv = Object.keys(monthlyOv).length > 0;
+
     // Pour chaque bucket, ajoute la contribution à tous les niveaux + grand total
     buckets.forEach(b => {
       const aStart = a.date_debut || b.start;
@@ -267,17 +308,63 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
       const to = aEnd < b.endIso ? aEnd : b.endIso;
       if (from > to) return;
       const wd = workDays(from, to);
-      let effDays = wd * (jpSem / 5);
+
+      let effDays = 0;
+      let effCa = 0;
+      let effTjmSumDays = 0;
+      let effTjmSumVal = 0;
+
+      // 1) Override hebdo historique (format A, Util. rate par semaine)
+      let usedWeekly = false;
       if (a.staffing_overrides && typeof a.staffing_overrides === 'object' && b.key.startsWith(from.slice(0, 4) + '-W')) {
         const ov = a.staffing_overrides[b.key];
-        if (ov !== undefined) effDays = wd * (Number(ov) / 100);
+        if (typeof ov === 'number') {
+          effDays = wd * (ov / 100);
+          effCa = effDays * tjm;
+          if (tjm > 0) { effTjmSumDays = effDays; effTjmSumVal = tjm * effDays; }
+          usedWeekly = true;
+        }
       }
+
+      // 2) Overrides mensuels (format finance_reporting). On prorate chaque
+      //    mois sur l'intersection bucket × mois. Quand le bucket couvre le
+      //    mois entier, le prorata vaut 1 et on garde le CA exact Napta.
+      if (!usedWeekly && hasMonthlyOv) {
+        for (const [monthKey, v] of Object.entries(monthlyOv)) {
+          const clamp = clampMonthToRange(monthKey, from, to);
+          if (!clamp) continue;
+          const wdMonth = workDaysOfMonth(monthKey);
+          if (wdMonth <= 0) continue;
+          const wdInter = workDays(clamp.from, clamp.to);
+          const ratio = wdInter / wdMonth;
+          const days = Number(v.days || 0) * ratio;
+          const ca = Number(v.ca || 0) * ratio;
+          effDays += days;
+          effCa += ca;
+          const rowTjm = v.tjm != null ? Number(v.tjm) : tjm;
+          if (rowTjm > 0 && days > 0) {
+            effTjmSumDays += days;
+            effTjmSumVal += rowTjm * days;
+          }
+        }
+      }
+
+      // 3) Fallback historique (ni semaine ni mois golden) : approxime par
+      //    la moyenne stockée sur l'assignment.
+      if (!usedWeekly && !hasMonthlyOv) {
+        effDays = wd * (jpSem / 5);
+        effCa = effDays * tjm;
+        if (tjm > 0) { effTjmSumDays = effDays; effTjmSumVal = tjm * effDays; }
+      }
+
+      if (effDays === 0 && effCa === 0) return;
+
       const patch = {
         jours_prevus: effDays,
-        ca: effDays * tjm,
+        ca: effCa,
         cout: effDays * cjm,
-        _ca_days: tjm > 0 ? effDays : 0,
-        _tjm_sum: tjm > 0 ? tjm * effDays : 0,
+        _ca_days: effTjmSumDays,
+        _tjm_sum: effTjmSumVal,
       };
       nodes.forEach(n => addToRow(n, b.key, patch));
       // grand totals

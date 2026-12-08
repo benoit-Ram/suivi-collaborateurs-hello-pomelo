@@ -16,16 +16,22 @@ export class NaptaService {
 
   // ─── Parsing CSV Napta ───
   //
-  // Deux formats supportés :
+  // Trois formats supportés :
   //   A. Ancien export "Suivi individuel du staffing" mode Avancé (hebdo) :
   //      - 40 cols, Period = "2026-W01", "Util. rate (holidays excl.)"
-  //   B. Nouveau export Napta (déc. 2026) : granularité mensuelle
+  //   B. Export Napta intermédiaire : granularité mensuelle via "Staffed days"
   //      - 40 cols, Period = "2026-M01", "Staffed days" (jours directement),
   //        Office + "Business Unit (User)" séparés, BOM UTF-8 en tête.
+  //   C. Export "finance_reporting" (déc. 2026) : golden data prévisionnelle.
+  //      - 42 cols, Period = "2026-M01", "Turnover planned",
+  //        "Workload planned (days)", "Daily fee planned". Le total annuel
+  //        Napta se lit directement en sommant Turnover planned.
   //
-  // Les deux arrivent sur le même parseur. Les valeurs sont normalisées pour
-  // que le code aval (qui fait `util_rate * 5`) continue de donner des jours
-  // justes : pour le format mensuel on stocke `util_rate = staffed_days / 5`.
+  // Les trois arrivent sur le même parseur. util_rate reste rempli pour la
+  // rétrocompat de l'affichage ; pour C on stocke aussi les 3 valeurs golden
+  // dans turnover_planned / workload_planned_days / daily_fee_planned,
+  // consommées par getSyntheticAssignments pour construire des overrides
+  // mensuels exacts.
   //
   // Commun : séparateur ';', valeurs quotées, décimales FR "0,5", dates "DD-MM-YYYY".
   private parseCSV(text: string): CsvRow[] {
@@ -112,6 +118,12 @@ export class NaptaService {
     if (!rows.length) throw new BadRequestException('CSV sans ligne de données');
     const year = this.detectYear(rows);
 
+    // Détecte le format finance_reporting (export Napta avec Turnover/Workload/
+    // Daily fee planned par ligne mensuelle). Présence d'au moins un en-tête
+    // discriminant sur la 1re ligne de data = format C.
+    const isFinanceReporting = Object.prototype.hasOwnProperty.call(rows[0], 'Turnover planned')
+      || Object.prototype.hasOwnProperty.call(rows[0], 'Workload planned (days)');
+
     // Lookup email → collaborateur_id (pour le matching local)
     const collabs = await this.dbSvc.db
       .selectFrom('collaborateurs')
@@ -150,45 +162,73 @@ export class NaptaService {
           //     avgUtil*5 serait traité comme jours/semaine au lieu de taux.
           //   - Ancien champ "Util. rate (holidays excl.)" : on le prend tel
           //     quel (déjà un taux 0..1).
-          const utilOld = this.parseFrenchNumber(r['Util. rate (holidays excl.)']);
-          const staffedDays = this.parseFrenchNumber(r['Staffed days']);
           const period = r['Period'] || '';
           const mMonth = period.match(/^(\d{4})-M(\d{2})$/);
-          const utilNormalized = utilOld != null
-            ? utilOld
-            : (staffedDays != null
-                ? (mMonth
-                    ? staffedDays / this.workDaysInMonth(parseInt(mMonth[1], 10), parseInt(mMonth[2], 10))
-                    : staffedDays / 5)
-                : null);
+
+          // Golden data finance_reporting (format C) : les 3 valeurs sont
+          // données directement par Napta à la granularité mois × user × projet.
+          const turnoverPlanned = isFinanceReporting
+            ? this.parseFrenchNumber(r['Turnover planned'])
+            : null;
+          const workloadPlannedDays = isFinanceReporting
+            ? this.parseFrenchNumber(r['Workload planned (days)'])
+            : null;
+          const dailyFeePlanned = isFinanceReporting
+            ? this.parseFrenchNumber(r['Daily fee planned'])
+            : null;
+
+          // util_rate reste rempli pour la rétrocompat de l'affichage.
+          // Priorité : workload_planned_days (mensuel) > Util. rate (hebdo) > Staffed days.
+          const utilOld = this.parseFrenchNumber(r['Util. rate (holidays excl.)']);
+          const staffedDays = this.parseFrenchNumber(r['Staffed days']);
+          let utilNormalized: number | null = null;
+          if (workloadPlannedDays != null && mMonth) {
+            const wd = this.workDaysInMonth(parseInt(mMonth[1], 10), parseInt(mMonth[2], 10));
+            utilNormalized = wd > 0 ? workloadPlannedDays / wd : null;
+          } else if (utilOld != null) {
+            utilNormalized = utilOld;
+          } else if (staffedDays != null) {
+            utilNormalized = mMonth
+              ? staffedDays / this.workDaysInMonth(parseInt(mMonth[1], 10), parseInt(mMonth[2], 10))
+              : staffedDays / 5;
+          }
+
+          // Dans le format finance_reporting, "Business Unit" désigne la BU du
+          // user (pas du projet). On retombe sur elle à défaut d'une colonne
+          // dédiée projet. "Office" existe aussi dans ce format.
+          const buProject = (r['Business Unit (Project)'] && r['Business Unit (Project)'] !== 'N/A' ? r['Business Unit (Project)'] : null)
+            || (r['Business Unit'] && r['Business Unit'] !== 'N/A' ? r['Business Unit'] : null)
+            || (r['Office'] && r['Office'] !== 'N/A' ? r['Office'] : null);
+
           return {
             import_id: imp.id,
             napta_user_id: r['User ID'] || null,
             email: r['Email'] || null,
-            first_name: r['First Name'] || null,
-            last_name: r['Last Name'] || null,
+            first_name: r['First Name'] || r['First name'] || null,
+            last_name: r['Last Name'] || r['Last name'] || null,
             position: r['Position'] || null,
             napta_project_id: r['Project ID'] || null,
             project: r['Project'] && r['Project'] !== 'N/A' ? r['Project'] : null,
             client: r['Client'] || null,
             project_status: r['Project status'] || null,
             project_category: r['Project category'] || null,
-            // BU du projet d'abord (vraie BU métier du projet). Si elle est "N/A"
-            // ou vide (typique pour les projets où les partenaires sont staffés),
-            // on retombe sur l'Office du collab (Thor/Deadpool/Hancock/Hulk pour
-            // les partenaires, TECH/BU truc pour les salariés) : ça donne au
-            // filtre BU du Rapport un classement utile même sans BU projet.
-            business_unit_project: (r['Business Unit (Project)'] && r['Business Unit (Project)'] !== 'N/A' ? r['Business Unit (Project)'] : null)
-              || (r['Office'] && r['Office'] !== 'N/A' ? r['Office'] : null),
+            business_unit_project: buProject,
             assignment_title: r['Assignment Title'] || null,
-            staffing_start_date: this.parseFrenchDate(r['Staffing period start date']),
-            staffing_end_date: this.parseFrenchDate(r['Staffing period end date']),
-            daily_fee: this.parseFrenchNumber(r['Daily fee']),
-            staffing_type: r['Staffing type'] || null,
+            // Le format finance_reporting fournit "Export start date" / "Export end date"
+            // au lieu de "Staffing period start date / end date".
+            staffing_start_date: this.parseFrenchDate(r['Staffing period start date'] || r['Export start date']),
+            staffing_end_date: this.parseFrenchDate(r['Staffing period end date'] || r['Export end date']),
+            // daily_fee : priorité au daily_fee_planned en format C (TJM
+            // vendu), fallback sur l'ancien champ "Daily fee".
+            daily_fee: dailyFeePlanned ?? this.parseFrenchNumber(r['Daily fee']),
+            staffing_type: r['Staffing type'] || r['Billing method'] || null,
             period: r['Period'],
             period_start_date: this.parseFrenchDate(r['Period start date']) ?? r['Period start date'],
             util_rate: utilNormalized,
             collaborateur_id: collabId,
+            turnover_planned: turnoverPlanned,
+            workload_planned_days: workloadPlannedDays,
+            daily_fee_planned: dailyFeePlanned,
           };
         });
         await trx.insertInto('napta_staffing').values(chunk as any).execute();
@@ -979,12 +1019,33 @@ export class NaptaService {
           collaborateur_id: r.collaborateur_id,
           daily_fees: [] as number[],
           weeks: [] as { start: string; util: number }[],
+          // Agrégats golden par mois (clé YYYY-MM alignée sur Rapport.jsx).
+          // Une ligne finance_reporting arrive déjà par (user × projet × mois),
+          // donc en pratique 1 row = 1 bucket mensuel.
+          monthly: new Map<string, { days: number; ca: number; tjm: number | null }>(),
         });
       }
       const g = grouped.get(key);
       const fee = Number(r.daily_fee || 0);
       if (fee > 0) g.daily_fees.push(fee);
       g.weeks.push({ start: r.period_start_date, util: Number(r.util_rate || 0) });
+
+      // Agrège les champs golden pour le mois correspondant si disponibles.
+      // Period Napta "2026-M01" devient clé bucket "2026-01" (ex. b.key généré
+      // par Rapport.jsx en granularité "mois").
+      const period = (r as any).period as string | undefined;
+      const mm = period ? period.match(/^(\d{4})-M(\d{2})$/) : null;
+      const turnover = (r as any).turnover_planned != null ? Number((r as any).turnover_planned) : null;
+      const workload = (r as any).workload_planned_days != null ? Number((r as any).workload_planned_days) : null;
+      const dailyPlanned = (r as any).daily_fee_planned != null ? Number((r as any).daily_fee_planned) : null;
+      if (mm && (turnover != null || workload != null)) {
+        const monthKey = `${mm[1]}-${mm[2]}`;
+        const existing = g.monthly.get(monthKey) || { days: 0, ca: 0, tjm: null as number | null };
+        if (workload != null) existing.days += workload;
+        if (turnover != null) existing.ca += turnover;
+        if (dailyPlanned != null && dailyPlanned > 0) existing.tjm = dailyPlanned;
+        g.monthly.set(monthKey, existing);
+      }
     }
 
     // Construit des assignments et missions synthétiques
@@ -1021,14 +1082,39 @@ export class NaptaService {
       }).sort();
       const dateDebut = starts[0] || null;
       const dateFin = ends[ends.length - 1] || null;
-      // Sous-forme d'overrides hebdo : {weekKey: util% 0..100}
-      const overrides: Record<string, number> = {};
-      g.weeks.forEach(w => {
+      // Deux familles d'overrides coexistent dans staffing_overrides :
+      //   - Hebdo : clé "YYYY-Www", valeur = util% (0..100, number).
+      //   - Mensuel golden : clé "YYYY-MM", valeur = { days, ca, tjm }.
+      // Le front (Rapport.jsx) choisit la bonne selon la granularité du bucket.
+      const overrides: Record<string, number | { days: number; ca: number; tjm: number | null }> = {};
+      g.weeks.forEach((w: { start: string; util: number }) => {
         const d = new Date(w.start);
         const wn = Math.ceil(((+d - +new Date(d.getFullYear(), 0, 1)) / 86400000 + 1) / 7);
         overrides[`${d.getFullYear()}-W${String(wn).padStart(2, '0')}`] = Math.min(100, Math.round(w.util * 100));
       });
+      for (const [monthKey, v] of g.monthly.entries()) {
+        overrides[monthKey] = {
+          days: Math.round(v.days * 100) / 100,
+          ca: Math.round(v.ca * 100) / 100,
+          tjm: v.tjm != null ? Math.round(v.tjm * 100) / 100 : null,
+        };
+      }
+
       const avgUtil = g.weeks.reduce((s: number, w: { util: number }) => s + w.util, 0) / Math.max(1, g.weeks.length);
+      // TJM de l'assignment : priorité au daily_fee_planned moyen pondéré par
+      // les jours golden (plus juste que le "premier daily_fee non nul" qui
+      // tombait sur le TJM d'une seule ligne).
+      let tjmAssignment: number | null = null;
+      let tjmSumDays = 0;
+      let tjmSumVal = 0;
+      for (const v of g.monthly.values()) {
+        if (v.tjm != null && v.tjm > 0 && v.days > 0) {
+          tjmSumDays += v.days;
+          tjmSumVal += v.tjm * v.days;
+        }
+      }
+      if (tjmSumDays > 0) tjmAssignment = Math.round((tjmSumVal / tjmSumDays) * 100) / 100;
+      if (tjmAssignment == null) tjmAssignment = g.daily_fees[0] || null;
       assignments.push({
         id: 'napta:' + g.project_key + ':' + g.collaborateur_id,
         mission_id: mission.id,
@@ -1037,7 +1123,7 @@ export class NaptaService {
         date_fin: dateFin,
         taux_staffing: Math.round(Math.min(1, avgUtil) * 100),
         jours_par_semaine: Math.round(avgUtil * 5 * 10) / 10,
-        tjm: g.daily_fees[0] || null,
+        tjm: tjmAssignment,
         statut: 'actif',
         staffing_overrides: overrides,
         source: 'napta',
