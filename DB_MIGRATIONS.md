@@ -1,8 +1,21 @@
-# Migrations Supabase
+# Migrations base de données
 
-## À exécuter dans le SQL Editor de Supabase
+Liste des migrations SQL à appliquer manuellement en prod (DigitalOcean
+Managed PostgreSQL). Les fichiers sources sont dans `backend/db/init/` et
+sont rejoués en entier sur un stack neuf (init container Docker) ; en prod
+existante, on applique uniquement le DDL indiqué ci-dessous via `psql` sur
+le droplet.
 
-Ouvrez votre projet Supabase → **SQL Editor** → **New query**, collez et exécutez :
+## À exécuter en prod
+
+Depuis le droplet `hp-suivi-collaborateurs`, lancer `psql` connecté à la
+Managed DB (le backend a déjà les credentials via `DATABASE_URL`) :
+
+```bash
+docker exec -i --user root hp-backend sh -c 'apk add --no-cache postgresql17-client >/dev/null 2>&1; psql "$DATABASE_URL"' <<'EOF'
+-- coller ici le SQL de la migration à appliquer
+EOF
+```
 
 ## Migration v27 — Support du format Napta "finance_reporting" (golden data prévisionnelle)
 

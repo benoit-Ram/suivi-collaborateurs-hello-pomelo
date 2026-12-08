@@ -8,7 +8,7 @@ Application RH interne de suivi des collaborateurs pour Hello Pomelo. Gestion de
 
 - **Frontend** : React 19 + Vite 8, React Router 7, CSS vanilla avec variables (pas de framework CSS)
 - **Backend** : NestJS 11 + TypeScript, API REST préfixée `/api`
-- **Base de données** : Supabase (PostgreSQL) — client JS `@supabase/supabase-js`
+- **Base de données** : PostgreSQL managé DigitalOcean, via `DATABASE_URL` + Kysely (query builder typé). Les schémas sont dans `backend/db/init/*.sql`, types Kysely dans `backend/src/config/database.types.ts`.
 - **Auth** : Google OAuth 2.0 (Sign-In with Google), rôles admin/super_admin/collab, session localStorage
 - **Super admin** : `benoit@hello-pomelo.com` (permanent), peut gérer les rôles admin dans Paramètres
 - **Impersonation admin** : `/collab?impersonate=<id>` (réservé aux admins)
@@ -17,7 +17,10 @@ Application RH interne de suivi des collaborateurs pour Hello Pomelo. Gestion de
 
 ```
 backend/src/
-  config/supabase.service.ts     # Client Supabase (singleton injectable)
+  config/
+    database.service.ts          # Pool pg + Kysely (singleton injectable)
+    database.module.ts           # Module global DatabaseModule
+    database.types.ts            # Types Kysely (schéma Postgres 1:1)
   modules/
     collaborateurs/              # CRUD collaborateurs + relations
     objectifs/                   # CRUD objectifs individuels
@@ -53,8 +56,9 @@ npm run build:backend    # Compile TS → dist/
 ## Variables d'environnement (backend/.env)
 
 ```
-SUPABASE_URL=https://xxx.supabase.co
-SUPABASE_KEY=<clé publique>
+DATABASE_URL=postgres://user:pass@host:25060/suivi_collaborateurs?sslmode=require
+DB_POOL_MAX=10                       # optionnel, défaut 10
+DB_SSL=true                          # false en local Docker, true en prod DO
 PORT=4000
 FRONTEND_URL=http://localhost:3000   # Pour CORS
 
@@ -66,16 +70,20 @@ NAPTA_CLIENT_SECRET=<client_secret IAPI>
 NAPTA_SYNC_ENABLED=false             # true pour activer le cron quotidien
 ```
 
+En prod, ces secrets sont injectés via Infisical (jamais commités). La prod
+tourne sur un droplet DigitalOcean avec DB Managed PostgreSQL séparée.
+
 ## Conventions de code
 
 ### Backend
 
 - Chaque module = `controller.ts` + `service.ts` + `module.ts`
-- Les services utilisent `this.supabase.db.from('table')` pour les requêtes
+- Les services injectent `DatabaseService` et accèdent au query builder via `this.dbSvc.db.selectFrom('table')...` (Kysely, typé par `database.types.ts`)
 - `findOne` retourne **404** (NOT_FOUND), les erreurs de validation retournent **400** (BAD_REQUEST)
-- Les `update` utilisent `.select().single()` pour retourner l'objet mis à jour
-- Les filtres `findAll` passent par `@Query()` et sont appliqués avec `.eq(key, val)`
+- Les updates utilisent `.returningAll().executeTakeFirst()` pour récupérer l'objet mis à jour
+- Les filtres `findAll` passent par `@Query()` et sont appliqués via `.where(key, '=', val)`
 - Les DTOs sont typés `any` (pas de validation class-validator pour l'instant)
+- Les migrations SQL vivent dans `backend/db/init/NN_description.sql`, numérotées en séquence, et sont documentées dans `DB_MIGRATIONS.md` à la racine quand elles doivent être appliquées en prod
 
 ### Frontend
 
@@ -120,7 +128,7 @@ Tables principales : `collaborateurs`, `objectifs`, `points_suivi`, `absences`, 
 - Les `points_suivi` ont une contrainte d'unicité : un seul point mensuel par collaborateur par mois
 - Les questions d'entretien sont stockées dans `settings` sous les clés `questions_manager` et `questions_collab`
 - Les objectifs d'équipe sont stockés dans `settings` sous les clés `team_objectifs_<nom_equipe>`
-- Les migrations sont documentées dans `SUPABASE_MIGRATIONS.md`
+- Les migrations à appliquer manuellement en prod sont documentées dans `DB_MIGRATIONS.md`
 
 ## Points d'attention
 
