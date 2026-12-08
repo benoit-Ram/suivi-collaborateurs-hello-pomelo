@@ -853,6 +853,140 @@ export class NaptaService {
   }
 
   /**
+   * Fusionne les missions doublon créées par un ancien materialize :
+   * missions au même nom normalisé où une seule a un id_externe Napta.
+   * Pour chaque groupe on garde la mission avec id_externe (ou la plus
+   * ancienne si aucune n'en a), et on migre les assignments des autres
+   * vers elle. Si l'assignment à migrer collisionne avec un existant
+   * sur (mission_id, collaborateur_id), on merge : dates min/max, taux
+   * max, overrides fusionnés (priorité Napta golden : plus récente écrit),
+   * puis on supprime l'orphelin et ses time_entries sont redirigées.
+   */
+  async dedupeDuplicateMissions(dryRun: boolean): Promise<any> {
+    const db = this.dbSvc.db;
+
+    const missions: any[] = await db.selectFrom('missions')
+      .select(['id', 'nom', 'id_externe', 'created_at'])
+      .execute();
+
+    const groups = new Map<string, any[]>();
+    for (const m of missions) {
+      if (!m.nom) continue;
+      const key = m.nom.toLowerCase().trim();
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(m);
+    }
+
+    const plan: any = {
+      duplicate_groups: 0,
+      missions_kept: [] as any[],
+      missions_removed: [] as any[],
+      assignments_moved: 0,
+      assignments_merged: 0,
+      time_entries_redirected: 0,
+    };
+
+    for (const [key, group] of groups.entries()) {
+      if (group.length < 2) continue;
+      plan.duplicate_groups++;
+
+      // Garde celle avec id_externe non null (prio), sinon la plus ancienne.
+      const withExt = group.filter(m => !!m.id_externe);
+      const keep = withExt.length > 0
+        ? withExt.sort((a, b) => (a.created_at > b.created_at ? 1 : -1))[0]
+        : group.slice().sort((a, b) => (a.created_at > b.created_at ? 1 : -1))[0];
+      const toRemove = group.filter(m => m.id !== keep.id);
+
+      plan.missions_kept.push({ id: keep.id, nom: keep.nom, id_externe: keep.id_externe });
+
+      for (const dupe of toRemove) {
+        const removed: any = { id: dupe.id, nom: dupe.nom, id_externe: dupe.id_externe, assignments_moved: 0, assignments_merged: 0, time_entries_redirected: 0 };
+
+        const dupeAssignments: any[] = await db.selectFrom('assignments')
+          .selectAll()
+          .where('mission_id', '=', dupe.id)
+          .execute();
+
+        for (const a of dupeAssignments) {
+          // Collision possible : un assignment existe déjà sur (keep.id, collab)
+          const collision: any = await db.selectFrom('assignments')
+            .selectAll()
+            .where('mission_id', '=', keep.id)
+            .where('collaborateur_id', '=', a.collaborateur_id)
+            .executeTakeFirst();
+
+          if (!collision) {
+            // Simple déplacement
+            if (!dryRun) {
+              await db.updateTable('assignments')
+                .set({ mission_id: keep.id } as any)
+                .where('id', '=', a.id)
+                .execute();
+            }
+            removed.assignments_moved++;
+            plan.assignments_moved++;
+          } else {
+            // Merge : dates min/max, taux max, overrides fusionnés
+            const mergedStart = a.date_debut && collision.date_debut
+              ? (a.date_debut < collision.date_debut ? a.date_debut : collision.date_debut)
+              : (a.date_debut || collision.date_debut);
+            const mergedEnd = a.date_fin && collision.date_fin
+              ? (a.date_fin > collision.date_fin ? a.date_fin : collision.date_fin)
+              : (a.date_fin || collision.date_fin);
+            const mergedTaux = Math.max(Number(a.taux_staffing || 0), Number(collision.taux_staffing || 0));
+            const mergedTjm = collision.tjm ?? a.tjm;
+
+            const ovA = (a.staffing_overrides && typeof a.staffing_overrides === 'object') ? a.staffing_overrides as Record<string, any> : {};
+            const ovB = (collision.staffing_overrides && typeof collision.staffing_overrides === 'object') ? collision.staffing_overrides as Record<string, any> : {};
+            const merged: Record<string, any> = { ...ovA };
+            for (const [k, v] of Object.entries(ovB)) {
+              // La valeur du gardé (post-materialize avec golden) l'emporte,
+              // sauf si l'orphelin a manual:true sur cette clé.
+              const prev = merged[k];
+              if (prev && typeof prev === 'object' && (prev as any).manual === true) continue;
+              merged[k] = v;
+            }
+
+            if (!dryRun) {
+              // Redirige time_entries de l'orphelin vers le gardé.
+              const teUpdate: any = await db.updateTable('time_entries' as any)
+                .set({ assignment_id: collision.id } as any)
+                .where('assignment_id' as any, '=', a.id)
+                .executeTakeFirst();
+              removed.time_entries_redirected += Number((teUpdate?.numUpdatedRows ?? 0n) || 0);
+
+              await db.updateTable('assignments')
+                .set({
+                  date_debut: mergedStart,
+                  date_fin: mergedEnd,
+                  taux_staffing: mergedTaux,
+                  tjm: mergedTjm,
+                  staffing_overrides: merged as any,
+                } as any)
+                .where('id', '=', collision.id)
+                .execute();
+
+              await db.deleteFrom('assignments').where('id', '=', a.id).execute();
+            }
+            removed.assignments_merged++;
+            plan.assignments_merged++;
+          }
+        }
+
+        // Supprime la mission orpheline (ses assignments sont tous migrés)
+        if (!dryRun) {
+          await db.deleteFrom('missions').where('id', '=', dupe.id).execute();
+        }
+        plan.missions_removed.push(removed);
+        plan.time_entries_redirected += removed.time_entries_redirected;
+      }
+    }
+
+    this.logger.log(`Dedupe (${dryRun ? 'dry' : 'exec'}) : ${plan.duplicate_groups} groupes, ${plan.missions_removed.length} missions supprimées, ${plan.assignments_moved} déplacés, ${plan.assignments_merged} mergés`);
+    return { ...plan, dry_run: dryRun };
+  }
+
+  /**
    * Cron de matérialisation Napta — tous les jours à 3h du matin heure Paris.
    * Ré-exécute materializeToNative() pour l'année courante : les nouveaux
    * imports CSV faits par l'admin la veille sont automatiquement convertis en

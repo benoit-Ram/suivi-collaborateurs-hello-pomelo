@@ -38,6 +38,16 @@ export class NaptaController {
     return this.svc.materializeToNative(year, !!body?.dry_run);
   }
 
+  // Nettoyage des doublons de missions crees par un ancien materialize :
+  // deux missions au meme nom (une avec id_externe Napta, une sans). Fusionne
+  // les assignments vers la mission avec id_externe et supprime l'autre.
+  // Mode dry_run par defaut pour voir ce qui va bouger.
+  @Post('dedupe-missions')
+  @HttpCode(200)
+  dedupeMissions(@Body() body: { dry_run?: boolean }) {
+    return this.svc.dedupeDuplicateMissions(!!body?.dry_run);
+  }
+
   // ─── Sync IAPI Napta (remplace progressivement l'upload CSV) ───
   // Appel manuel (admin uniquement) : POST /napta/sync { start, end, dry_run }
   // Le cron quotidien (opt-in via NAPTA_SYNC_ENABLED) fait la même chose
