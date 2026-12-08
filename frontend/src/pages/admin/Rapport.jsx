@@ -472,7 +472,6 @@ export default function Rapport() {
   const [virtualCollabs, setVirtualCollabs] = useState([]);
   // Ligne secondaire (filtres + colonnes) repliable pour alléger la vue
   // par défaut. Rouvre quand un filtre est actif pour qu'il reste visible.
-  const [showMore, setShowMore] = useState(false);
   const hasAnyFilter = filters.bu_ids.length > 0 || filters.equipe_ids.length > 0 || filters.category_ids.length > 0;
 
   // Vue "Staffing individuel" force le mode consultant.
@@ -620,24 +619,26 @@ export default function Rapport() {
         ))}
       </div>
 
-      {/* Toolbar filtres : ligne principale toujours visible (période +
-          granularité + mode), seconde ligne (filtres + colonnes) repliable. */}
+      {/* Toolbar filtres : tout visible en permanence, groupé en 3 lignes
+          sémantiques (période / affichage / filtres). Les MultiSelect sont
+          dépliables au clic. */}
       <div className="card" style={{ padding: 10, marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {/* Ligne principale : tout sur une seule ligne qui wrap si trop étroit */}
+        {/* Ligne 1 : Période */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <Label>Période</Label>
           {PRESETS.map(p => <Chip key={p.key} active={preset === p.key} onClick={() => applyPreset(p.key)}>{p.label}</Chip>)}
           <input type="date" value={range.from} onChange={e => { setPreset(''); setRange(r => ({ ...r, from: e.target.value })); }} style={inputDate} />
           <span style={{ color: 'var(--muted)', fontSize: '0.7rem' }}>→</span>
           <input type="date" value={range.to} onChange={e => { setPreset(''); setRange(r => ({ ...r, to: e.target.value })); }} style={inputDate} />
+        </div>
 
-          <span style={{ width: 1, height: 18, background: 'var(--lavender)', margin: '0 4px' }} />
-
+        {/* Ligne 2 : Affichage (granularité + groupe + colonnes) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--lavender)' }}>
           <Label>Granu.</Label>
           <Segment>
             {GRANULARITES.map(g => <SegBtn key={g.key} active={gran === g.key} onClick={() => setGran(g.key)}>{g.label}</SegBtn>)}
           </Segment>
-
+          <span style={{ width: 1, height: 18, background: 'var(--lavender)', margin: '0 4px' }} />
           <Label>Groupe</Label>
           <Segment>
             {MODES.map(m => (
@@ -646,34 +647,22 @@ export default function Rapport() {
                 onClick={() => setMode(m.key)}>{m.icon} {m.label}</SegBtn>
             ))}
           </Segment>
-
-          <button onClick={() => setShowMore(v => !v)}
-            style={{
-              marginLeft: 'auto', padding: '4px 10px', borderRadius: 6, border: '1px solid var(--lavender)',
-              background: (showMore || hasAnyFilter) ? 'var(--bg-info)' : 'var(--white)',
-              color: 'var(--navy)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
-              display: 'inline-flex', alignItems: 'center', gap: 4,
-            }}
-            title={showMore ? 'Masquer filtres et colonnes' : 'Afficher filtres et colonnes'}>
-            {showMore ? '▴' : '▾'} Filtres{hasAnyFilter ? ` · ${filters.bu_ids.length + filters.equipe_ids.length + filters.category_ids.length}` : ''}
-          </button>
+          <span style={{ width: 1, height: 18, background: 'var(--lavender)', margin: '0 4px' }} />
+          <Label>Colonnes</Label>
+          {COLS.map(col => <Chip key={col.key} active={selectedCols.has(col.key)} onClick={() => toggleCol(col.key)}>{selectedCols.has(col.key) ? '✓ ' : ''}{col.label}</Chip>)}
         </div>
 
-        {showMore && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--lavender)' }}>
-            <Label>Filtres</Label>
-            <MultiSelectFilter label="BU" selected={filters.bu_ids} onChange={v => setFilters(f => ({ ...f, bu_ids: v }))} options={bus.map(b => ({ v: b.id, l: b.nom }))} />
-            <MultiSelectFilter label="Équipe" selected={filters.equipe_ids} onChange={v => setFilters(f => ({ ...f, equipe_ids: v }))} options={equipes.map(e => ({ v: e.id, l: e.nom }))} />
-            <MultiSelectFilter label="Cat." selected={filters.category_ids} onChange={v => setFilters(f => ({ ...f, category_ids: v }))} options={categories.map(c => ({ v: c.id, l: c.nom }))} />
-            {hasAnyFilter && (
-              <button onClick={() => setFilters({ bu_ids: [], category_ids: [], equipe_ids: [] })}
-                style={{ padding: '4px 8px', border: 'none', background: 'var(--bg-info)', color: 'var(--text-info)', borderRadius: 6, fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>× Reset</button>
-            )}
-            <span style={{ width: 1, height: 18, background: 'var(--lavender)', margin: '0 4px' }} />
-            <Label>Colonnes</Label>
-            {COLS.map(col => <Chip key={col.key} active={selectedCols.has(col.key)} onClick={() => toggleCol(col.key)}>{selectedCols.has(col.key) ? '✓ ' : ''}{col.label}</Chip>)}
-          </div>
-        )}
+        {/* Ligne 3 : Filtres (BU, Équipe, Catégorie) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--lavender)' }}>
+          <Label>Filtres</Label>
+          <MultiSelectFilter label="BU" selected={filters.bu_ids} onChange={v => setFilters(f => ({ ...f, bu_ids: v }))} options={bus.map(b => ({ v: b.id, l: b.nom }))} />
+          <MultiSelectFilter label="Équipe" selected={filters.equipe_ids} onChange={v => setFilters(f => ({ ...f, equipe_ids: v }))} options={equipes.map(e => ({ v: e.id, l: e.nom }))} />
+          <MultiSelectFilter label="Cat." selected={filters.category_ids} onChange={v => setFilters(f => ({ ...f, category_ids: v }))} options={categories.map(c => ({ v: c.id, l: c.nom }))} />
+          {hasAnyFilter && (
+            <button onClick={() => setFilters({ bu_ids: [], category_ids: [], equipe_ids: [] })}
+              style={{ padding: '4px 8px', border: 'none', background: 'var(--bg-info)', color: 'var(--text-info)', borderRadius: 6, fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>× Reset</button>
+          )}
+        </div>
       </div>
 
       {/* Totaux : cartes compactes */}
