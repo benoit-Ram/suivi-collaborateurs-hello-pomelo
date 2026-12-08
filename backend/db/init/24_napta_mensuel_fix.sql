@@ -29,7 +29,7 @@ FROM (
      ) d
      WHERE EXTRACT(dow FROM d) NOT IN (0, 6)) AS workdays
   FROM public.napta_staffing
-  WHERE period ~ '^\d{4}-M\d{2}$'
+  WHERE period ~ '^[0-9]{4}-M[0-9]{2}$'
     AND util_rate IS NOT NULL
     AND period_start_date IS NOT NULL
 ) wd
