@@ -54,13 +54,12 @@ const fmtEur = (v) => {
 };
 const fmtEurLong = (v) => Math.round(v).toLocaleString('fr-FR') + ' €';
 
-// Coût et Marge sont retirés pour le moment : les lignes Napta n'ont pas
-// de CJM côté source, les marges étaient donc toujours égales au CA et
-// prêtaient à confusion. On garde les CA et le TJM moyen seulement.
+// Jours validés et TJM moyen retirés : la data "validé par le collab" n'est
+// pas encore fiable sur tout le périmètre, et le TJM moyen se recalcule
+// facilement (CA / jours). Coût et Marge restent out jusqu'à ce que les
+// lignes Napta portent un CJM.
 const COLS = [
   { key: 'jours_prevus', label: 'Jours prévus', fmt: (v) => v.toFixed(1) + 'j', fmtTotal: (v) => v.toFixed(1) + 'j', default: true },
-  { key: 'jours_valides', label: 'Jours validés', fmt: (v) => v.toFixed(1) + 'j', fmtTotal: (v) => v.toFixed(1) + 'j', default: true },
-  { key: 'tjm', label: 'TJM moyen', fmt: (v) => Math.round(v) + '€', fmtTotal: (v) => Math.round(v) + ' €', default: true },
   { key: 'ca', label: 'CA', fmt: fmtEur, fmtTotal: fmtEurLong, default: true },
 ];
 
@@ -403,6 +402,48 @@ function computeReport({ mode, buckets, assignments, timeEntries, missions, coll
 
 // ─── COMPOSANT ─────────────────────────────────────────────────────────────────
 
+// ─── BOUTONS COMPACTS DE LA TOOLBAR ────────────────────────────────────────────
+
+// Label de section (petit, muted, aligné)
+function Label({ children }) {
+  return (
+    <span style={{ fontSize: '0.64rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
+      {children}
+    </span>
+  );
+}
+
+// Chip pour preset ou choix colonne : pilule bord lavande, remplie en rose actif
+function Chip({ active, onClick, children }) {
+  return (
+    <button onClick={onClick} style={{
+      padding: '3px 9px', borderRadius: 14,
+      border: '1px solid ' + (active ? 'var(--pink)' : 'var(--lavender)'),
+      background: active ? 'var(--pink)' : 'var(--white)',
+      color: active ? '#fff' : 'var(--navy)',
+      fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
+    }}>{children}</button>
+  );
+}
+
+// Groupe segmenté compact (granularité / mode)
+function Segment({ children }) {
+  return <div style={{ display: 'inline-flex', gap: 1, padding: 1, background: 'var(--offwhite)', borderRadius: 6 }}>{children}</div>;
+}
+function SegBtn({ active, disabled, onClick, children }) {
+  return (
+    <button disabled={disabled} onClick={onClick} style={{
+      padding: '3px 9px', borderRadius: 5, border: 'none',
+      background: active ? 'var(--pink)' : 'transparent',
+      color: active ? '#fff' : 'var(--navy)',
+      fontSize: '0.68rem', fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.3 : 1,
+      fontFamily: 'inherit', whiteSpace: 'nowrap',
+    }}>{children}</button>
+  );
+}
+
+const inputDate = { padding: '3px 6px', border: '1px solid var(--lavender)', borderRadius: 5, fontFamily: 'inherit', fontSize: '0.72rem' };
+
 export default function Rapport() {
   const { collabs } = useData();
   const { isAdmin } = useAuth();
@@ -425,6 +466,14 @@ export default function Rapport() {
   const [assignments, setAssignments] = useState(null);
   const [timeEntries, setTimeEntries] = useState([]);
   const [loading, setLoading] = useState(false);
+  // Collabs virtuels Napta : users présents dans Napta non matchés à un collab
+  // local. Mergés avec `collabs` pour que leur CA remonte dans le Rapport et
+  // que le total égale le total Napta.
+  const [virtualCollabs, setVirtualCollabs] = useState([]);
+  // Ligne secondaire (filtres + colonnes) repliable pour alléger la vue
+  // par défaut. Rouvre quand un filtre est actif pour qu'il reste visible.
+  const [showMore, setShowMore] = useState(false);
+  const hasAnyFilter = filters.bu_ids.length > 0 || filters.equipe_ids.length > 0 || filters.category_ids.length > 0;
 
   // Vue "Staffing individuel" force le mode consultant.
   useEffect(() => {
@@ -491,6 +540,15 @@ export default function Rapport() {
         const d1 = x.date_fin || '9999-12-31';
         return d0 <= range.to && d1 >= range.from;
       });
+      // Collabs virtuels portés par les assignments synth (users Napta non
+      // matchés à un collab local). Dédup par id.
+      const virt = new Map();
+      synthAssignments.forEach(sa => {
+        if (sa.collab_virtuel && sa.collab_virtuel.id && !virt.has(sa.collab_virtuel.id)) {
+          virt.set(sa.collab_virtuel.id, sa.collab_virtuel);
+        }
+      });
+      setVirtualCollabs(Array.from(virt.values()));
       setAssignments([...nativeAssignments, ...synthAssignments]);
       setTimeEntries(te || []);
     }).finally(() => setLoading(false));
@@ -505,10 +563,21 @@ export default function Rapport() {
     return assignments.filter(a => allowed.has(a.mission_id));
   }, [assignments, scope]);
 
+  // Collabs disponibles pour computeReport : les collabs locaux + les virtuels
+  // Napta. Les virtuels n'ont ni bu_id ni equipe_id, ils échapperont donc aux
+  // filtres BU/Équipe/Catégorie actifs (c'est voulu : si on filtre on ne les
+  // voit pas, mais quand aucun filtre n'est actif le total du Rapport colle
+  // avec Napta).
+  const allCollabs = useMemo(() => {
+    if (!virtualCollabs.length) return collabs;
+    const seen = new Set((collabs || []).map(c => c.id));
+    return [...(collabs || []), ...virtualCollabs.filter(v => !seen.has(v.id))];
+  }, [collabs, virtualCollabs]);
+
   const report = useMemo(() => {
     if (!missions || !scopedAssignments) return null;
-    return computeReport({ mode, buckets, assignments: scopedAssignments, timeEntries, missions, collabs, filters });
-  }, [mode, buckets, scopedAssignments, timeEntries, missions, collabs, filters]);
+    return computeReport({ mode, buckets, assignments: scopedAssignments, timeEntries, missions, collabs: allCollabs, filters });
+  }, [mode, buckets, scopedAssignments, timeEntries, missions, allCollabs, filters]);
 
   const applyPreset = (key) => { setPreset(key); setRange(presetRange(key)); };
 
@@ -566,98 +635,71 @@ export default function Rapport() {
         ))}
       </div>
 
-      {/* Toolbar filtres */}
-      <div className="card" style={{ padding: 16, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {/* Row 1 : plage de dates */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', minWidth: 80 }}>Période</span>
-          {PRESETS.map(p => (
-            <button key={p.key} onClick={() => applyPreset(p.key)}
-              style={{
-                padding: '5px 12px', borderRadius: 16, border: '1.5px solid var(--lavender)', background: preset === p.key ? 'var(--pink)' : 'var(--white)',
-                color: preset === p.key ? 'white' : 'var(--navy)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
-              }}>{p.label}</button>
-          ))}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 8 }}>
-            <input type="date" value={range.from} onChange={e => { setPreset(''); setRange(r => ({ ...r, from: e.target.value })); }}
-              style={{ padding: '5px 8px', border: '1.5px solid var(--lavender)', borderRadius: 6, fontFamily: 'inherit', fontSize: '0.78rem' }} />
-            <span style={{ color: 'var(--muted)' }}>→</span>
-            <input type="date" value={range.to} onChange={e => { setPreset(''); setRange(r => ({ ...r, to: e.target.value })); }}
-              style={{ padding: '5px 8px', border: '1.5px solid var(--lavender)', borderRadius: 6, fontFamily: 'inherit', fontSize: '0.78rem' }} />
+      {/* Toolbar filtres : ligne principale toujours visible (période +
+          granularité + mode), seconde ligne (filtres + colonnes) repliable. */}
+      <div className="card" style={{ padding: 10, marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {/* Ligne principale : tout sur une seule ligne qui wrap si trop étroit */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <Label>Période</Label>
+          {PRESETS.map(p => <Chip key={p.key} active={preset === p.key} onClick={() => applyPreset(p.key)}>{p.label}</Chip>)}
+          <input type="date" value={range.from} onChange={e => { setPreset(''); setRange(r => ({ ...r, from: e.target.value })); }} style={inputDate} />
+          <span style={{ color: 'var(--muted)', fontSize: '0.7rem' }}>→</span>
+          <input type="date" value={range.to} onChange={e => { setPreset(''); setRange(r => ({ ...r, to: e.target.value })); }} style={inputDate} />
+
+          <span style={{ width: 1, height: 18, background: 'var(--lavender)', margin: '0 4px' }} />
+
+          <Label>Granu.</Label>
+          <Segment>
+            {GRANULARITES.map(g => <SegBtn key={g.key} active={gran === g.key} onClick={() => setGran(g.key)}>{g.label}</SegBtn>)}
+          </Segment>
+
+          <Label>Groupe</Label>
+          <Segment>
+            {MODES.map(m => (
+              <SegBtn key={m.key} active={mode === m.key}
+                disabled={view === 'staffing' && m.key !== 'consultant'}
+                onClick={() => setMode(m.key)}>{m.icon} {m.label}</SegBtn>
+            ))}
+          </Segment>
+
+          <button onClick={() => setShowMore(v => !v)}
+            style={{
+              marginLeft: 'auto', padding: '4px 10px', borderRadius: 6, border: '1px solid var(--lavender)',
+              background: (showMore || hasAnyFilter) ? 'var(--bg-info)' : 'var(--white)',
+              color: 'var(--navy)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+              display: 'inline-flex', alignItems: 'center', gap: 4,
+            }}
+            title={showMore ? 'Masquer filtres et colonnes' : 'Afficher filtres et colonnes'}>
+            {showMore ? '▴' : '▾'} Filtres{hasAnyFilter ? ` · ${filters.bu_ids.length + filters.equipe_ids.length + filters.category_ids.length}` : ''}
+          </button>
+        </div>
+
+        {showMore && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--lavender)' }}>
+            <Label>Filtres</Label>
+            <MultiSelectFilter label="BU" selected={filters.bu_ids} onChange={v => setFilters(f => ({ ...f, bu_ids: v }))} options={bus.map(b => ({ v: b.id, l: b.nom }))} />
+            <MultiSelectFilter label="Équipe" selected={filters.equipe_ids} onChange={v => setFilters(f => ({ ...f, equipe_ids: v }))} options={equipes.map(e => ({ v: e.id, l: e.nom }))} />
+            <MultiSelectFilter label="Cat." selected={filters.category_ids} onChange={v => setFilters(f => ({ ...f, category_ids: v }))} options={categories.map(c => ({ v: c.id, l: c.nom }))} />
+            {hasAnyFilter && (
+              <button onClick={() => setFilters({ bu_ids: [], category_ids: [], equipe_ids: [] })}
+                style={{ padding: '4px 8px', border: 'none', background: 'var(--bg-info)', color: 'var(--text-info)', borderRadius: 6, fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>× Reset</button>
+            )}
+            <span style={{ width: 1, height: 18, background: 'var(--lavender)', margin: '0 4px' }} />
+            <Label>Colonnes</Label>
+            {COLS.map(col => <Chip key={col.key} active={selectedCols.has(col.key)} onClick={() => toggleCol(col.key)}>{selectedCols.has(col.key) ? '✓ ' : ''}{col.label}</Chip>)}
           </div>
-        </div>
-
-        {/* Row 2 : granularité + mode */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', minWidth: 80 }}>Granularité</span>
-            <div style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--offwhite)', borderRadius: 8 }}>
-              {GRANULARITES.map(g => (
-                <button key={g.key} onClick={() => setGran(g.key)}
-                  style={{
-                    padding: '5px 12px', borderRadius: 6, border: 'none', background: gran === g.key ? 'var(--pink)' : 'transparent',
-                    color: gran === g.key ? 'white' : 'var(--navy)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
-                  }}>{g.label}</button>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', minWidth: 80 }}>Grouper par</span>
-            <div style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--offwhite)', borderRadius: 8 }}>
-              {MODES.map(m => (
-                <button key={m.key} onClick={() => setMode(m.key)} disabled={view === 'staffing' && m.key !== 'consultant'}
-                  style={{
-                    padding: '5px 12px', borderRadius: 6, border: 'none', background: mode === m.key ? 'var(--pink)' : 'transparent',
-                    color: mode === m.key ? 'white' : 'var(--navy)', fontSize: '0.72rem', fontWeight: 700,
-                    cursor: view === 'staffing' && m.key !== 'consultant' ? 'not-allowed' : 'pointer',
-                    opacity: view === 'staffing' && m.key !== 'consultant' ? 0.3 : 1, fontFamily: 'inherit',
-                  }}>{m.icon} {m.label}</button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Row 3 : filtres référentiels (multi-select, vide = tous) */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', minWidth: 80 }}>Filtres</span>
-          <MultiSelectFilter label="BU" selected={filters.bu_ids} onChange={v => setFilters(f => ({ ...f, bu_ids: v }))} options={bus.map(b => ({ v: b.id, l: b.nom }))} />
-          <MultiSelectFilter label="Équipe" selected={filters.equipe_ids} onChange={v => setFilters(f => ({ ...f, equipe_ids: v }))} options={equipes.map(e => ({ v: e.id, l: e.nom }))} />
-          <MultiSelectFilter label="Catégorie" selected={filters.category_ids} onChange={v => setFilters(f => ({ ...f, category_ids: v }))} options={categories.map(c => ({ v: c.id, l: c.nom }))} />
-          {(filters.bu_ids.length > 0 || filters.category_ids.length > 0 || filters.equipe_ids.length > 0) && (
-            <button onClick={() => setFilters({ bu_ids: [], category_ids: [], equipe_ids: [] })}
-              style={{ padding: '5px 10px', border: 'none', background: 'var(--bg-info)', color: 'var(--text-info)', borderRadius: 6, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>× Tout afficher</button>
-          )}
-        </div>
-
-        {/* Row 4 : colonnes */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', minWidth: 80 }}>Colonnes</span>
-          {COLS.map(col => {
-            const active = selectedCols.has(col.key);
-            return (
-              <button key={col.key} onClick={() => toggleCol(col.key)}
-                style={{
-                  padding: '5px 12px', borderRadius: 16,
-                  border: active ? '1.5px solid var(--pink)' : '1.5px solid var(--lavender)',
-                  background: active ? 'var(--pink)' : 'var(--white)',
-                  color: active ? '#fff' : 'var(--navy)',
-                  fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
-                }}>{active ? '✓ ' : ''}{col.label}</button>
-            );
-          })}
-        </div>
+        )}
       </div>
 
-      {/* Totaux */}
+      {/* Totaux : cartes compactes */}
       {report && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, marginBottom: 12 }}>
           {[...selectedCols].map(k => {
             const col = COLS.find(c => c.key === k);
             return (
-              <div key={k} className="card" style={{ padding: 14, borderLeft: '3px solid var(--pink)' }}>
-                <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.06em' }}>Total {col.label}</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--navy)', marginTop: 4, whiteSpace: 'nowrap' }}>{(col.fmtTotal || col.fmt)(report.totals[k] || 0)}</div>
+              <div key={k} className="card" style={{ padding: 10, borderLeft: '3px solid var(--pink)' }}>
+                <div style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>Total {col.label}</div>
+                <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--navy)', marginTop: 2, whiteSpace: 'nowrap' }}>{(col.fmtTotal || col.fmt)(report.totals[k] || 0)}</div>
               </div>
             );
           })}
@@ -1029,12 +1071,12 @@ function ReportTable({ report, buckets, selectedCols, mode, isAdmin, onManageCli
               <th style={{ padding: '10px 14px', textAlign: 'left', color: 'var(--navy)', position: 'sticky', left: 0, background: 'var(--offwhite)', zIndex: 2, minWidth: 260, borderBottom: '2px solid var(--lavender)' }}>
                 {levels[0]}
               </th>
-              <th colSpan={colList.length} style={{ padding: '8px 6px', textAlign: 'center', color: 'var(--navy)', borderBottom: '2px solid var(--lavender)', borderLeft: '2px solid var(--navy)', borderRight: '2px solid var(--navy)', background: 'var(--white)' }}>
-                <div style={{ fontWeight: 800, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total</div>
+              <th colSpan={colList.length} style={{ padding: '6px 4px', textAlign: 'center', color: 'var(--navy)', borderBottom: '2px solid var(--lavender)', borderLeft: '2px solid var(--navy)', borderRight: '2px solid var(--navy)', background: 'var(--white)' }}>
+                <div style={{ fontWeight: 800, fontSize: '0.66rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total</div>
               </th>
               {buckets.map(b => (
-                <th key={b.key} colSpan={colList.length} style={{ padding: '8px 6px', textAlign: 'center', color: 'var(--navy)', borderBottom: '2px solid var(--lavender)', borderLeft: '1px dashed var(--lavender)' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.72rem' }}>{b.label}</div>
+                <th key={b.key} colSpan={colList.length} style={{ padding: '6px 4px', textAlign: 'center', color: 'var(--navy)', borderBottom: '2px solid var(--lavender)', borderLeft: '1px dashed var(--lavender)' }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.66rem' }}>{b.label}</div>
                 </th>
               ))}
             </tr>

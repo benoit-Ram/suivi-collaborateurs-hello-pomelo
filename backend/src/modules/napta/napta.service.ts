@@ -986,9 +986,14 @@ export class NaptaService {
 
   /**
    * Agrège napta_staffing en pseudo-assignments pour l'affichage dans le Rapport.
-   * Chaque pseudo-assignment est groupé par (napta_project_id, collaborateur_id, year)
-   * et porte `source: 'napta'` + un pseudo mission dérivé des champs CSV.
-   * Les lignes sans collaborateur_id local sont ignorées (pas de match possible).
+   * Chaque pseudo-assignment est groupé par (napta_project_id, user, year) et
+   * porte `source: 'napta'` + un pseudo mission dérivé des champs CSV.
+   *
+   * Les lignes sans collaborateur_id local (users Napta non matchés sur la
+   * table `collaborateurs`) sont également incluses et rattachées à un
+   * "collab virtuel" synthétisé depuis les champs CSV. Elles sont retournées
+   * dans `virtual_collabs` pour que le front les ajoute à sa liste de
+   * collabs. Cela garantit que le total CA du Rapport égale le total Napta.
    */
   async getSyntheticAssignments(year: number): Promise<any[]> {
     const db = this.dbSvc.db;
@@ -997,7 +1002,6 @@ export class NaptaService {
       .selectAll()
       .where('period_start_date', '>=', (`${year}-01-01`) as any)
       .where('period_start_date', '<=', (`${year}-12-31`) as any)
-      .where('collaborateur_id', 'is not', null)
       .where('project', 'is not', null)
       .execute();
 
@@ -1005,10 +1009,37 @@ export class NaptaService {
     const bus: any[] = await db.selectFrom('business_units').select(['id', 'nom']).execute();
     const buByName: Record<string, string> = Object.fromEntries(bus.map(b => [b.nom.toLowerCase(), b.id]));
 
+    // Collabs virtuels pour les users Napta non matchés (clé = napta_user_id
+    // ou email à défaut). Même id que celui utilisé plus bas pour la clé de
+    // group : garantit la cohérence côté front.
+    const virtualCollabsMap = new Map<string, any>();
+    const resolveCollabId = (r: any): string => {
+      if (r.collaborateur_id) return r.collaborateur_id;
+      const key = r.napta_user_id ? `napta-user:${r.napta_user_id}` : (r.email ? `napta-email:${(r.email || '').toLowerCase().trim()}` : 'napta-unknown');
+      if (!virtualCollabsMap.has(key)) {
+        virtualCollabsMap.set(key, {
+          id: key,
+          prenom: r.first_name || r.email || 'Napta',
+          nom: r.last_name || '',
+          email: r.email || null,
+          poste: r.position || null,
+          type: 'napta_virtuel',
+          equipe_id: null,
+          bu_id: null,
+          bureau_id: null,
+          manager_id: null,
+          photo_url: null,
+          is_virtual_napta: true,
+        });
+      }
+      return key;
+    };
+
     const grouped = new Map<string, any>();
     for (const r of rows) {
       const projectKey = r.napta_project_id || (r.project || '').toLowerCase().trim();
-      const key = `${projectKey}|${r.collaborateur_id}`;
+      const collabKey = resolveCollabId(r);
+      const key = `${projectKey}|${collabKey}`;
       if (!grouped.has(key)) {
         grouped.set(key, {
           project_key: projectKey,
@@ -1016,7 +1047,7 @@ export class NaptaService {
           client: r.client,
           napta_project_id: r.napta_project_id,
           business_unit_project: r.business_unit_project,
-          collaborateur_id: r.collaborateur_id,
+          collaborateur_id: collabKey,
           daily_fees: [] as number[],
           weeks: [] as { start: string; util: number }[],
           // Agrégats golden par mois (clé YYYY-MM alignée sur Rapport.jsx).
@@ -1073,6 +1104,11 @@ export class NaptaService {
         });
       }
       const mission = missionByKey.get(g.project_key);
+      // Si ce group porte un collab virtuel (collabKey commence par 'napta-user:'
+      // ou 'napta-email:'), on le récupère pour l'attacher à l'assignment.
+      const virtualCollab = (typeof g.collaborateur_id === 'string' && g.collaborateur_id.startsWith('napta-'))
+        ? virtualCollabsMap.get(g.collaborateur_id) ?? null
+        : null;
       // Assignment : plage = min/max period, util moyen, TJM = premier daily_fee non nul
       const starts = g.weeks.map(w => w.start).sort();
       const ends = g.weeks.map(w => {
@@ -1118,6 +1154,7 @@ export class NaptaService {
       assignments.push({
         id: 'napta:' + g.project_key + ':' + g.collaborateur_id,
         mission_id: mission.id,
+        // Peut être un UUID local OU un id virtuel 'napta-user:…' / 'napta-email:…'
         collaborateur_id: g.collaborateur_id,
         date_debut: dateDebut,
         date_fin: dateFin,
@@ -1128,6 +1165,7 @@ export class NaptaService {
         staffing_overrides: overrides,
         source: 'napta',
         mission,
+        collab_virtuel: virtualCollab,
       });
     }
 
