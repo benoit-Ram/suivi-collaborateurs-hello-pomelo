@@ -247,7 +247,19 @@ export class NaptaService {
       return { ...imp, matched, unmatched };
     });
 
-    return result;
+    // Matérialisation auto en missions + assignments natifs pour l'année
+    // importée : le Rapport lit uniquement les assignments natifs, donc les
+    // overrides mensuels golden doivent y être poussés immédiatement (ne pas
+    // attendre le cron 3h). Idempotent : réimporter le même CSV ne duplique
+    // rien, les overrides sont mis à jour en place.
+    try {
+      const mat = await this.materializeToNative(year, false);
+      this.logger.log(`Materialize ${year} : ${mat.missions_created} missions créées, ${mat.assignments_created} nouveaux assignments, ${mat.assignments_updated} mis à jour, ${mat.overrides_written} overrides golden écrits`);
+      return { ...result, materialize: mat };
+    } catch (e: any) {
+      this.logger.error(`Materialize ${year} échoué après import : ${e.message}`);
+      return { ...result, materialize_error: e.message };
+    }
   }
 
   async listImports() {
@@ -641,8 +653,8 @@ export class NaptaService {
       projectsIndex.get(key).rows.push(r);
     }
 
-    const plan: { missions_created: number; missions_existing: number; assignments_created: number; assignments_existing: number; details: any[] } = {
-      missions_created: 0, missions_existing: 0, assignments_created: 0, assignments_existing: 0, details: [],
+    const plan: { missions_created: number; missions_existing: number; assignments_created: number; assignments_updated: number; overrides_written: number; details: any[] } = {
+      missions_created: 0, missions_existing: 0, assignments_created: 0, assignments_updated: 0, overrides_written: 0, details: [],
     };
 
     for (const [key, p] of projectsIndex.entries()) {
@@ -674,22 +686,112 @@ export class NaptaService {
       }
 
       for (const [collabId, rows] of byCollab.entries()) {
-        const starts = rows.map(r => r.staffing_start_date).filter(Boolean).sort();
-        const ends = rows.map(r => r.staffing_end_date).filter(Boolean).sort();
-        const dateDebut = starts[0] || rows[0].period_start_date;
-        const dateFin = ends[ends.length - 1] || null;
-        const maxUtil = rows.reduce((m, r) => Math.max(m, Number(r.util_rate || 0)), 0);
-        const taux = Math.round(Math.min(maxUtil, 1) * 100);
-        const dailyFee = rows.map(r => Number(r.daily_fee || 0)).filter(x => x > 0)[0] || null;
+        // Agrège les contributions mensuelles golden (jours/CA/TJM).
+        // Chaque ligne napta_staffing est (collab × projet × période) ; une
+        // période mensuelle "YYYY-Mnn" se mappe directement sur une clé
+        // YYYY-MM dans staffing_overrides. Pour l'hebdo, on rattache au mois
+        // du lundi (approximation acceptable, utilisée aussi côté synth).
+        const monthly = new Map<string, { days: number; ca: number; tjm: number | null }>();
+        const starts: string[] = [];
+        const ends: string[] = [];
+        const dailyFees: number[] = [];
+        let maxUtil = 0;
 
-        // Idempotence : match sur (mission_id, collaborateur_id, date_debut)
+        for (const r of rows) {
+          const period = r.period || '';
+          const mMonth = period.match(/^(\d{4})-M(\d{2})$/);
+          let monthKey: string | null = null;
+          if (mMonth) {
+            monthKey = `${mMonth[1]}-${mMonth[2]}`;
+            starts.push(`${mMonth[1]}-${mMonth[2]}-01`);
+            const lastDay = new Date(parseInt(mMonth[1], 10), parseInt(mMonth[2], 10), 0).getDate();
+            ends.push(`${mMonth[1]}-${mMonth[2]}-${String(lastDay).padStart(2, '0')}`);
+          } else if (r.period_start_date) {
+            starts.push(r.period_start_date as any);
+            const d = new Date(r.period_start_date as any);
+            if (!isNaN(d.getTime())) {
+              monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+              const e = new Date(d); e.setDate(e.getDate() + 4);
+              ends.push(e.toISOString().slice(0, 10));
+            }
+          }
+          const util = Number(r.util_rate || 0);
+          if (util > maxUtil) maxUtil = util;
+          const fee = Number(r.daily_fee || 0);
+          if (fee > 0) dailyFees.push(fee);
+
+          if (!monthKey) continue;
+          const existing = monthly.get(monthKey) || { days: 0, ca: 0, tjm: null as number | null };
+          const turnover = (r as any).turnover_planned != null ? Number((r as any).turnover_planned) : null;
+          const workload = (r as any).workload_planned_days != null ? Number((r as any).workload_planned_days) : null;
+          const dailyPlanned = (r as any).daily_fee_planned != null ? Number((r as any).daily_fee_planned) : null;
+          if (turnover != null || workload != null) {
+            if (workload != null) existing.days += workload;
+            if (turnover != null) existing.ca += turnover;
+            if (dailyPlanned != null && dailyPlanned > 0) existing.tjm = dailyPlanned;
+          } else {
+            // Fallback legacy : jours = util × wd_période, CA = jours × daily_fee
+            const wdPeriod = mMonth
+              ? this.workDaysInMonth(parseInt(mMonth[1], 10), parseInt(mMonth[2], 10))
+              : 5;
+            const days = util * wdPeriod;
+            const ca = days * fee;
+            if (days > 0) existing.days += days;
+            if (ca > 0) existing.ca += ca;
+            if (existing.tjm == null && fee > 0) existing.tjm = fee;
+          }
+          monthly.set(monthKey, existing);
+        }
+
+        starts.sort();
+        ends.sort();
+        const dateDebut = starts[0] || null;
+        const dateFin = ends[ends.length - 1] || null;
+        const taux = Math.round(Math.min(maxUtil, 1) * 100);
+
+        // TJM assignment : moyenne des daily_fee_planned pondérée par les
+        // jours golden du mois. Fallback : 1er daily_fee non nul.
+        let sumDays = 0, sumVal = 0;
+        for (const v of monthly.values()) {
+          if (v.tjm != null && v.tjm > 0 && v.days > 0) {
+            sumDays += v.days;
+            sumVal += v.tjm * v.days;
+          }
+        }
+        const tjm = sumDays > 0
+          ? Math.round((sumVal / sumDays) * 100) / 100
+          : (dailyFees[0] ?? null);
+
+        // Overrides mensuels golden à écrire sur l'assignment.
+        const naptaOverrides: Record<string, any> = {};
+        for (const [mk, v] of monthly.entries()) {
+          naptaOverrides[mk] = {
+            days: Math.round(v.days * 100) / 100,
+            ca: Math.round(v.ca * 100) / 100,
+            tjm: v.tjm != null ? Math.round(v.tjm * 100) / 100 : null,
+          };
+        }
+
+        // UPSERT par (mission_id, collaborateur_id). Préserve les clés
+        // manual:true (édition in-app) et les overrides hebdo historiques.
         const existing = missionId ? await db
           .selectFrom('assignments')
-          .select(['id'])
+          .select(['id', 'staffing_overrides'])
           .where('mission_id', '=', missionId)
           .where('collaborateur_id', '=', collabId)
-          .where('date_debut', '=', dateDebut as any)
           .executeTakeFirst() : null;
+
+        const mergedOverrides: Record<string, any> = { ...naptaOverrides };
+        if (existing && existing.staffing_overrides && typeof existing.staffing_overrides === 'object') {
+          for (const [k, v] of Object.entries(existing.staffing_overrides as any)) {
+            if (v && typeof v === 'object' && (v as any).manual === true) {
+              mergedOverrides[k] = v;
+            } else if (/^\d{4}-W\d{2}$/.test(k)) {
+              mergedOverrides[k] = v;
+            }
+          }
+        }
+        plan.overrides_written += Object.keys(naptaOverrides).length;
 
         if (!existing) {
           if (!dryRun && missionId) {
@@ -699,13 +801,26 @@ export class NaptaService {
               date_debut: dateDebut,
               date_fin: dateFin,
               taux_staffing: taux,
-              tjm: dailyFee,
+              tjm,
               statut: 'actif',
+              staffing_overrides: mergedOverrides as any,
             } as any).execute();
           }
           plan.assignments_created++;
         } else {
-          plan.assignments_existing++;
+          if (!dryRun) {
+            await db.updateTable('assignments')
+              .set({
+                date_debut: dateDebut,
+                date_fin: dateFin,
+                taux_staffing: taux,
+                tjm,
+                staffing_overrides: mergedOverrides as any,
+              } as any)
+              .where('id', '=', existing.id)
+              .execute();
+          }
+          plan.assignments_updated++;
         }
       }
     }

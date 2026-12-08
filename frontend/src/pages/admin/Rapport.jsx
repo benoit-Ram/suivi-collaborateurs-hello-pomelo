@@ -498,50 +498,35 @@ export default function Rapport() {
       api.getTimeEntries({ date_from: range.from, date_to: range.to }).catch(() => []),
       api.naptaSyntheticAssignments(year).catch(() => []),
     ]).then(([m, a, te, synth]) => {
-      // Fusionne les missions natives et les missions synthétiques Napta.
-      // Les synthétiques ont des ids préfixés "napta:" donc pas de collision.
+      // Les natifs portent maintenant les overrides mensuels golden (écrits
+      // par materializeToNative après chaque import CSV). On lit donc tout
+      // depuis la table assignments. La seule exception : les lignes Napta
+      // dont le user n'est pas matché à un collab local — pour ne pas
+      // perdre leur CA, on garde les synth mais seulement ceux-là.
       const nativeMissions = (m || []).map(x => ({ ...x, source: 'native' }));
-      const synthMissions = [];
-      const seen = new Set(nativeMissions.map(x => x.id));
-      (synth || []).forEach(s => {
-        if (s.mission && !seen.has(s.mission.id)) { synthMissions.push(s.mission); seen.add(s.mission.id); }
+      const virtualSynth = (synth || []).filter(x => x.collab_virtuel);
+      const virtualMissionsSeen = new Set(nativeMissions.map(x => x.id));
+      const virtualMissions = [];
+      virtualSynth.forEach(s => {
+        if (s.mission && !virtualMissionsSeen.has(s.mission.id)) {
+          virtualMissions.push(s.mission);
+          virtualMissionsSeen.add(s.mission.id);
+        }
       });
-      setMissions([...nativeMissions, ...synthMissions]);
+      setMissions([...nativeMissions, ...virtualMissions]);
 
-      // Set des missions synth Napta, identifiées par napta_project_id (quand
-      // présent) ou par nom en fallback. Sert à filtrer les assignments
-      // natifs matérialisés depuis Napta (cron materializeToNative) pour
-      // éviter qu'ils ne doublonnent les synth : le natif matérialisé prend
-      // le MAX util_rate (pas la moyenne), donc son CA est gonflé, et sans
-      // ce filtre on additionne deux fois le même staffing.
-      const synthNaptaIds = new Set(
-        synthMissions.map(sm => sm.napta_project_id).filter(Boolean),
-      );
-      const synthNoms = new Set(
-        synthMissions.map(sm => (sm.nom || '').toLowerCase().trim()).filter(Boolean),
-      );
-      const missionById = Object.fromEntries(nativeMissions.map(nm => [nm.id, nm]));
-
-      // Garde les assignments natifs qui recouvrent la plage, en excluant
-      // ceux dont la mission matche une mission synth Napta (doublon).
       const nativeAssignments = (a || []).filter(x => {
         const d0 = x.date_debut || '0000-01-01';
         const d1 = x.date_fin || '9999-12-31';
-        if (!(d0 <= range.to && d1 >= range.from)) return false;
-        const mi = missionById[x.mission_id];
-        if (!mi) return true;
-        if (mi.id_externe && synthNaptaIds.has(mi.id_externe)) return false;
-        if (mi.nom && synthNoms.has(mi.nom.toLowerCase().trim())) return false;
-        return true;
+        return d0 <= range.to && d1 >= range.from;
       }).map(x => ({ ...x, source: 'native' }));
-      // Les synthétiques Napta recouvrant la plage (déjà filtrés par année côté backend)
-      const synthAssignments = (synth || []).filter(x => {
+
+      const synthAssignments = virtualSynth.filter(x => {
         const d0 = x.date_debut || '0000-01-01';
         const d1 = x.date_fin || '9999-12-31';
         return d0 <= range.to && d1 >= range.from;
       });
-      // Collabs virtuels portés par les assignments synth (users Napta non
-      // matchés à un collab local). Dédup par id.
+
       const virt = new Map();
       synthAssignments.forEach(sa => {
         if (sa.collab_virtuel && sa.collab_virtuel.id && !virt.has(sa.collab_virtuel.id)) {
