@@ -991,7 +991,10 @@ export class NaptaService {
     const missionByKey = new Map<string, any>();
     const assignments: any[] = [];
     for (const g of grouped.values()) {
-      // Mission synthétique : identifiée par project_key
+      // Mission synthétique : identifiée par project_key.
+      // id_externe + napta_project_id exposés pour que le front puisse
+      // filtrer les assignments natifs matérialisés (même projet, même BU)
+      // qui coexisteraient en doublon de la source synthétique.
       if (!missionByKey.has(g.project_key)) {
         missionByKey.set(g.project_key, {
           id: 'napta:' + g.project_key,
@@ -1003,6 +1006,8 @@ export class NaptaService {
           bureau_id: null,
           category_id: null,
           category_nom: null,
+          id_externe: g.napta_project_id || null,
+          napta_project_id: g.napta_project_id || null,
           source: 'napta',
         });
       }

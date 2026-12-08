@@ -371,11 +371,31 @@ export default function Rapport() {
       });
       setMissions([...nativeMissions, ...synthMissions]);
 
-      // Garde les assignments natifs qui recouvrent la plage
+      // Set des missions synth Napta, identifiées par napta_project_id (quand
+      // présent) ou par nom en fallback. Sert à filtrer les assignments
+      // natifs matérialisés depuis Napta (cron materializeToNative) pour
+      // éviter qu'ils ne doublonnent les synth : le natif matérialisé prend
+      // le MAX util_rate (pas la moyenne), donc son CA est gonflé, et sans
+      // ce filtre on additionne deux fois le même staffing.
+      const synthNaptaIds = new Set(
+        synthMissions.map(sm => sm.napta_project_id).filter(Boolean),
+      );
+      const synthNoms = new Set(
+        synthMissions.map(sm => (sm.nom || '').toLowerCase().trim()).filter(Boolean),
+      );
+      const missionById = Object.fromEntries(nativeMissions.map(nm => [nm.id, nm]));
+
+      // Garde les assignments natifs qui recouvrent la plage, en excluant
+      // ceux dont la mission matche une mission synth Napta (doublon).
       const nativeAssignments = (a || []).filter(x => {
         const d0 = x.date_debut || '0000-01-01';
         const d1 = x.date_fin || '9999-12-31';
-        return d0 <= range.to && d1 >= range.from;
+        if (!(d0 <= range.to && d1 >= range.from)) return false;
+        const mi = missionById[x.mission_id];
+        if (!mi) return true;
+        if (mi.id_externe && synthNaptaIds.has(mi.id_externe)) return false;
+        if (mi.nom && synthNoms.has(mi.nom.toLowerCase().trim())) return false;
+        return true;
       }).map(x => ({ ...x, source: 'native' }));
       // Les synthétiques Napta recouvrant la plage (déjà filtrés par année côté backend)
       const synthAssignments = (synth || []).filter(x => {
