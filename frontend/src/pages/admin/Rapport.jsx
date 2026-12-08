@@ -54,13 +54,14 @@ const fmtEur = (v) => {
 };
 const fmtEurLong = (v) => Math.round(v).toLocaleString('fr-FR') + ' €';
 
+// Coût et Marge sont retirés pour le moment : les lignes Napta n'ont pas
+// de CJM côté source, les marges étaient donc toujours égales au CA et
+// prêtaient à confusion. On garde les CA et le TJM moyen seulement.
 const COLS = [
   { key: 'jours_prevus', label: 'Jours prévus', fmt: (v) => v.toFixed(1) + 'j', fmtTotal: (v) => v.toFixed(1) + 'j', default: true },
   { key: 'jours_valides', label: 'Jours validés', fmt: (v) => v.toFixed(1) + 'j', fmtTotal: (v) => v.toFixed(1) + 'j', default: true },
-  { key: 'tjm', label: 'TJM moyen', fmt: (v) => Math.round(v) + '€', fmtTotal: (v) => Math.round(v) + ' €', default: false },
+  { key: 'tjm', label: 'TJM moyen', fmt: (v) => Math.round(v) + '€', fmtTotal: (v) => Math.round(v) + ' €', default: true },
   { key: 'ca', label: 'CA', fmt: fmtEur, fmtTotal: fmtEurLong, default: true },
-  { key: 'cout', label: 'Coût', fmt: fmtEur, fmtTotal: fmtEurLong, default: false },
-  { key: 'marge', label: 'Marge', fmt: fmtEur, fmtTotal: fmtEurLong, default: true },
 ];
 
 const PRESETS = [
