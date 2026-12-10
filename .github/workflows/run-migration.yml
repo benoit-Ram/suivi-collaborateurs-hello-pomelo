@@ -1,0 +1,78 @@
+name: Run DB migration
+
+# Applique une migration SQL (DDL ou DML) sur la Managed DB prod via le
+# conteneur hp-backend du droplet. Declenchement MANUEL uniquement, via
+# l'onglet Actions GitHub.
+#
+# Pre-requis : le fichier SQL doit deja etre commit dans backend/db/init/
+# (il sera copie sur le droplet puis joue par psql). ON_ERROR_STOP=1 : la
+# migration s'arrete au premier erreur et le workflow echoue.
+
+on:
+  workflow_dispatch:
+    inputs:
+      migration_file:
+        description: 'Nom du fichier dans backend/db/init/ (ex: 26_collab_last_login_at.sql)'
+        required: true
+        type: string
+
+concurrency:
+  group: db-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Valider le nom de fichier (anti path traversal)
+        run: |
+          case "${{ inputs.migration_file }}" in
+            */*|*..*|'')
+              echo "::error::Nom de fichier invalide : pas de slash, pas de .., pas de vide"
+              exit 1 ;;
+          esac
+          case "${{ inputs.migration_file }}" in
+            *.sql) ;;
+            *)
+              echo "::error::Le fichier doit se terminer par .sql"
+              exit 1 ;;
+          esac
+
+      - name: Verifier que le fichier existe et afficher son contenu
+        run: |
+          FILE="backend/db/init/${{ inputs.migration_file }}"
+          if [ ! -f "$FILE" ]; then
+            echo "::error::$FILE introuvable dans le repo"
+            exit 1
+          fi
+          echo "=== Contenu de la migration ==="
+          cat "$FILE"
+          echo "=== Fin ==="
+
+      - name: Setup SSH (meme pattern que deploy.yml)
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          HOST=$(echo "${{ secrets.VPS_HOST }}" | tr -d '\r\n ')
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+
+      - name: Copier la migration sur le droplet
+        run: |
+          HOST=$(echo "${{ secrets.VPS_HOST }}" | tr -d '\r\n ')
+          scp -i ~/.ssh/id_deploy \
+            "backend/db/init/${{ inputs.migration_file }}" \
+            root@$HOST:/tmp/migration.sql
+
+      - name: Appliquer la migration via psql dans hp-backend
+        run: |
+          HOST=$(echo "${{ secrets.VPS_HOST }}" | tr -d '\r\n ')
+          ssh -i ~/.ssh/id_deploy root@$HOST bash -s <<'EOF'
+          set -euo pipefail
+          # Assure que psql est dispo dans hp-backend (apk no-op si deja la)
+          docker exec -i hp-backend sh -c 'apk add --no-cache postgresql17-client >/dev/null 2>&1; psql "$DATABASE_URL" -v ON_ERROR_STOP=1' < /tmp/migration.sql
+          rm -f /tmp/migration.sql
+          echo "Migration appliquee avec succes"
+          EOF
