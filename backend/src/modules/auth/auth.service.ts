@@ -126,6 +126,9 @@ export class AuthService {
       if (givenName && looksTruncated(collab.prenom)) updates.prenom = givenName;
       if (familyName && looksTruncated(collab.nom)) updates.nom = familyName;
     }
+    // Tracer la dernière connexion : utile côté admin (onglet Collaborateurs)
+    // pour voir qui utilise l'app et qui ne s'est jamais connecté.
+    updates.last_login_at = new Date();
     if (Object.keys(updates).length) {
       await this.database.db
         .updateTable('collaborateurs')

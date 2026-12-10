@@ -17,6 +17,25 @@ docker exec -i --user root hp-backend sh -c 'apk add --no-cache postgresql17-cli
 EOF
 ```
 
+## Migration v28 — Dernière connexion par collaborateur
+
+Ajoute une colonne `last_login_at timestamptz` à `collaborateurs`. Mise à
+jour à chaque login Google OAuth réussi (`auth.service.ts`). Permet à
+l'admin de voir dans l'onglet Collaborateurs qui s'est connecté récemment
+et qui ne s'est jamais connecté (utile pour l'onboarding et le nettoyage).
+
+```sql
+ALTER TABLE public.collaborateurs
+  ADD COLUMN IF NOT EXISTS last_login_at timestamptz;
+
+COMMENT ON COLUMN public.collaborateurs.last_login_at IS
+  'Date/heure du dernier login Google OAuth reussi. NULL = jamais connecte.';
+```
+
+Après la migration : rien à faire. La prochaine connexion de chaque
+collaborateur remplira progressivement la colonne. Avant la première
+connexion, tous apparaissent en "Jamais" dans l'UI.
+
 ## Migration v27 — Support du format Napta "finance_reporting" (golden data prévisionnelle)
 
 Ajoute trois colonnes à `napta_staffing` pour accueillir la vraie donnée

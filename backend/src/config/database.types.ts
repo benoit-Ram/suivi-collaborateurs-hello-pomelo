@@ -81,6 +81,7 @@ export interface CollaborateursTable {
   bu_id: string | null;
   type: Generated<string>; // 'salarie' | 'partenaire'
   equipe_id: string | null;
+  last_login_at: Date | null;
 }
 
 export interface ClientsTable {

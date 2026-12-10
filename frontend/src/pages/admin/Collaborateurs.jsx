@@ -9,6 +9,30 @@ import Organigramme from './Organigramme';
 
 const SUPER_ADMIN_EMAIL = 'benoit@hello-pomelo.com';
 
+// Ancienneté relative pour la dernière connexion : rend lisible d'un coup d'oeil
+// qui s'est connecté aujourd'hui vs il y a des mois, sans forcer à lire la date.
+function lastLoginRelative(d) {
+  if (!d) return null;
+  const t = new Date(d).getTime();
+  if (Number.isNaN(t)) return null;
+  const diffMs = Date.now() - t;
+  if (diffMs < 0) return 'à venir';
+  const sec = Math.floor(diffMs / 1000);
+  if (sec < 60) return "à l'instant";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `il y a ${min}min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `il y a ${h}h`;
+  const j = Math.floor(h / 24);
+  if (j < 7) return `il y a ${j}j`;
+  const sem = Math.floor(j / 7);
+  if (sem < 5) return `il y a ${sem}sem`;
+  const mois = Math.floor(j / 30);
+  if (mois < 12) return `il y a ${mois}mois`;
+  const an = Math.floor(j / 365);
+  return `il y a ${an}an${an > 1 ? 's' : ''}`;
+}
+
 export default function Collaborateurs() {
   const { collabs, settings, showToast, getManagerName, reload } = useData();
   const { isSuperAdmin, reloadCollabs } = useAuth();
@@ -61,6 +85,8 @@ export default function Collaborateurs() {
     else if (sortKey === 'bu') { va = (buById[a.bu_id]?.nom || 'zzz').toLowerCase(); vb = (buById[b.bu_id]?.nom || 'zzz').toLowerCase(); }
     else if (sortKey === 'manager') { va = a.manager_id ? getManagerName(a.manager_id) : 'zzz'; vb = b.manager_id ? getManagerName(b.manager_id) : 'zzz'; }
     else if (sortKey === 'dateEntree') { va = a.date_entree||'9999'; vb = b.date_entree||'9999'; }
+    // Jamais connecté = 0 → en tête quand on trie du plus récent au plus ancien.
+    else if (sortKey === 'lastLogin') { va = a.last_login_at ? new Date(a.last_login_at).getTime() : 0; vb = b.last_login_at ? new Date(b.last_login_at).getTime() : 0; }
     return (va < vb ? -1 : va > vb ? 1 : 0) * (sortAsc ? 1 : -1);
   });
 
@@ -134,6 +160,7 @@ export default function Collaborateurs() {
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('bu')}>BU{sortIcon('bu')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('manager')}>Manager{sortIcon('manager')}</th>
             <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('dateEntree')}>Entrée{sortIcon('dateEntree')}</th>
+            <th style={{cursor:'pointer',background:'var(--white)'}} onClick={()=>sort('lastLogin')} title="Dernière connexion à l'application">Dernière connexion{sortIcon('lastLogin')}</th>
             {isSuperAdmin && <th style={{textAlign:'center',background:'var(--white)'}} title="Admin · Missions">Accès</th>}
             <th style={{background:'var(--white)'}}>Actions</th>
           </tr></thead>
@@ -178,6 +205,14 @@ export default function Collaborateurs() {
               <td>
                 <div style={{fontSize:'0.82rem'}}>{fmtDate(c.date_entree)}</div>
                 {c.date_entree && <div style={{fontSize:'0.68rem',color:'var(--muted)'}}>{anciennete(c.date_entree)}</div>}
+              </td>
+              <td>
+                {c.last_login_at ? (<>
+                  <div style={{fontSize:'0.82rem'}}>{fmtDate(c.last_login_at)}</div>
+                  <div style={{fontSize:'0.68rem',color:'var(--muted)'}}>{lastLoginRelative(c.last_login_at)}</div>
+                </>) : (
+                  <span style={{fontSize:'0.72rem',color:'var(--text-warning)',background:'var(--bg-warning)',padding:'2px 8px',borderRadius:6,fontWeight:700}}>Jamais</span>
+                )}
               </td>
               {isSuperAdmin && <td style={{textAlign:'center'}} onClick={e=>e.stopPropagation()}>
                 <AccessPopover
